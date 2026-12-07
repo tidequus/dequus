@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Search } from "lucide-react";
+import { Home, Search } from "lucide-react";
 import "./index.css";
 import { Chat } from "./Chat";
 import { AdminDashboard } from "@/components/admin-dashboard";
@@ -74,7 +74,12 @@ function App() {
 
   return (
     <div className="min-h-svh w-full bg-background px-6 py-8 md:px-10 md:py-10">
-      <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-5 md:grid-cols-[minmax(0,1fr)_minmax(0,56rem)_minmax(max-content,1fr)]">
+      <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-5 md:grid-cols-[minmax(max-content,1fr)_minmax(0,56rem)_minmax(max-content,1fr)]">
+        <div className="col-span-2 flex items-center gap-2 justify-self-start md:col-span-1 md:col-start-1 md:mr-4">
+          <Home aria-hidden="true" className="size-5" />
+          <span className="text-base font-semibold tracking-tight">데쿠스</span>
+        </div>
+
         <div className="relative col-start-1 md:col-start-2">
           <Search
             aria-hidden="true"
