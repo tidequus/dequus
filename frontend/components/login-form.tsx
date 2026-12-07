@@ -18,13 +18,18 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 
+type LoginUser = {
+  email?: string
+}
+
 type LoginFormProps = React.ComponentProps<"div"> & {
-  onLogin?: () => void
+  onLogin?: (user: LoginUser) => void
 }
 
 type LoginResponse = {
   ok?: boolean
   access_token?: string
+  user?: LoginUser | null
   detail?: string
 }
 
@@ -58,7 +63,7 @@ export function LoginForm({
         return
       }
 
-      onLogin?.()
+      onLogin?.({ email: data.user?.email ?? email.trim() })
     } catch {
       setError("백엔드에 연결할 수 없습니다.")
     } finally {

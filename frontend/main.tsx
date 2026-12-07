@@ -3,14 +3,16 @@ import { createRoot } from "react-dom/client";
 import { Search } from "lucide-react";
 import "./index.css";
 import { Chat } from "./Chat";
+import { AdminDashboard } from "@/components/admin-dashboard";
 import { LoginForm } from "@/components/login-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-type Page = "main" | "login" | "chat";
+type Page = "main" | "login" | "admin" | "chat";
 
 function App() {
   const [page, setPage] = useState<Page>("main");
+  const [userEmail, setUserEmail] = useState("");
 
   if (page === "login") {
     return (
@@ -25,15 +27,45 @@ function App() {
           >
             ← 메인으로
           </Button>
-          <LoginForm onLogin={() => setPage("chat")} />
+          <LoginForm
+            onLogin={(user) => {
+              setUserEmail(user.email ?? "");
+              setPage("admin");
+            }}
+          />
         </div>
       </div>
+    );
+  }
+
+  if (page === "admin") {
+    return (
+      <AdminDashboard
+        userEmail={userEmail}
+        onOpenChat={() => setPage("chat")}
+        onGoMain={() => setPage("main")}
+        onLogout={() => {
+          setUserEmail("");
+          setPage("main");
+        }}
+      />
     );
   }
 
   if (page === "chat") {
     return (
       <main style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 16px)", maxWidth: 760, marginInline: "auto", paddingInline: 12, boxSizing: "border-box", fontFamily: "system-ui, sans-serif" }}>
+        <div style={{ paddingTop: 8 }}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setPage(userEmail ? "admin" : "main")}
+            className="px-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
+          >
+            {userEmail ? "← 관리자 화면으로" : "← 메인으로"}
+          </Button>
+        </div>
         <h1>드래곤케이</h1>
         <Chat />
       </main>
@@ -60,10 +92,10 @@ function App() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => setPage("login")}
+            onClick={() => setPage(userEmail ? "admin" : "login")}
             className="h-9 rounded-none border-foreground/60 px-5"
           >
-            로그인
+            {userEmail ? "관리자 화면" : "로그인"}
           </Button>
         </div>
 
