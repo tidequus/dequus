@@ -1,6 +1,15 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
 import { Bot, CodeXml } from "lucide-react";
 import { cn } from "cn";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 type MenuId = "ai" | "dev";
 
@@ -289,49 +298,22 @@ const TOOL_CATEGORIES: ToolCategory[] = [
 
 export function RemoteToolMenus({ iconClass }: { iconClass: string }) {
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!openMenu) return;
-
-    function handlePointerDown(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpenMenu(null);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpenMenu(null);
-      }
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [openMenu]);
 
   return (
-    <div ref={containerRef} className="flex flex-col items-center gap-2">
+    <div className="flex flex-col items-center gap-2">
       {TOOL_CATEGORIES.map((category) => {
         const isOpen = openMenu === category.id;
         return (
-          <div
+          <DropdownMenu
             key={category.id}
-            className="relative flex items-center"
-            onMouseEnter={() => setOpenMenu(category.id)}
-            onMouseLeave={() => setOpenMenu((prev) => (prev === category.id ? null : prev))}
+            modal={false}
+            open={isOpen}
+            onOpenChange={(open) => setOpenMenu(open ? category.id : null)}
           >
-            <button
-              type="button"
+            <DropdownMenuTrigger
               aria-label={category.label}
-              aria-expanded={isOpen}
-              aria-haspopup="menu"
               title={category.label}
-              onClick={() => setOpenMenu((prev) => (prev === category.id ? null : category.id))}
+              onPointerEnter={() => setOpenMenu(category.id)}
               className={cn(
                 iconClass,
                 isOpen &&
@@ -339,36 +321,34 @@ export function RemoteToolMenus({ iconClass }: { iconClass: string }) {
               )}
             >
               {category.triggerIcon}
-            </button>
+            </DropdownMenuTrigger>
 
-            {isOpen && (
-              <div role="menu" aria-label={category.label} className="absolute top-0 left-full z-50 pl-3">
-                <div className="w-52 rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-lg">
-                  <div className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
-                    {category.label}
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    {category.items.map((item) => (
-                      <a
-                        key={item.name}
-                        role="menuitem"
-                        href={item.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setOpenMenu(null)}
-                        className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-                      >
-                        <span className="flex size-5 shrink-0 items-center justify-center">
-                          {item.icon}
-                        </span>
-                        <span>{item.name}</span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+            <DropdownMenuContent
+              side="right"
+              align="start"
+              sideOffset={12}
+              onPointerLeave={() => setOpenMenu(null)}
+              className="w-52 rounded-2xl p-2"
+            >
+              <DropdownMenuLabel className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
+                {category.label}
+              </DropdownMenuLabel>
+              {category.items.map((item) => (
+                <DropdownMenuItem
+                  key={item.name}
+                  asChild
+                  className="gap-3 rounded-xl px-2.5 py-2 font-medium"
+                >
+                  <a href={item.href} target="_blank" rel="noopener noreferrer">
+                    <span className="flex size-5 shrink-0 items-center justify-center">
+                      {item.icon}
+                    </span>
+                    <span>{item.name}</span>
+                  </a>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         );
       })}
     </div>

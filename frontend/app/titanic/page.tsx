@@ -1,5 +1,3 @@
-"use client";
-
 import Image from "next/image";
 import titanicHero from "@/assets/titanic-hero.jpg";
 import { TitanicDashboard } from "@/components/titanic-dashboard";

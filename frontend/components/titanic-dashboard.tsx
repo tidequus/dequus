@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +12,16 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const STEPS = [
   "1. 데이터 탐색",
@@ -60,7 +71,6 @@ export function TitanicDashboard() {
   const [summaryStats, setSummaryStats] = useState<SummaryStat[]>(
     INITIAL_SUMMARY_STATS
   );
-  const [activeStep, setActiveStep] = useState<(typeof STEPS)[number]>(STEPS[0]);
   const [gender, setGender] = useState<Gender>("female");
   const [age, setAge] = useState("25");
   const [passengerClass, setPassengerClass] = useState<PassengerClass>("1");
@@ -144,31 +154,19 @@ export function TitanicDashboard() {
 
       <Separator className="my-4" />
 
-      <div
-        role="tablist"
-        aria-label="프로젝트 단계"
-        className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4"
-      >
-        {STEPS.map((step) => {
-          const isActive = step === activeStep;
-          return (
-            <button
-              key={step}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveStep(step)}
-              className={`cursor-pointer rounded-md px-2 py-1.5 text-left transition-colors ${
-                isActive
-                  ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
+      <Tabs defaultValue={STEPS[0]}>
+        <TabsList
+          variant="line"
+          aria-label="프로젝트 단계"
+          className="grid h-auto w-full grid-cols-2 gap-2 sm:grid-cols-4"
+        >
+          {STEPS.map((step) => (
+            <TabsTrigger key={step} value={step} className="justify-start">
               {step}
-            </button>
-          );
-        })}
-      </div>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {summaryStats.map((stat) => (
@@ -198,12 +196,11 @@ export function TitanicDashboard() {
                     {model.accuracy}%
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-slate-500 transition-all"
-                    style={{ width: `${model.accuracy}%` }}
-                  />
-                </div>
+                <Progress
+                  value={model.accuracy}
+                  aria-label={`${model.name} 정확도`}
+                  className="h-2"
+                />
               </div>
             ))}
           </CardContent>
@@ -220,15 +217,18 @@ export function TitanicDashboard() {
             <form onSubmit={handlePredict} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="titanic-gender">성별</Label>
-                <select
-                  id="titanic-gender"
+                <Select
                   value={gender}
-                  onChange={(event) => setGender(event.target.value as Gender)}
-                  className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onValueChange={(value) => setGender(value as Gender)}
                 >
-                  <option value="female">여성</option>
-                  <option value="male">남성</option>
-                </select>
+                  <SelectTrigger id="titanic-gender" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="female">여성</SelectItem>
+                    <SelectItem value="male">남성</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -246,18 +246,21 @@ export function TitanicDashboard() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="titanic-pclass">객실 등급</Label>
-                <select
-                  id="titanic-pclass"
+                <Select
                   value={passengerClass}
-                  onChange={(event) =>
-                    setPassengerClass(event.target.value as PassengerClass)
+                  onValueChange={(value) =>
+                    setPassengerClass(value as PassengerClass)
                   }
-                  className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
-                  <option value="1">1등석</option>
-                  <option value="2">2등석</option>
-                  <option value="3">3등석</option>
-                </select>
+                  <SelectTrigger id="titanic-pclass" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1등석</SelectItem>
+                    <SelectItem value="2">2등석</SelectItem>
+                    <SelectItem value="3">3등석</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <Button type="submit" className="h-10 w-full">

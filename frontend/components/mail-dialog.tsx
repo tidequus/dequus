@@ -1,19 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+"use client";
+
+import { useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { Check, Copy, FileText, Mail, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 const RECIPIENT_EMAIL = "tidequus@gmail.com";
 const MAX_ATTACHMENTS = 3;
 
 type MailDialogProps = {
   open: boolean;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
 };
 
-export function MailDialog({ open, onClose }: MailDialogProps) {
+export function MailDialog({ open, onOpenChange }: MailDialogProps) {
   const [replyEmail, setReplyEmail] = useState("");
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -21,17 +31,6 @@ export function MailDialog({ open, onClose }: MailDialogProps) {
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   async function handleCopyEmail() {
     try {
@@ -78,41 +77,19 @@ export function MailDialog({ open, onClose }: MailDialogProps) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="mail-dialog-title"
-        className="w-full max-w-lg rounded-2xl border border-border bg-background p-6 shadow-xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-              <Mail aria-hidden="true" className="size-5" />
-            </div>
-            <div>
-              <h2 id="mail-dialog-title" className="text-lg font-semibold">
-                메일 보내기
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                아래에서 바로 보내거나, 본인 메일함에서 직접 발송하셔도 됩니다.
-              </p>
-            </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-0 rounded-2xl p-6 sm:max-w-lg">
+        <DialogHeader className="flex-row items-start gap-3 pr-8">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+            <Mail aria-hidden="true" className="size-5" />
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="닫기"
-            onClick={onClose}
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
+          <div className="space-y-1">
+            <DialogTitle className="text-lg font-semibold">메일 보내기</DialogTitle>
+            <DialogDescription>
+              아래에서 바로 보내거나, 본인 메일함에서 직접 발송하셔도 됩니다.
+            </DialogDescription>
+          </div>
+        </DialogHeader>
 
         <div className="mt-5 rounded-xl border border-border bg-muted/30 p-4">
           <p className="text-xs text-muted-foreground">
@@ -157,13 +134,12 @@ export function MailDialog({ open, onClose }: MailDialogProps) {
             <Label htmlFor="mail-message" className="text-xs text-muted-foreground">
               내용
             </Label>
-            <textarea
+            <Textarea
               id="mail-message"
               rows={5}
               placeholder="전달할 내용을 입력하세요"
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
           </div>
 
@@ -238,7 +214,7 @@ export function MailDialog({ open, onClose }: MailDialogProps) {
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
