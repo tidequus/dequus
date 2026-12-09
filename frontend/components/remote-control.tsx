@@ -1,27 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { AtSign, Mail } from "lucide-react";
 import { MailDialog } from "@/components/mail-dialog";
 import { RemoteToolMenus } from "@/components/remote-tool-menus";
-import { TopNav } from "@/components/top-nav";
-
-type Theme = "dark" | "light";
-
-type AppContextValue = {
-  userEmail: string;
-  setUserEmail: (email: string) => void;
-};
-
-const AppContext = createContext<AppContextValue | null>(null);
-
-export function useApp() {
-  const value = useContext(AppContext);
-  if (!value) throw new Error("useApp must be used within AppShell");
-  return value;
-}
 
 const YOUTUBE_URL = "https://www.youtube.com/@tidequus";
 const INSTAGRAM_URL = "https://www.instagram.com/tidequus";
@@ -31,33 +13,11 @@ const X_URL = "https://x.com/tidequus";
 const REMOTE_ICON_CLASS =
   "flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-export function AppShell({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const [userEmail, setUserEmail] = useState("");
+export function RemoteControl() {
   const [mailOpen, setMailOpen] = useState(false);
-  const [theme, setTheme] = useState<Theme | null>(null);
-
-  useEffect(() => {
-    try {
-      setTheme(localStorage.getItem("theme") === "light" ? "light" : "dark");
-    } catch {
-      setTheme("dark");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!theme) return;
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    document.documentElement.style.colorScheme = theme;
-    try {
-      localStorage.setItem("theme", theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
 
   return (
-    <AppContext.Provider value={{ userEmail, setUserEmail }}>
+    <>
       <aside
         aria-label="리모컨"
         className="fixed top-4 bottom-4 left-4 z-40 flex w-14 flex-col items-center gap-2 rounded-full border border-border bg-background/95 py-4 shadow-sm backdrop-blur-sm"
@@ -156,21 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
       </aside>
 
-      <MailDialog open={mailOpen} onClose={() => setMailOpen(false)} />
-
-      <div className="flex min-h-svh flex-col pl-20 md:pl-24">
-        <TopNav
-          isLoggedIn={Boolean(userEmail)}
-          isDark={theme !== "light"}
-          onGoMain={() => router.push("/")}
-          onGoTitanic={() => router.push("/titanic")}
-          onGoAuth={() => router.push(userEmail ? "/admin" : "/login")}
-          onToggleTheme={() =>
-            setTheme((prev) => (prev === "light" ? "dark" : "light"))
-          }
-        />
-        <div className="flex-1">{children}</div>
-      </div>
-    </AppContext.Provider>
+      <MailDialog open={mailOpen} onOpenChange={setMailOpen} />
+    </>
   );
 }

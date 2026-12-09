@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { AdminDashboard } from "@/components/admin-dashboard";
-import { useApp } from "../app-shell";
+import { useAppStore } from "@/store/app-store";
 
 export default function AdminPage() {
   const router = useRouter();
-  const { userEmail, setUserEmail } = useApp();
+  const userEmail = useAppStore((state) => state.userEmail);
+  const setUserEmail = useAppStore((state) => state.setUserEmail);
 
   return (
     <AdminDashboard

@@ -1,5 +1,11 @@
+"use client";
+
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type Message = { role: string; text: string };
 
@@ -55,45 +61,43 @@ export function Chat() {
         ref={conversation}
         role="log"
         aria-label="대화 기록"
-        style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowWrap: "anywhere" }}
+        className="min-h-0 flex-1 overflow-y-auto wrap-anywhere"
       >
-        {messages.map((message, index) => (
-          <article
-            key={index}
-            aria-label={message.role === "나" ? "내 질문" : message.role}
-            style={{
-              marginBlock: message.role === "나" ? "24px 12px" : "0 24px",
-              whiteSpace: "pre-wrap",
-              lineHeight: 1.6,
-              ...(message.role === "나" && {
-                width: "fit-content",
-                maxWidth: "80%",
-                marginLeft: "auto",
-                background: "var(--muted)",
-                borderRadius: 12,
-                padding: "8px 12px",
-              }),
-            }}
-          >
-            {message.role !== "나" && <strong>{message.role}</strong>}
-            <div>{message.text}</div>
-          </article>
-        ))}
-        {sending && <p>드래곤케이가 답변을 준비하고 있습니다.</p>}
+        {messages.map((message, index) => {
+          const mine = message.role === "나";
+          return (
+            <article
+              key={index}
+              aria-label={mine ? "내 질문" : message.role}
+              className={cn(
+                "leading-relaxed whitespace-pre-wrap",
+                mine
+                  ? "mt-6 mb-3 ml-auto w-fit max-w-[80%] rounded-xl bg-muted px-3 py-2"
+                  : "mb-6"
+              )}
+            >
+              {!mine && <strong>{message.role}</strong>}
+              <div>{message.text}</div>
+            </article>
+          );
+        })}
+        {sending && (
+          <p className="text-muted-foreground">드래곤케이가 답변을 준비하고 있습니다.</p>
+        )}
       </section>
-      <form onSubmit={sendQuestion} style={{ display: "flex", alignItems: "center", gap: 8, paddingBlock: 8 }}>
-        <label htmlFor="question">질문</label>
-        <input
+      <form onSubmit={sendQuestion} className="flex items-center gap-2 py-2">
+        <Label htmlFor="question">질문</Label>
+        <Input
           id="question"
           placeholder="수성은 어디야?"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           required
-          style={{ flex: 1, minWidth: 0 }}
+          className="min-w-0 flex-1"
         />
-        <button disabled={sending} type="submit">
+        <Button disabled={sending} type="submit">
           {sending ? "응답 대기 중" : "보내기"}
-        </button>
+        </Button>
       </form>
     </>
   );

@@ -6,8 +6,10 @@ disable-model-invocation: true
 
 ```
 git add .
-git commit -m "$message"
-git push
+git commit -F - <<'EOF'
+$message
+EOF
+git push origin main
 ```
 
 
