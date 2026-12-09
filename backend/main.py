@@ -9,6 +9,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+try:
+    from syntax.titanic.controller.titanic_controller import router as titanic_router
+except ImportError:
+    from backend.syntax.titanic.controller.titanic_controller import router as titanic_router
+
 
 def load_env(path: Path) -> None:
     if not path.is_file():
@@ -30,9 +35,10 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-    allow_methods=["POST"],
+    allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+app.include_router(titanic_router)
 
 CAPITALS = {
 "한국": "서울",
