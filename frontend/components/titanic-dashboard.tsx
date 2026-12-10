@@ -31,16 +31,22 @@ const STEPS = [
   "4. 생존 예측",
 ] as const;
 
+// key는 백엔드 TitanicService.extract_train_data()의 summary 키와 일치해야 한다.
+// (backend/syntax/titanic/service/titanic_service.py)
+type SummaryKey = "count" | "test_count" | "survivor_count" | "survival_rate";
+
 type SummaryStat = {
+  key: SummaryKey;
   label: string;
+  unit: string;
   value: number | string;
 };
 
 const INITIAL_SUMMARY_STATS: SummaryStat[] = [
-  { label: "학습 데이터", value: "-" },
-  { label: "테스트 데이터", value: "-" },
-  { label: "학습 데이터 생존자", value: "-" },
-  { label: "학습 데이터 생존율", value: "-" },
+  { key: "count", label: "학습 데이터", unit: "명", value: "-" },
+  { key: "test_count", label: "테스트 데이터", unit: "명", value: "-" },
+  { key: "survivor_count", label: "학습 데이터 생존자", unit: "명", value: "-" },
+  { key: "survival_rate", label: "학습 데이터 생존율", unit: "%", value: "-" },
 ];
 
 const MODEL_SCORES = [
@@ -86,19 +92,15 @@ export function TitanicDashboard() {
         if (!response.ok) return;
 
         const data: unknown = await response.json();
-        if (
-          active &&
-          Array.isArray(data) &&
-          data.every(
-            (item): item is SummaryStat =>
-              typeof item === "object" &&
-              item !== null &&
-              typeof item.label === "string" &&
-              (typeof item.value === "number" || typeof item.value === "string")
-          )
-        ) {
-          setSummaryStats(data);
-        }
+        if (!active || typeof data !== "object" || data === null) return;
+
+        const values = new Map<string, unknown>(Object.entries(data));
+        setSummaryStats(
+          INITIAL_SUMMARY_STATS.map((stat) => {
+            const value = values.get(stat.key);
+            return typeof value === "number" ? { ...stat, value } : stat;
+          })
+        );
       } catch {
         // 백엔드 미연결 시 초기값 유지
       }
@@ -171,10 +173,13 @@ export function TitanicDashboard() {
 
       <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {summaryStats.map((stat) => (
-          <Card key={stat.label} size="sm">
+          <Card key={stat.key} size="sm">
             <CardHeader>
               <CardDescription>{stat.label}</CardDescription>
-              <CardTitle className="text-2xl font-bold">{stat.value}</CardTitle>
+              <CardTitle className="text-2xl font-bold">
+                {stat.value}
+                {typeof stat.value === "number" && stat.unit}
+              </CardTitle>
             </CardHeader>
           </Card>
         ))}
