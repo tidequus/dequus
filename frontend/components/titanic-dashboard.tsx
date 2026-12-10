@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { API_BASE_URL } from "@/lib/api";
 import {
   Card,
   CardContent,
@@ -81,7 +82,7 @@ export function TitanicDashboard() {
 
     async function fetchTitanicSummary() {
       try {
-        const response = await fetch("http://127.0.0.1:8080/titanic");
+        const response = await fetch(`${API_BASE_URL}/titanic`);
         if (!response.ok) return;
 
         const data: unknown = await response.json();
