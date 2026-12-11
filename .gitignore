@@ -4,6 +4,7 @@ dist/
 .vite/
 .next/
 next-env.d.ts
+*.tsbuildinfo
 
 # Python / FastAPI
 __pycache__/
