@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { API_BASE_URL } from "@/lib/api";
+import { getTitanicSummary } from "@/lib/api";
+import type { TitanicSummary } from "@/lib/api";
 import {
   Card,
   CardContent,
@@ -31,9 +33,7 @@ const STEPS = [
   "4. 생존 예측",
 ] as const;
 
-// key는 백엔드 TitanicService.extract_train_data()의 summary 키와 일치해야 한다.
-// (backend/syntax/titanic/service/titanic_service.py)
-type SummaryKey = "count" | "test_count" | "survivor_count" | "survival_rate";
+type SummaryKey = keyof TitanicSummary;
 
 type SummaryStat = {
   key: SummaryKey;
@@ -48,6 +48,13 @@ const INITIAL_SUMMARY_STATS: SummaryStat[] = [
   { key: "survivor_count", label: "학습 데이터 생존자", unit: "명", value: "-" },
   { key: "survival_rate", label: "학습 데이터 생존율", unit: "%", value: "-" },
 ];
+
+const SUMMARY_LINKS: Record<SummaryKey, string> = {
+  count: "/titanic/train",
+  test_count: "/titanic/test",
+  survivor_count: "/titanic/survivors",
+  survival_rate: "",
+};
 
 const MODEL_SCORES = [
   { name: "Logistic Regression", accuracy: 79 },
@@ -88,16 +95,12 @@ export function TitanicDashboard() {
 
     async function fetchTitanicSummary() {
       try {
-        const response = await fetch(`${API_BASE_URL}/titanic`);
-        if (!response.ok) return;
+        const summary = await getTitanicSummary();
+        if (!active) return;
 
-        const data: unknown = await response.json();
-        if (!active || typeof data !== "object" || data === null) return;
-
-        const values = new Map<string, unknown>(Object.entries(data));
         setSummaryStats(
           INITIAL_SUMMARY_STATS.map((stat) => {
-            const value = values.get(stat.key);
+            const value: unknown = summary[stat.key];
             return typeof value === "number" ? { ...stat, value } : stat;
           })
         );
@@ -177,8 +180,17 @@ export function TitanicDashboard() {
             <CardHeader>
               <CardDescription>{stat.label}</CardDescription>
               <CardTitle className="text-2xl font-bold">
-                {stat.value}
-                {typeof stat.value === "number" && stat.unit}
+                {SUMMARY_LINKS[stat.key] ? (
+                  <Link href={SUMMARY_LINKS[stat.key]} className="hover:underline">
+                    {stat.value}
+                    {typeof stat.value === "number" && stat.unit}
+                  </Link>
+                ) : (
+                  <>
+                    {stat.value}
+                    {typeof stat.value === "number" && stat.unit}
+                  </>
+                )}
               </CardTitle>
             </CardHeader>
           </Card>
