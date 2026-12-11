@@ -1,86 +1,106 @@
 # AGENTS.md
 
-이 문서는 본 프로젝트에서 AI 코딩 에이전트가 따라야 하는 **카파시(Karpathy) 4대 규칙**과 **데이터 흐름 아키텍처 하네스(Harness)**를 정의합니다.
+이 문서는 `naebiseo` 프로젝트에서 작업하는 코딩 에이전트가 반드시 따라야 할 아키텍처 불변 규칙과 카파시(Andrej Karpathy) 코딩 원칙 기반 하네스를 정의합니다.
 
 ---
 
-## 1. 카파시 4대 행동 규칙 (Karpathy Core Rules)
+## 1. 아키텍처 불변 규칙: 프론트 ↔ 백엔드 ↔ 슈파베이스 단방향 게이트웨이
 
-### 1) 코딩 전에 생각하기 (Think Before Coding)
-- 가정을 숨기지 말고 명시한다. 요구사항이 모호하거나 여러 해석이 가능하면 임의로 결정해 구현하지 말고 먼저 질문하거나 선택지를 제시한다.
-- 더 단순하고 안전한 구조가 있다면 구현 전에 제안한다.
+모든 데이터 입출력은 반드시 아래 경로만 따라야 합니다.
 
-### 2) 단순함 우선 (Simplicity First)
-- 요청을 해결하는 데 필요한 최소한의 코드만 작성한다.
-- 요청받지 않은 기능, 과도한 추상화, 불필요한 래퍼나 설정 옵션을 임의로 추가하지 않는다.
-
-### 3) 최소 개입 / 외과 수술식 변경 (Surgical Changes)
-- 요청받은 파일과 영역만 정밀하게 수정한다. 주변의 정상 동작 코드, 포맷, 기존 주석을 임의로 리팩토링하지 않는다.
-- 작업 과정에서 사용하지 않게 된 import, 변수, 임시 코드는 반드시 제거한다.
-
-### 4) 목표 지향적 실행 및 검증 (Goal-Driven Execution)
-- 구현 전에 검증 가능한 성공 기준을 정하고, 수정 후 실제 빌드·타입 검사·실행 테스트로 통과를 확인한 뒤 완료를 보고한다.
-
----
-
-## 2. 아키텍처 하네스: Frontend ↔ Backend ↔ Supabase 단일 경로 강제
-
-### 필수 데이터 흐름
 ```text
-[Frontend Input] ──▶ [Backend: backend/main.py] ──▶ [Supabase]
-[Frontend Output] ◀── [Backend: backend/main.py] ◀── [Supabase]
+[Frontend (Next.js)]
+   │  1) 사용자 입력 전송 (HTTP POST/GET)
+   ▼
+[Backend (FastAPI: backend/main.py)]
+   │  2) 입력 검증 및 Supabase 요청
+   ▼
+[Supabase (Auth / DB)]
+   │  3) 승인 결과 / 데이터 반환
+   ▼
+[Backend (FastAPI: backend/main.py)]
+   │  4) 결과 검증 및 응답 가공
+   ▼
+[Frontend (Next.js)]
 ```
 
-### 절대 규칙 (Invariants)
-1. **프론트엔드 → Supabase 직접 통신 금지**
-   - `frontend/` 내 어떤 파일에서도 Supabase URL(`*.supabase.co`), `@supabase/supabase-js`, `/auth/v1/*`, `/rest/v1/*`를 직접 import하거나 호출하지 않는다.
-   - `frontend/` 또는 `frontend/.env`에 `SUPABASE_URL`, `SUPABASE_KEY` 등 Supabase 접속 정보나 키를 저장·노출하지 않는다.
-2. **모든 입출력의 백엔드 경유 의무**
-   - 프론트엔드에서 입력된 모든 데이터(로그인 자격 증명, 챗 질문, 폼 데이터 등)는 반드시 백엔드(`backend/main.py`, 기본 `http://127.0.0.1:8080`) API로만 전송한다.
-   - Supabase에서 조회·인증·저장된 모든 결과와 오류 응답은 반드시 백엔드를 거쳐 프론트엔드로 반환한다.
-3. **백엔드 단일 책임 (`backend/`)**
-   - `backend/.env`의 `SUPABASE_URL`, `SUPABASE_KEY` 로딩 및 Supabase 요청/응답 처리는 오직 백엔드에서만 수행한다.
-   - 백엔드는 프론트엔드 입력을 검증하고, Supabase가 승인/성공 응답을 반환한 경우에만 성공을 내려보내며, 조건 불일치·오류 시 명확한 HTTP 오류 상태 코드(`4xx`/`5xx`)를 반환한다.
+### 프론트엔드 (`frontend/`) 규칙
+1. **Supabase 직접 연동 금지**: 프론트엔드에서 `@supabase/supabase-js`를 설치·임포트하거나 Supabase REST/Auth API를 직접 호출하지 않는다.
+2. **시크릿/접속정보 노출 금지**: `SUPABASE_URL`, `SUPABASE_KEY` 등 Supabase 접속 정보는 `frontend/` 코드나 `NEXT_PUBLIC_*` 환경변수에 두지 않는다.
+3. **백엔드 단일 의존**: 모든 입력 데이터는 백엔드 API로 전송하고, 화면에는 백엔드 응답 결과만 출력한다. 백엔드가 실패 응답을 반환하면 임의로 성공 처리하지 않는다.
+
+### 백엔드 (`backend/`) 규칙
+1. **유일한 Supabase 게이트웨이**: Supabase와의 모든 통신(인증, 조회, 저장, 수정, 삭제)은 백엔드(`backend/main.py`)를 통해서만 수행한다.
+2. **입력 검증 후 전달**: 프론트엔드에서 받은 데이터는 Pydantic 모델 등으로 검증한 뒤 Supabase로 전달한다.
+3. **엄격한 승인/실패 처리**: Supabase에서 승인·검증에 실패하거나 필수 환경변수가 누락된 경우 반드시 명확한 HTTP 에러(4xx/5xx)를 반환해 프론트엔드가 실패로 처리하도록 한다.
+4. **응답 통제**: Supabase에서 받은 원시 데이터를 그대로 노출하지 말고 필요한 필드만 선별·가공해 프론트엔드로 반환한다.
+
+5. **데이터 매핑 및 네이밍 규칙**
+영문 키 사용 강제: 프론트엔드, 백엔드, 데이터베이스 간에 전달되는 모든 API 요청 및 응답 데이터의 키는 반드시 의미가 명확한 영어로 작성한다. 한글 키를 사용하지 않는다.
+
+네이밍 컨벤션 통일: API 요청·응답 필드와 데이터베이스 컬럼은 snake_case를 사용한다. 동일한 의미의 데이터는 모든 계층에서 동일한 필드명을 사용하는 것을 원칙으로 한다.
+
+Service 계층 매핑 원칙: 데이터의 필드명 변환, 필드 선별, 자료형 변환, 데이터 조합 및 비즈니스 목적의 가공은 반드시 백엔드 Service 계층에서 수행한다.
+
+Router 역할 제한: Router는 요청 수신, Pydantic을 통한 입력 검증, Service 호출 및 HTTP 응답 반환만 담당한다. 비즈니스 로직과 데이터 매핑 로직을 직접 구현하지 않는다.
+
+Frontend 역할 제한: 프론트엔드는 백엔드가 정의한 API 응답 구조를 그대로 사용한다. 백엔드 데이터 구조의 불일치를 해결하기 위한 임의의 필드명 변경이나 비즈니스 데이터 가공을 금지한다. 단, 화면 표시를 위한 포맷팅은 허용한다.
+
+API 계약 명시: API의 요청 및 응답 구조는 Pydantic 모델과 TypeScript 타입 또는 인터페이스를 통해 명시적으로 정의한다.
+
+한글 사용 범위: 한글은 화면의 레이블, 안내 문구, 사용자 입력값 등 표현 영역에서 사용하며, API 키와 데이터베이스 컬럼명으로 사용하지 않는다.
+
+임의 매핑 금지: 기존 API 필드명을 임의로 변경하거나 중복 필드를 생성하지 않는다. 매핑 구조 변경이 필요한 경우 관련 Service, Pydantic 모델, TypeScript 타입을 일관되게 수정한다.
 
 ---
 
-## 3. 변경 후 검증 게이트 (Verification Harness)
+## 2. 카파시 코딩 에이전트 4대 원칙 (Karpathy Harness)
 
-코드 수정 후 작업을 마치기 전에 아래 3가지를 반드시 검증한다.
+### ① 코딩 전 사고 (Think Before Coding)
+- **가정 금지**: 모호한 요구사항을 임의로 해석해 구현하지 않는다. 불명확한 지점(예: 테이블명, 인증 방식, 에러 처리 기준)이 있으면 구현 전에 질문해 확정한다.
+- **트레이드오프 명시**: 더 단순한 대안이 있거나 아키텍처 규칙과 충돌할 여지가 있으면 먼저 밝힌다.
 
-1. **경계 위반 검사 (`frontend/` 내 Supabase 직접 참조 0건 확인)**
-   ```powershell
-   Get-ChildItem -Path frontend -Include *.ts,*.tsx,*.js,*.jsx,*.json,.env* -Recurse -Force | Where-Object { $_.FullName -notmatch '\\(node_modules|dist)\\' } | Select-String -Pattern "supabase" -CaseSensitive:$false
-   ```
-   - `frontend/` 소스, 설정, `.env` 파일에 Supabase 직접 호출/URL/키가 없어야 한다.
-2. **프론트엔드 타입·빌드 검증**
-   ```powershell
-   Set-Location frontend; npm run build
-   ```
-3. **백엔드 API 경유 동작 검증**
-   - 수정한 백엔드 엔드포인트(`backend/main.py`)에 대해 정상 요청(Supabase 경유 성공) 및 실패 요청(조건 불일치 시 거부)을 테스트해 예상 HTTP 상태 코드와 응답을 확인한다.
+### ② 단순성 우선 (Simplicity First)
+- **최소 구현**: 현재 요청을 해결하는 데 필요한 최소한의 코드만 작성한다.
+- **과잉 설계 금지**: 요청받지 않은 추상화 계층, 일회성 유틸리티, 추측성 기능이나 불필요한 설정 파일을 만들지 않는다.
 
----
+### ③ 외과적 수정 (Surgical Changes)
+- **최소 범위 변경**: 요청과 직접 관련된 파일과 줄만 수정한다.
+- **부수 효과 금지**: 작업과 무관한 기존 코드의 포맷, 주석, 정상 동작하는 로직을 임의로 리팩터링하거나 삭제하지 않는다.
 
-## 4. 표준 기술 스택
-
-| 영역 | 기술 |
-| --- | --- |
-| Framework | Next.js App Router |
-| Language | TypeScript |
-| UI | shadcn/ui |
-| CSS | Tailwind CSS |
-| Global State | Zustand |
-| Icon | Lucide React |
-| Backend | FastAPI |
-| Database / Auth | Supabase |
-| Package Manager | npm |
-| Linter | ESLint |
+### ④ 목표 지향 실행 및 검증 (Goal-Driven Execution)
+- **검증 기준 먼저 정의**: 수정 전에 "무엇이 동작하면 완료인지" 확인 기준을 세운다.
+- **결과 확인**: 구현 후 프론트 → 백엔드 → 슈파베이스 → 백엔드 → 프론트 흐름이 끊기지 않는지, 타입/문법/실행 오류가 없는지 확인하고, 실제로 검증하지 못한 항목은 사실대로 보고한다.
 
 ---
 
-## 5. 기존 코드 리팩터링
+## 3. 작업 완료 전 하네스 체크리스트
 
+작업을 마치기 전에 아래 항목을 순서대로 확인한다.
+
+- [ ] `frontend/`에 Supabase 직접 호출 코드나 `SUPABASE_*` 환경변수가 없는가?
+- [ ] 프론트엔드의 모든 입력이 `backend/main.py` 엔드포인트를 거쳐 Supabase로 전달되는가?
+- [ ] Supabase의 결과·승인 여부가 `backend/main.py`를 거쳐 프론트엔드로 반환되고 화면에 반영되는가?
+- [ ] 조건 불일치/오류 상황에서 백엔드와 프론트엔드 모두 실패로 처리되는가?
+- [ ] 요청 범위를 벗어난 불필요한 변경이나 과도한 추상화가 포함되지 않았는가?
+
+---
+
+## 4. 기술 스택 및 코드 품질 불변 규칙
+
+### 표준 기술 스택
+- Framework: Next.js App Router
+- Language: TypeScript
+- UI: shadcn/ui
+- CSS: Tailwind CSS
+- Global State: Zustand
+- Icon: Lucide React
+- Backend: FastAPI
+- Database / Auth: Supabase
+- Package Manager: npm
+- Linter: ESLint
+
+### 기존 코드 리팩터링
 - 기존 React/Vite 기반 프론트엔드를 Next.js App Router 기반으로 전환한다.
 - 표준 기술 스택과 일치하지 않는 기존 코드는 리팩터링한다.
 - 기존 UI 컴포넌트는 shadcn/ui와 Tailwind CSS 기반으로 전환한다.
@@ -88,12 +108,9 @@
 - 역할이 중복되는 기존 라이브러리는 대체 후 제거한다.
 - 기존 서비스의 기능과 비즈니스 로직은 유지한다.
 - FastAPI를 통한 Supabase 단일 게이트웨이 구조는 반드시 유지한다.
-- 본 리팩터링은 외과적 수정 원칙(1-3)의 승인된 예외로 적용하되, 전환에 필요한 범위만 변경한다.
+- 본 리팩터링은 외과적 수정 원칙의 승인된 예외로 적용하되, 전환에 필요한 범위만 변경한다.
 
----
-
-## 6. 의존성 통제
-
+### 의존성 통제
 - 표준 기술 스택을 임의로 변경하지 않는다.
 - 기존 표준 라이브러리와 컴포넌트를 우선 재사용한다.
 - 표준 기술 스택으로 전환하는 데 필요한 의존성 설치 및 제거는 허용한다.
@@ -101,24 +118,18 @@
 - shadcn/ui 공식 필수 의존성은 허용한다.
 - MUI, Ant Design, Chakra UI, Bootstrap, Redux, Jotai, Recoil, MobX, styled-components 등 표준 기술과 역할이 중복되는 라이브러리의 설치 및 사용을 금지한다.
 
----
-
-## 7. 코드 품질 통제
-
+### 코드 품질 통제
 - TypeScript strict 모드를 강제한다.
-- 명시적 `any` 및 타입 검사 우회를 금지한다.
+- 명시적 any 및 타입 검사 우회를 금지한다.
 - ESLint Error 0, Warning 0을 강제한다.
-- `eslint-disable`, `@ts-ignore`, `@ts-nocheck` 사용을 금지한다.
+- eslint-disable, @ts-ignore, @ts-nocheck 사용을 금지한다.
 - 미사용 변수 및 import를 제거한다.
 - React Hooks 규칙을 엄격하게 준수한다.
 - ESLint 검사 대상에서 소스 파일을 임의로 제외하지 않는다.
 - 오류 해결을 목적으로 검사 규칙을 완화하거나 비활성화하지 않는다.
 - 하네스 및 품질 검증 설정을 사용자 승인 없이 변경하지 않는다.
 
----
-
-## 8. Next.js 개발 규칙
-
+### Next.js 개발 규칙
 - Server Component를 우선 사용한다.
 - 필요한 경우에만 Client Component를 사용한다.
 - 지역 상태는 React 기본 기능으로 관리한다.
@@ -126,18 +137,15 @@
 - 모든 업무 데이터 및 인증 요청은 FastAPI를 경유한다.
 - Next.js 내부에 FastAPI의 비즈니스 로직을 중복 구현하지 않는다.
 
----
+### 작업 완료 검증
+- 미승인 의존성 및 금지 라이브러리 검사
+- ESLint Error 0, Warning 0 검사
+- TypeScript 타입 검사
+- Production Build 검사
+- 기존 기능 및 API 연동 회귀 검사
 
-## 9. 작업 완료 검증
+모든 검증을 통과해야 작업 완료로 판단한다.
+검증하지 못한 항목은 사유와 함께 보고한다.
 
-3장의 검증 게이트에 더해 아래 항목을 모두 통과해야 작업 완료로 판단한다.
-
-1. 미승인 의존성 및 금지 라이브러리 검사
-2. ESLint Error 0, Warning 0 검사
-3. TypeScript 타입 검사
-4. Production Build 검사
-5. 기존 기능 및 API 연동 회귀 검사
-
-- 검증하지 못한 항목은 사유와 함께 보고한다.
-- 설정을 수정하여 코드를 통과시키지 않는다. 코드를 수정하여 설정을 통과시킨다.
-
+**설정을 수정하여 코드를 통과시키지 않는다.
+코드를 수정하여 설정을 통과시킨다.**
