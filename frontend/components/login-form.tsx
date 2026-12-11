@@ -3,7 +3,8 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { cn } from "cn"
-import { API_BASE_URL } from "@/lib/api"
+import { ApiError, login } from "@/lib/api"
+import type { LoginUser } from "@/lib/api"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -21,19 +22,8 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 
-type LoginUser = {
-  email?: string
-}
-
 type LoginFormProps = React.ComponentProps<"div"> & {
   onLogin?: (user: LoginUser) => void
-}
-
-type LoginResponse = {
-  ok?: boolean
-  access_token?: string
-  user?: LoginUser | null
-  detail?: string
 }
 
 export function LoginForm({
@@ -54,21 +44,19 @@ export function LoginForm({
     setSubmitting(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
-      })
-
-      const data: LoginResponse = await response.json().catch(() => ({}))
-      if (!response.ok || !data.ok || !data.access_token) {
+      const data = await login(email.trim(), password)
+      if (!data.ok || !data.access_token) {
         setError(data.detail ?? "로그인에 실패했습니다.")
         return
       }
 
       onLogin?.({ email: data.user?.email ?? email.trim() })
-    } catch {
-      setError("백엔드에 연결할 수 없습니다.")
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.detail ?? "로그인에 실패했습니다."
+          : "백엔드에 연결할 수 없습니다."
+      )
     } finally {
       setSubmitting(false)
     }

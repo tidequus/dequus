@@ -3,14 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { cn } from "cn";
-import { API_BASE_URL } from "@/lib/api";
+import { sendChat } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Message = { role: string; text: string };
-
-type ChatResponse = { answer: string };
 
 export function Chat() {
   const [question, setQuestion] = useState("");
@@ -34,14 +32,7 @@ export function Chat() {
     setSending(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text }),
-      });
-      if (!response.ok) throw new Error("요청 실패");
-
-      const { answer }: ChatResponse = await response.json();
+      const { answer } = await sendChat(text);
       setMessages((previous) => [
         ...previous,
         { role: "드래곤케이", text: answer },
