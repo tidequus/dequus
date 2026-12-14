@@ -70,6 +70,12 @@ export function TopNav() {
               <span>데쿠스</span>
             </Link>
           </Button>
+          <Button asChild variant="ghost" className={NAV_BUTTON_CLASS}>
+            <Link href="/titanic">
+              <ShipIcon className="size-5" />
+              <span>타이타닉</span>
+            </Link>
+          </Button>
         </div>
 
         <div className="flex items-center gap-2">
