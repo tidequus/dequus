@@ -18,10 +18,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="ko" className={`dark ${geist.variable}`} suppressHydrationWarning>
       <body>
         <ThemeSync />
-        <RemoteControl />
-        <div className="flex min-h-svh flex-col pl-20 md:pl-24">
+        <div className="flex min-h-svh flex-col">
           <TopNav />
           <div className="flex-1">{children}</div>
+          <RemoteControl />
         </div>
       </body>
     </html>

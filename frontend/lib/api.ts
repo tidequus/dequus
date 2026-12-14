@@ -53,6 +53,61 @@ export type TitanicSummary = {
   survival_rate: number;
 };
 
+// 아래 타이타닉 전처리 타입은 백엔드 Pydantic 모델과 일치해야 한다.
+// (backend/syntax/titanic/controller/titanic_controller.py)
+export type MethodOption = { value: string; label: string };
+
+export type MeasurementScale = "nominal" | "ordinal" | "interval" | "ratio";
+
+export type FeatureProfile = {
+  key: string;
+  column_name: string;
+  korean_name: string;
+  data_type: "integer" | "float" | "string";
+  scale: MeasurementScale;
+  is_target: boolean;
+  recommended: boolean;
+  missing_count: number | null;
+  missing_rate: number | null;
+  outlier_count: number | null;
+  outlier_lower: number | null;
+  outlier_upper: number | null;
+  default_method: string | null;
+  method_options: MethodOption[];
+};
+
+export type FeatureProfileResponse = {
+  original_features: FeatureProfile[];
+  derived_features: FeatureProfile[];
+};
+
+export type PclassScale = "ordinal" | "nominal";
+
+export type PreprocessRequest = {
+  columns: { key: string; method: string }[];
+  pclass_scale: PclassScale;
+};
+
+export type PreprocessedColumn = {
+  key: string;
+  column_name: string;
+  korean_name: string;
+  missing_count: number;
+};
+
+export type PreprocessResponse = {
+  row_count: number;
+  dropped_row_count: number;
+  columns: PreprocessedColumn[];
+  preview_rows: Record<string, string | number | null>[];
+};
+
+// backend/launcher/feature/controller/feature_controller.py의 UploadFileResponse와 일치해야 한다.
+export type UploadFileResponse = {
+  file_name: string;
+  size_bytes: number;
+};
+
 export function sendChat(question: string): Promise<ChatResponse> {
   return postJson<ChatResponse>("/chat", { question });
 }
@@ -63,4 +118,25 @@ export function login(email: string, password: string): Promise<LoginResponse> {
 
 export function getTitanicSummary(): Promise<TitanicSummary> {
   return request<TitanicSummary>("/titanic");
+}
+
+export function getTitanicFeatures(): Promise<FeatureProfileResponse> {
+  return request<FeatureProfileResponse>("/titanic/features");
+}
+
+export function uploadFile(file: File): Promise<UploadFileResponse> {
+  return request<UploadFileResponse>(
+    `/feature/upload?file_name=${encodeURIComponent(file.name)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    }
+  );
+}
+
+export function preprocessTitanic(
+  body: PreprocessRequest
+): Promise<PreprocessResponse> {
+  return postJson<PreprocessResponse>("/titanic/preprocess", body);
 }

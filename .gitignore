@@ -19,3 +19,8 @@ venv/
 
 # Vercel 로컬 설정
 .vercel/
+
+vault/
+
+# 데이터 폴더
+data/

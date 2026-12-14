@@ -14,6 +14,11 @@ try:
 except ImportError:
     from backend.syntax.titanic.controller.titanic_controller import router as titanic_router
 
+try:
+    from launcher.feature.controller.feature_controller import router as feature_router
+except ImportError:
+    from backend.launcher.feature.controller.feature_controller import router as feature_router
+
 
 def load_env(path: Path) -> None:
     if not path.is_file():
@@ -39,6 +44,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 app.include_router(titanic_router)
+app.include_router(feature_router)
 
 CAPITALS = {
 "한국": "서울",
