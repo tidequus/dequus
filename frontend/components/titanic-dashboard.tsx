@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TitanicFeatureTable } from "@/components/titanic-feature-table";
 
 const STEPS = [
   "1. 데이터 탐색",
@@ -89,6 +90,8 @@ export function TitanicDashboard() {
   const [age, setAge] = useState("25");
   const [passengerClass, setPassengerClass] = useState<PassengerClass>("1");
   const [prediction, setPrediction] = useState<"생존" | "사망">("생존");
+  const [step, setStep] = useState<string>(STEPS[1]);
+  const isPreprocessing = step === STEPS[1];
 
   useEffect(() => {
     let active = true;
@@ -160,7 +163,7 @@ export function TitanicDashboard() {
 
       <Separator className="my-4" />
 
-      <Tabs defaultValue={STEPS[0]}>
+      <Tabs value={step} onValueChange={setStep}>
         <TabsList
           variant="line"
           aria-label="프로젝트 단계"
@@ -174,7 +177,10 @@ export function TitanicDashboard() {
         </TabsList>
       </Tabs>
 
-      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <h2 className="mt-6 text-lg font-semibold tracking-tight">
+        01 데이터 탐색
+      </h2>
+      <div className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {summaryStats.map((stat) => (
           <Card key={stat.key} size="sm">
             <CardHeader>
@@ -197,7 +203,16 @@ export function TitanicDashboard() {
         ))}
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* 탭 전환 시 선택값이 유지되도록 언마운트하지 않고 숨긴다. */}
+      <div className="mt-6" hidden={!isPreprocessing}>
+        <Separator className="mb-6" />
+        <TitanicFeatureTable />
+      </div>
+
+      <div
+        className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2"
+        hidden={isPreprocessing}
+      >
         <Card>
           <CardHeader>
             <CardTitle className="text-base font-semibold">

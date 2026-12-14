@@ -300,7 +300,7 @@ export function RemoteToolMenus({ iconClass }: { iconClass: string }) {
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex items-center gap-2">
       {TOOL_CATEGORIES.map((category) => {
         const isOpen = openMenu === category.id;
         return (
@@ -324,7 +324,7 @@ export function RemoteToolMenus({ iconClass }: { iconClass: string }) {
             </DropdownMenuTrigger>
 
             <DropdownMenuContent
-              side="right"
+              side="top"
               align="start"
               sideOffset={12}
               onPointerLeave={() => setOpenMenu(null)}
