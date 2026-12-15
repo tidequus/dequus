@@ -304,6 +304,20 @@ class TitanicService:
         }
 
 
+# 승객 정보 컬럼: Survived(정답)를 뺀 원본 컬럼. test.csv에는 Survived가 없다.
+PASSENGER_COLUMNS = [column for column in TRAIN_COLUMNS if column != "Survived"]
+
+
+def read_train() -> list[dict[str, str]]:
+    """train.csv를 읽는다. 정답(Survived)을 포함한 원본 컬럼이 모두 있어야 한다."""
+    return TitanicService()._load_csv("train.csv", TRAIN_COLUMNS)
+
+
+def read_csv(filename: str) -> list[dict[str, str]]:
+    """data 폴더의 CSV를 읽는다. 승객 정보 컬럼(PASSENGER_COLUMNS)이 모두 있어야 한다."""
+    return TitanicService()._load_csv(filename, PASSENGER_COLUMNS)
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     TitanicService().extract_train_data()
