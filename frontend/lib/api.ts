@@ -45,7 +45,7 @@ export type LoginResponse = {
 };
 
 // key는 백엔드 TitanicService.extract_train_data()의 summary 키와 일치해야 한다.
-// (backend/syntax/titanic/service/titanic_service.py)
+// (backend/syntax/titanic/service/extract_service.py)
 export type TitanicSummary = {
   count: number;
   test_count: number;
