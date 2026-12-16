@@ -102,6 +102,54 @@ export type PreprocessResponse = {
   preview_rows: Record<string, string | number | null>[];
 };
 
+// 모델 학습·예측 타입은 backend/syntax/titanic/model/processing_model.py와 일치해야 한다.
+export type ModelScore = {
+  name: string;
+  accuracy: number;
+  accuracy_std: number;
+  f1: number;
+  roc_auc: number;
+};
+
+export type BaselineScore = {
+  name: string;
+  accuracy: number;
+  f1: number | null;
+  roc_auc: number | null;
+};
+
+export type PredictionCount = {
+  strategy_name: string;
+  survivor_count: number;
+  death_count: number;
+};
+
+export type ModelScoresResponse = {
+  train_count: number;
+  test_count: number;
+  feature_count: number;
+  survivor_count: number;
+  death_count: number;
+  scores: ModelScore[];
+  baselines: BaselineScore[];
+  prediction_counts: PredictionCount[];
+};
+
+export type PredictedPassenger = {
+  passenger_id: number;
+  name: string;
+  survived: 0 | 1;
+};
+
+export type PredictionResponse = {
+  strategy_name: string;
+  total_count: number;
+  survivor_count: number;
+  death_count: number;
+  survival_rate: number;
+  preview_rows: PredictedPassenger[];
+};
+
 // backend/launcher/feature/controller/feature_controller.py의 UploadFileResponse와 일치해야 한다.
 export type UploadFileResponse = {
   file_name: string;
@@ -122,6 +170,14 @@ export function getTitanicSummary(): Promise<TitanicSummary> {
 
 export function getTitanicFeatures(): Promise<FeatureProfileResponse> {
   return request<FeatureProfileResponse>("/titanic/features");
+}
+
+export function getTitanicModelScores(): Promise<ModelScoresResponse> {
+  return request<ModelScoresResponse>("/titanic/model-scores");
+}
+
+export function getTitanicPredictions(): Promise<PredictionResponse> {
+  return request<PredictionResponse>("/titanic/predictions");
 }
 
 export function uploadFile(file: File): Promise<UploadFileResponse> {

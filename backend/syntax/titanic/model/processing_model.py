@@ -60,3 +60,50 @@ class PreprocessResponse(BaseModel):
     dropped_row_count: int
     columns: list[PreprocessedColumn]
     preview_rows: list[dict[str, str | int | float | None]]
+
+
+class ModelScore(BaseModel):
+    name: str
+    accuracy: float
+    accuracy_std: float
+    f1: float
+    roc_auc: float
+
+
+class BaselineScore(BaseModel):
+    name: str
+    accuracy: float
+    f1: float | None
+    roc_auc: float | None
+
+
+class PredictionCount(BaseModel):
+    strategy_name: str
+    survivor_count: int
+    death_count: int
+
+
+class ModelScoresResponse(BaseModel):
+    train_count: int
+    test_count: int
+    feature_count: int
+    survivor_count: int
+    death_count: int
+    scores: list[ModelScore]
+    baselines: list[BaselineScore]
+    prediction_counts: list[PredictionCount]
+
+
+class PredictedPassenger(BaseModel):
+    passenger_id: int
+    name: str
+    survived: Literal[0, 1]
+
+
+class PredictionResponse(BaseModel):
+    strategy_name: str
+    total_count: int
+    survivor_count: int
+    death_count: int
+    survival_rate: float
+    preview_rows: list[PredictedPassenger]
