@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { Home, LayoutGrid, Moon, Sun } from "lucide-react";
+import { LayoutGrid, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -66,7 +67,20 @@ export function TopNav() {
         <div className="flex items-center gap-2">
           <Button asChild variant="ghost" className={NAV_BUTTON_CLASS}>
             <Link href="/">
-              <Home aria-hidden="true" className="size-5" />
+              <Image
+                src="/logo/dequus-symbol-light.svg"
+                alt=""
+                width={38}
+                height={32}
+                className="h-8 w-auto dark:hidden"
+              />
+              <Image
+                src="/logo/dequus-symbol-dark.svg"
+                alt=""
+                width={38}
+                height={32}
+                className="hidden h-8 w-auto dark:block"
+              />
               <span>데쿠스</span>
             </Link>
           </Button>
