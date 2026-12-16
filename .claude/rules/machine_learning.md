@@ -299,4 +299,8 @@ python -m pytest syntax/titanic/test_titanic.py
 | 제출 파일 생성 | `python -m syntax.titanic.submit_titanic` |
 | Kaggle 제출 (CLI) | `kaggle competitions submit -c titanic -f syntax/titanic/submission.csv -m "<설명>"` |
 
-의존성: `backend/requirements.txt` (`scikit-learn`, `pandas`, `xgboost` 등).
+의존성: `backend/requirements.txt` (`scikit-learn`, `pandas`, `xgboost-cpu` 등).
+
+- **[규칙]** XGBoost는 `xgboost-cpu`를 쓴다. `xgboost`는 Linux에서 GPU용 `nvidia-nccl-cu13`(압축 206.6MB)을 함께 설치해
+  Vercel 함수 용량 한도(500MB)를 넘겼다 (`LAMBDA_SIZE_EXCEEDED`, 633.62MB). import 이름(`xgboost`)과 점수는 같다.
+- **[규칙]** 새 의존성을 추가하면 Vercel 배포 용량에 미치는 영향을 함께 확인한다.
