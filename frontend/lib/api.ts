@@ -45,7 +45,7 @@ export type LoginResponse = {
 };
 
 // key는 백엔드 TitanicService.extract_train_data()의 summary 키와 일치해야 한다.
-// (backend/syntax/titanic/service/extract_service.py)
+// (backend/titanic/service/extract_service.py)
 export type TitanicSummary = {
   count: number;
   test_count: number;
@@ -54,7 +54,7 @@ export type TitanicSummary = {
 };
 
 // 아래 타이타닉 전처리 타입은 백엔드 Pydantic 모델과 일치해야 한다.
-// (backend/syntax/titanic/controller/titanic_controller.py)
+// (backend/titanic/controller/titanic_controller.py)
 export type MethodOption = { value: string; label: string };
 
 export type MeasurementScale = "nominal" | "ordinal" | "interval" | "ratio";
@@ -102,7 +102,7 @@ export type PreprocessResponse = {
   preview_rows: Record<string, string | number | null>[];
 };
 
-// 모델 학습·예측 타입은 backend/syntax/titanic/model/processing_model.py와 일치해야 한다.
+// 모델 학습·예측 타입은 backend/titanic/model/processing_model.py와 일치해야 한다.
 export type ModelScore = {
   name: string;
   accuracy: number;
@@ -150,10 +150,25 @@ export type PredictionResponse = {
   preview_rows: PredictedPassenger[];
 };
 
+export type PassengerPredictionRequest = {
+  gender: "male" | "female";
+  age: number;
+  pclass: 1 | 2 | 3;
+};
+
+export type PassengerPredictionResponse = {
+  strategy_name: string;
+  survived: 0 | 1;
+};
+
 // backend/launcher/feature/controller/feature_controller.py의 UploadFileResponse와 일치해야 한다.
 export type UploadFileResponse = {
   file_name: string;
   size_bytes: number;
+  row_count: number;
+  column_count: number;
+  columns: string[];
+  preview_rows: (string | null)[][];
 };
 
 export function sendChat(question: string): Promise<ChatResponse> {
@@ -178,6 +193,24 @@ export function getTitanicModelScores(): Promise<ModelScoresResponse> {
 
 export function getTitanicPredictions(): Promise<PredictionResponse> {
   return request<PredictionResponse>("/titanic/predictions");
+}
+
+export function predictPassenger(
+  body: PassengerPredictionRequest
+): Promise<PassengerPredictionResponse> {
+  return postJson<PassengerPredictionResponse>("/titanic/predict", body);
+}
+
+// 파일을 저장하지 않고 미리보기만 받는다. 응답 구조는 업로드와 같다.
+export function previewFile(file: File): Promise<UploadFileResponse> {
+  return request<UploadFileResponse>(
+    `/feature/preview?file_name=${encodeURIComponent(file.name)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    }
+  );
 }
 
 export function uploadFile(file: File): Promise<UploadFileResponse> {

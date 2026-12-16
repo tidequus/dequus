@@ -9,3 +9,13 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+try:
+    from launcher.feature.controller.feature_controller import router as feature_router
+except ImportError:
+    from backend.launcher.feature.controller.feature_controller import router as feature_router
+
+try:
+    from cctv.controller.cctv_controller import router as cctv_router
+except ImportError:
+    from backend.cctv.controller.cctv_controller import router as cctv_router

@@ -1,15 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, getTitanicModelScores, getTitanicPredictions } from "@/lib/api";
-import type { ModelScoresResponse, PredictionResponse } from "@/lib/api";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import type { FormEvent } from "react";
+import { ApiError, getTitanicModelScores, predictPassenger } from "@/lib/api";
+import type {
+  ModelScoresResponse,
+  PassengerPredictionRequest,
+  PassengerPredictionResponse,
+} from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -151,95 +160,125 @@ export function TitanicModelScores() {
 }
 
 export function TitanicPredictions() {
-  const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const [gender, setGender] = useState<PassengerPredictionRequest["gender"]>("female");
+  const [age, setAge] = useState("25");
+  const [pclass, setPclass] = useState<PassengerPredictionRequest["pclass"]>(1);
+  const [result, setResult] = useState<PassengerPredictionResponse | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  useEffect(() => {
-    let active = true;
+  function clearResult() {
+    setResult(null);
+    setSubmitError("");
+  }
 
-    async function fetchPredictions() {
-      try {
-        const data = await getTitanicPredictions();
-        if (active) setPrediction(data);
-      } catch (error) {
-        if (active) {
-          setLoadError(
-            errorMessage(error, "예측 결과를 불러오지 못했습니다. 백엔드 연결을 확인하세요.")
-          );
-        }
-      }
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    clearResult();
+    try {
+      setResult(await predictPassenger({ gender, age: Number(age), pclass }));
+    } catch (error) {
+      setSubmitError(
+        errorMessage(error, "예측하지 못했습니다. 입력값과 백엔드 연결을 확인하세요.")
+      );
+    } finally {
+      setSubmitting(false);
     }
-
-    fetchPredictions();
-    return () => {
-      active = false;
-    };
-  }, []);
+  }
 
   return (
     <section aria-label="생존 예측" className="space-y-4">
       <h2 className="text-lg font-semibold tracking-tight">05 생존 예측</h2>
+      <div className="space-y-1">
+        <h3 className="text-base font-semibold">나의 생존 가능성 예측</h3>
+        <p className="text-sm text-muted-foreground">내가 타이타닉에 탑승했다면?</p>
+      </div>
 
-      {loadError ? (
-        <p className="text-sm text-destructive">{loadError}</p>
-      ) : !prediction ? (
-        <p className="text-sm text-muted-foreground">예측 중...</p>
-      ) : (
-        <>
+      <form onSubmit={handleSubmit}>
+        <FieldGroup className="gap-3">
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="predict-gender">성별</FieldLabel>
+            <Select
+              value={gender}
+              onValueChange={(value) => {
+                setGender(value === "male" ? "male" : "female");
+                clearResult();
+              }}
+            >
+              <SelectTrigger id="predict-gender" className="h-9 w-full rounded-xl bg-muted/40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="female">여성</SelectItem>
+                <SelectItem value="male">남성</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="predict-age">나이</FieldLabel>
+            <Input
+              id="predict-age"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={100}
+              step="any"
+              required
+              value={age}
+              onChange={(event) => {
+                setAge(event.target.value);
+                clearResult();
+              }}
+              className="h-9 rounded-xl bg-muted/40"
+            />
+          </Field>
+
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="predict-pclass">객실 등급</FieldLabel>
+            <Select
+              value={String(pclass)}
+              onValueChange={(value) => {
+                setPclass(value === "3" ? 3 : value === "2" ? 2 : 1);
+                clearResult();
+              }}
+            >
+              <SelectTrigger id="predict-pclass" className="h-9 w-full rounded-xl bg-muted/40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="1">1등석</SelectItem>
+                <SelectItem value="2">2등석</SelectItem>
+                <SelectItem value="3">3등석</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+
+          <Button type="submit" disabled={submitting} className="h-11 w-full rounded-xl">
+            {submitting ? "예측 중..." : "생존 예측하기"}
+          </Button>
+        </FieldGroup>
+      </form>
+
+      {submitError && (
+        <p role="alert" className="text-sm text-destructive">
+          {submitError}
+        </p>
+      )}
+
+      {result && (
+        <div
+          aria-live="polite"
+          className="rounded-xl border border-border bg-muted/40 p-4 text-center"
+        >
           <p className="text-sm text-muted-foreground">
-            test.csv 승객을 {prediction.strategy_name} 모델로 예측한 결과
+            예측 결과 ({result.strategy_name})
           </p>
-
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {[
-              { label: "예측 인원", value: `${prediction.total_count}명` },
-              { label: "생존 예측", value: `${prediction.survivor_count}명` },
-              { label: "사망 예측", value: `${prediction.death_count}명` },
-              { label: "예측 생존율", value: `${prediction.survival_rate}%` },
-            ].map((stat) => (
-              <Card key={stat.label} size="sm">
-                <CardHeader>
-                  <CardDescription>{stat.label}</CardDescription>
-                  <CardTitle className="text-2xl font-bold">{stat.value}</CardTitle>
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-sm font-medium">
-              앞 {prediction.preview_rows.length}명 미리보기
-            </p>
-            <div className="rounded-lg border border-border">
-              <Table>
-                <TableHeader className="bg-muted/50">
-                  <TableRow>
-                    <TableHead className="w-28">승객 번호</TableHead>
-                    <TableHead>이름</TableHead>
-                    <TableHead className="w-24">예측</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {prediction.preview_rows.map((row) => (
-                    <TableRow key={row.passenger_id}>
-                      <TableCell className="tabular-nums">{row.passenger_id}</TableCell>
-                      <TableCell>{row.name}</TableCell>
-                      <TableCell
-                        className={
-                          row.survived === 1
-                            ? "font-semibold text-emerald-500"
-                            : "font-semibold text-destructive"
-                        }
-                      >
-                        {row.survived === 1 ? "생존" : "사망"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
-        </>
+          <p className="mt-1 text-2xl font-bold">
+            {result.survived === 1 ? "생존" : "사망"}
+          </p>
+        </div>
       )}
     </section>
   );

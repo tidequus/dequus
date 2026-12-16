@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/table";
 
 // train.csv 스키마. key는 백엔드 Passenger 모델의 snake_case 속성명과 일치시킨다.
-// (backend/syntax/titanic/model/Passenger.py)
+// (backend/titanic/model/Passenger.py)
 export const TRAIN_COLUMNS = [
   { key: "passenger_id", label: "승객 번호" },
   { key: "survived", label: "생존 여부" },

@@ -10,14 +10,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 try:
-    from syntax.titanic.controller.titanic_controller import router as titanic_router
+    from titanic.controller.titanic_controller import router as titanic_router
 except ImportError:
-    from backend.syntax.titanic.controller.titanic_controller import router as titanic_router
+    from backend.titanic.controller.titanic_controller import router as titanic_router
 
 try:
     from launcher.feature.controller.feature_controller import router as feature_router
 except ImportError:
     from backend.launcher.feature.controller.feature_controller import router as feature_router
+
+try:
+    from cctv.controller.cctv_controller import router as cctv_router
+except ImportError:
+    from backend.cctv.controller.cctv_controller import router as cctv_router
 
 
 def load_env(path: Path) -> None:
@@ -45,6 +50,7 @@ app.add_middleware(
 )
 app.include_router(titanic_router)
 app.include_router(feature_router)
+app.include_router(cctv_router)
 
 CAPITALS = {
 "한국": "서울",
