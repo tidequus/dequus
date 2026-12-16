@@ -1,7 +1,7 @@
 import pytest
 
-from syntax.titanic.service.titanic_service import TitanicService
-from syntax.titanic.strategy.decision_tree_strategy import DecisionTreeStrategy
+from titanic.service.titanic_service import TitanicService
+from titanic.strategy.decision_tree_strategy import DecisionTreeStrategy
 
 
 @pytest.fixture(scope="module")

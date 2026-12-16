@@ -4,9 +4,20 @@ import { useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
 import { FileText, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { uploadFile } from "@/lib/api";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { previewFile, uploadFile } from "@/lib/api";
+import type { UploadFileResponse } from "@/lib/api";
 
 type UploadMessage = { type: "success" | "error"; text: string };
+
+type FilePreview = { id: string; result: UploadFileResponse };
 
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -32,8 +43,9 @@ export function FileUpload() {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<UploadMessage | null>(null);
+  const [previews, setPreviews] = useState<FilePreview[]>([]);
 
-  function addFiles(newFiles: FileList | null) {
+  async function addFiles(newFiles: FileList | null) {
     if (!newFiles) return;
     const selected = Array.from(newFiles);
     const allowedFiles = selected.filter(isAllowedFile);
@@ -46,10 +58,23 @@ export function FileUpload() {
           }
         : null
     );
-    setFiles((previous) => {
-      const ids = new Set(previous.map(fileId));
-      return [...previous, ...allowedFiles.filter((file) => !ids.has(fileId(file)))];
-    });
+    const ids = new Set(files.map(fileId));
+    const addedFiles = allowedFiles.filter((file) => !ids.has(fileId(file)));
+    setFiles((previous) => [...previous, ...addedFiles]);
+
+    // 파일을 놓거나 고르면 바로 미리보기를 받는다. 저장은 업로드 버튼을 눌렀을 때만 한다.
+    const errors: string[] = [];
+    for (const file of addedFiles) {
+      try {
+        const result = await previewFile(file);
+        setPreviews((previous) => [...previous, { id: fileId(file), result }]);
+      } catch (error) {
+        errors.push(`${file.name}: ${error instanceof Error ? error.message : "미리보기 실패"}`);
+      }
+    }
+    if (errors.length > 0) {
+      setMessage({ type: "error", text: `미리보기 실패 (${errors.join(", ")})` });
+    }
   }
 
   async function handleUpload() {
@@ -129,8 +154,11 @@ export function FileUpload() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setFiles([])}
-            disabled={files.length === 0 || uploading}
+            onClick={() => {
+              setFiles([]);
+              setPreviews([]);
+            }}
+            disabled={(files.length === 0 && previews.length === 0) || uploading}
           >
             모두 지우기
           </Button>
@@ -150,9 +178,10 @@ export function FileUpload() {
                 variant="ghost"
                 size="icon"
                 aria-label={`${file.name} 제거`}
-                onClick={() =>
-                  setFiles((previous) => previous.filter((item) => fileId(item) !== fileId(file)))
-                }
+                onClick={() => {
+                  setFiles((previous) => previous.filter((item) => fileId(item) !== fileId(file)));
+                  setPreviews((previous) => previous.filter((item) => item.id !== fileId(file)));
+                }}
                 className="size-7"
               >
                 <X aria-hidden="true" className="size-4" />
@@ -175,6 +204,50 @@ export function FileUpload() {
           {uploading ? "업로드 중..." : "업로드"}
         </Button>
       </div>
+
+      {previews.map(({ id, result }) => (
+        <section
+          key={id}
+          aria-label={`${result.file_name} 업로드 결과`}
+          className="space-y-3 rounded-xl border border-border p-4"
+        >
+          <h2 className="text-lg font-semibold tracking-tight">업로드 결과</h2>
+          <p className="text-sm">
+            <span className="font-medium">{result.file_name}</span>
+            <span className="text-muted-foreground">
+              {" "}
+              · {result.row_count}행 · {result.column_count}열
+            </span>
+          </p>
+          <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
+            <Table>
+              <TableHeader className="bg-muted">
+                <TableRow>
+                  {result.columns.map((column, index) => (
+                    <TableHead key={index} className="px-3">
+                      {column}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {result.preview_rows.map((row, rowIndex) => (
+                  <TableRow key={rowIndex}>
+                    {row.map((cell, cellIndex) => (
+                      <TableCell key={cellIndex} className="px-3">
+                        {cell ?? ""}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            앞 {result.preview_rows.length}행만 보여줍니다. 엑셀은 첫 번째 시트를 읽습니다.
+          </p>
+        </section>
+      ))}
     </div>
   );
 }

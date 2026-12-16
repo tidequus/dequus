@@ -107,3 +107,14 @@ class PredictionResponse(BaseModel):
     death_count: int
     survival_rate: float
     preview_rows: list[PredictedPassenger]
+
+
+class PassengerPredictionRequest(BaseModel):
+    gender: Literal["male", "female"]
+    age: float = Field(ge=0, le=100)
+    pclass: Literal[1, 2, 3]
+
+
+class PassengerPredictionResponse(BaseModel):
+    strategy_name: str
+    survived: Literal[0, 1]

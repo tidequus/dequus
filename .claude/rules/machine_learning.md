@@ -2,7 +2,7 @@
 
 ## 1. 적용 범위와 상위 규칙
 
-- 대상: `backend/syntax/titanic/`의 머신러닝 파이프라인 (생존 여부 이진 분류).
+- 대상: `backend/titanic/`의 머신러닝 파이프라인 (생존 여부 이진 분류).
 - 공통 원칙(누수 방지, 재현성, 예외 처리, 테스트 일반 원칙, 의존성, 보안, 작업 절차·보고)은
   `ml_general_rules.md`를 따른다. 이 문서는 Titanic 고유 내용만 정의한다.
 - 표기: **[현재]** = 코드·데이터에서 확인한 사실, **[규칙]** = 수정·확장 시 지킬 기준,
@@ -221,7 +221,7 @@ preprocess() → modeling(strategy) → learning() → postprocessing() → subm
 
 ## 9. 예측과 Kaggle 제출
 
-- **[현재]** 제출 스크립트: `submit_titanic.py` → `backend/syntax/titanic/submission.csv` 저장.
+- **[현재]** 제출 스크립트: `submit_titanic.py` → `backend/titanic/submission.csv` 저장.
 - 형식: 헤더 `PassengerId,Survived`, 418행, `Survived` ∈ {0, 1} 정수, 행 순서는 `test.csv`의 `PassengerId` 순서.
 - `submit()`은 반환과 저장을 한 메서드에서 처리하며(`output_path` 유무로 구분) 별도 검증을 하지 않는다.
 - **[규칙]** 제출 전 다음을 확인한다: 행 수 418, ID 집합·순서가 `test.csv`와 일치, 값이 0/1 정수, 헤더 일치.
@@ -233,10 +233,10 @@ preprocess() → modeling(strategy) → learning() → postprocessing() → subm
 
 ```bash
 cd backend
-python -m pytest syntax/titanic/test_titanic.py
+python -m pytest titanic/test_titanic.py
 ```
 
-- import가 `syntax.`로 시작하므로 `backend` 폴더에서 실행해야 한다 (확인: 9 passed).
+- import가 `titanic.`로 시작하므로 `backend` 폴더에서 실행해야 한다 (확인: 9 passed).
 
 ### 10.2 현재 테스트 (`test_titanic.py`)
 
@@ -295,9 +295,9 @@ python -m pytest syntax/titanic/test_titanic.py
 
 | 목적 | 명령 |
 |---|---|
-| 테스트 | `python -m pytest syntax/titanic/test_titanic.py` |
-| 제출 파일 생성 | `python -m syntax.titanic.submit_titanic` |
-| Kaggle 제출 (CLI) | `kaggle competitions submit -c titanic -f syntax/titanic/submission.csv -m "<설명>"` |
+| 테스트 | `python -m pytest titanic/test_titanic.py` |
+| 제출 파일 생성 | `python -m titanic.submit_titanic` |
+| Kaggle 제출 (CLI) | `kaggle competitions submit -c titanic -f titanic/submission.csv -m "<설명>"` |
 
 의존성: `backend/requirements.txt` (`scikit-learn`, `pandas`, `xgboost-cpu` 등).
 

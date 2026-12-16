@@ -3,11 +3,14 @@ from fastapi import APIRouter, HTTPException
 from ..model.processing_model import (
     FeatureProfileResponse,
     ModelScoresResponse,
+    PassengerPredictionRequest,
+    PassengerPredictionResponse,
     PredictionResponse,
     PreprocessRequest,
     PreprocessResponse,
 )
 from ..service.extract_service import TitanicDataError, TitanicService
+from ..service.predict_service import PredictService
 from ..service.titanic_service import TitanicService as TitanicLearningService
 
 router = APIRouter()
@@ -56,6 +59,7 @@ def get_test_predictions():
     except TitanicDataError as error:
         raise HTTPException(status_code=500, detail=str(error)) from error
 
+
 @router.get("/titanic/train")
 def get_train_passengers():
     return None
@@ -69,3 +73,10 @@ def get_test_passengers():
 @router.get("/titanic/survivors")
 def get_survivors():
     return None
+
+@router.post("/titanic/predict", response_model=PassengerPredictionResponse)
+def predict(request: PassengerPredictionRequest):
+    try:
+        return PredictService().predict(request.gender, request.age, request.pclass)
+    except TitanicDataError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error

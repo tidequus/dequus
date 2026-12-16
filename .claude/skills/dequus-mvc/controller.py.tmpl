@@ -1,0 +1,28 @@
+from fastapi import APIRouter, HTTPException
+
+from ..model.{{snake_name}}_model import (
+    {{PascalName}}RowsRequest,
+    {{PascalName}}RowsResponse,
+    {{PascalName}}SummaryResponse,
+)
+from ..service.{{snake_name}}_service import {{PascalName}}DataError, {{PascalName}}Service
+
+router = APIRouter()
+
+
+@router.get("/{{kebab_name}}", response_model={{PascalName}}SummaryResponse)
+def get_{{snake_name}}_summary():
+    try:
+        return {{PascalName}}Service().get_summary()
+    except {{PascalName}}DataError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+@router.post("/{{kebab_name}}/rows", response_model={{PascalName}}RowsResponse)
+def get_{{snake_name}}_rows(request: {{PascalName}}RowsRequest):
+    try:
+        return {{PascalName}}Service().get_rows(request.columns, request.limit)
+    except {{PascalName}}DataError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error

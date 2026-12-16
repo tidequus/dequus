@@ -1,12 +1,12 @@
 """Create the Kaggle Titanic submission file (418 rows + header).
 
 Run from the `backend` folder:
-    python -m syntax.titanic.submit_titanic
+    python -m titanic.submit_titanic
 """
 from pathlib import Path
 
-from syntax.titanic.service.titanic_service import TitanicService
-from syntax.titanic.strategy.svm_strategy import SVMStrategy
+from titanic.service.titanic_service import TitanicService
+from titanic.strategy.svm_strategy import SVMStrategy
 
 OUTPUT_PATH = Path(__file__).resolve().parent / "submission.csv"
 
