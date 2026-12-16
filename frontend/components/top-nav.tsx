@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, LayoutGrid, Moon, Sun } from "lucide-react";
+import { LayoutGrid, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,9 +10,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { HomeLogo } from "@/components/home/home-logo";
 import { useAppStore } from "@/store/app-store";
-
-const NAV_BUTTON_CLASS = "h-auto gap-2 px-2 py-1 text-base font-semibold tracking-tight";
 
 const ICON_BUTTON_CLASS =
   "size-9 rounded-xl border-border/80 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground";
@@ -61,24 +60,11 @@ export function TopNav() {
     <header className="sticky top-0 z-30 w-full bg-background/95 px-6 py-4 backdrop-blur-sm md:px-10">
       <nav
         aria-label="상단 네비게이션"
-        className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4"
+        className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_1fr] items-center"
       >
-        <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" className={NAV_BUTTON_CLASS}>
-            <Link href="/">
-              <Home aria-hidden="true" className="size-5" />
-              <span>데쿠스</span>
-            </Link>
-          </Button>
-          <Button asChild variant="ghost" className={NAV_BUTTON_CLASS}>
-            <Link href="/titanic">
-              <ShipIcon className="size-5" />
-              <span>타이타닉</span>
-            </Link>
-          </Button>
-        </div>
+        <HomeLogo />
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-end gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
