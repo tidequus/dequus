@@ -2,11 +2,12 @@ from pathlib import Path
 import csv
 
 import pandas as pd
+from sklearn.dummy import DummyClassifier
 
 from ..model.titanic_model import TitanicModel
 from .extract_service import read_train, read_csv
 
-from ..strategy.learning_strategy import LearningStrategy
+from ..strategy.learning_strategy import LearningStrategy, cross_validate_scores
 from ..strategy.decision_tree_strategy import DecisionTreeStrategy
 from ..strategy.random_forest_strategy import RandomForestStrategy
 from ..strategy.logistic_regression_strategy import LogisticRegressionStrategy
@@ -133,6 +134,96 @@ class TitanicService:
                 writer.writerows(rows)
 
         return rows
+
+    def score_strategies(self) -> dict:
+        """API: baseline table — data size, CV scores, baselines, test predictions."""
+        self.preprocess()
+
+        scores = sorted(
+            (
+                {
+                    "name": strategy.name,
+                    **{
+                        key: round(value, 4)
+                        for key, value in strategy.evaluate(self.train, self.label).items()
+                    },
+                }
+                for strategy in self.strategies
+            ),
+            key=lambda item: item["accuracy"],
+            reverse=True,
+        )
+
+        majority = cross_validate_scores(
+            DummyClassifier(strategy="most_frequent"), self.train, self.label
+        )
+        female_rule = (self.train["Gender"] == 2).astype(int)
+        baselines = [
+            {
+                "name": "다수 클래스",
+                "accuracy": round(majority["accuracy"], 4),
+                "f1": round(majority["f1"], 4),
+                "roc_auc": round(majority["roc_auc"], 4),
+            },
+            {
+                "name": "여성=생존",
+                "accuracy": round(float((female_rule == self.label).mean()), 4),
+                "f1": None,
+                "roc_auc": None,
+            },
+        ]
+
+        prediction_counts = []
+        for strategy in (SVMStrategy(), DecisionTreeStrategy()):
+            predictions = self.postprocessing(strategy)
+            survivor_count = sum(predictions)
+            prediction_counts.append({
+                "strategy_name": strategy.name,
+                "survivor_count": survivor_count,
+                "death_count": len(predictions) - survivor_count,
+            })
+
+        survivor_count = int(self.label.sum())
+        return {
+            "train_count": len(self.train),
+            "test_count": len(self.test),
+            "feature_count": len(self.FEATURE_COLUMNS),
+            "survivor_count": survivor_count,
+            "death_count": len(self.label) - survivor_count,
+            "scores": scores,
+            "baselines": baselines,
+            "prediction_counts": prediction_counts,
+        }
+
+    def predict_test(
+        self, strategy: LearningStrategy | None = None, preview_count: int = 10
+    ) -> dict:
+        """API: predict test.csv (SVM by default) and summarize the result."""
+        self.preprocess()
+        self.modeling(strategy if strategy is not None else SVMStrategy())
+        self.postprocessing()
+        rows = self.submit()
+
+        names = {
+            int(row["PassengerId"]): row["Name"] for row in read_csv("test.csv")
+        }
+        total_count = len(rows)
+        survivor_count = sum(row["Survived"] for row in rows)
+        return {
+            "strategy_name": self.strategy.name,
+            "total_count": total_count,
+            "survivor_count": survivor_count,
+            "death_count": total_count - survivor_count,
+            "survival_rate": round(survivor_count / total_count * 100, 2),
+            "preview_rows": [
+                {
+                    "passenger_id": row["PassengerId"],
+                    "name": names[row["PassengerId"]],
+                    "survived": row["Survived"],
+                }
+                for row in rows[:preview_count]
+            ],
+        }
 
     def _require_preprocessed(self) -> None:
         if self.train is None or self.test is None or self.label is None:

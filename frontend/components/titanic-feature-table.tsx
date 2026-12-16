@@ -57,7 +57,11 @@ function formatCell(value: string | number | null | undefined) {
   return value === null || value === undefined ? "—" : String(value);
 }
 
-export function TitanicFeatureTable() {
+type TitanicFeatureTableProps = {
+  onResultChange: (result: PreprocessResponse | null) => void;
+};
+
+export function TitanicFeatureTable({ onResultChange }: TitanicFeatureTableProps) {
   const [profile, setProfile] = useState<FeatureProfileResponse | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [used, setUsed] = useState<Record<string, boolean>>({});
@@ -67,7 +71,6 @@ export function TitanicFeatureTable() {
   const [scaleDialogOpen, setScaleDialogOpen] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState("");
-  const [result, setResult] = useState<PreprocessResponse | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -149,9 +152,9 @@ export function TitanicFeatureTable() {
           .map((feature) => ({ key: feature.key, method: methods[feature.key] })),
         pclass_scale: pclassScale,
       });
-      setResult(response);
+      onResultChange(response);
     } catch (error) {
-      setResult(null);
+      onResultChange(null);
       setApplyError(
         error instanceof ApiError && typeof error.detail === "string"
           ? error.detail
@@ -342,47 +345,6 @@ export function TitanicFeatureTable() {
 
       {applyError && <p className="text-sm text-destructive">{applyError}</p>}
 
-      {result && (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">
-            전처리 결과 · {result.row_count}행
-            {result.dropped_row_count > 0 && ` (결측 행 ${result.dropped_row_count}개 삭제)`}{" "}
-            · 컬럼 {result.columns.length}개
-            <span className="text-xs font-normal text-muted-foreground">
-              {" "}
-              · 앞 {result.preview_rows.length}행 미리보기
-            </span>
-          </p>
-          <div className="rounded-lg border border-border">
-            <Table>
-              <TableHeader className="bg-muted/50">
-                <TableRow>
-                  {result.columns.map((column) => (
-                    <TableHead key={column.key}>
-                      <div>{`${column.korean_name}(${column.column_name})`}</div>
-                      <div className="text-xs font-normal text-muted-foreground">
-                        결측 {column.missing_count}건
-                      </div>
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {result.preview_rows.map((row, index) => (
-                  <TableRow key={index}>
-                    {result.columns.map((column) => (
-                      <TableCell key={column.key} className="tabular-nums">
-                        {formatCell(row[column.column_name])}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      )}
-
       <Dialog open={scaleDialogOpen} onOpenChange={setScaleDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -410,6 +372,50 @@ export function TitanicFeatureTable() {
           </div>
         </DialogContent>
       </Dialog>
+    </section>
+  );
+}
+
+export function TitanicPreprocessResult({ result }: { result: PreprocessResponse }) {
+  return (
+    <section aria-label="전처리 결과" className="space-y-2">
+      <h2 className="text-lg font-semibold tracking-tight">03 전처리 결과</h2>
+      <p className="text-sm font-medium">
+        {result.row_count}행
+        {result.dropped_row_count > 0 && ` (결측 행 ${result.dropped_row_count}개 삭제)`}{" "}
+        · 컬럼 {result.columns.length}개
+        <span className="text-xs font-normal text-muted-foreground">
+          {" "}
+          · 앞 {result.preview_rows.length}행 미리보기
+        </span>
+      </p>
+      <div className="rounded-lg border border-border">
+        <Table>
+          <TableHeader className="bg-muted/50">
+            <TableRow>
+              {result.columns.map((column) => (
+                <TableHead key={column.key}>
+                  <div>{`${column.korean_name}(${column.column_name})`}</div>
+                  <div className="text-xs font-normal text-muted-foreground">
+                    결측 {column.missing_count}건
+                  </div>
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {result.preview_rows.map((row, index) => (
+              <TableRow key={index}>
+                {result.columns.map((column) => (
+                  <TableCell key={column.key} className="tabular-nums">
+                    {formatCell(row[column.column_name])}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </section>
   );
 }
