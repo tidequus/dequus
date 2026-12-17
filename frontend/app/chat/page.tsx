@@ -9,7 +9,7 @@ export default function ChatPage() {
   const userEmail = useAppStore((state) => state.userEmail);
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-88px)] max-w-[760px] flex-col px-3">
+    <main className="mx-auto flex h-[calc(100dvh-145px)] md:h-[calc(100dvh-169px)] max-w-[760px] flex-col px-3">
       <div className="pt-2">
         <Button
           asChild
