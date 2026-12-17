@@ -3,11 +3,13 @@ import os
 from pathlib import Path
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
 
 try:
     from titanic.controller.titanic_controller import router as titanic_router
@@ -18,11 +20,6 @@ try:
     from launcher.feature.controller.feature_controller import router as feature_router
 except ImportError:
     from backend.launcher.feature.controller.feature_controller import router as feature_router
-
-try:
-    from cctv.controller.cctv_controller import router as cctv_router
-except ImportError:
-    from backend.cctv.controller.cctv_controller import router as cctv_router
 
 
 def load_env(path: Path) -> None:
@@ -40,6 +37,7 @@ load_env(Path(__file__).with_name(".env"))
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 
 app = FastAPI()
 app.add_middleware(
@@ -50,7 +48,6 @@ app.add_middleware(
 )
 app.include_router(titanic_router)
 app.include_router(feature_router)
-app.include_router(cctv_router)
 
 CAPITALS = {
 "한국": "서울",
@@ -142,6 +139,57 @@ def login(data: LoginRequest):
         "access_token": payload["access_token"],
         "user": payload.get("user"),
     }
+
+
+class GoogleSessionRequest(BaseModel):
+    access_token: str = Field(min_length=1)
+
+
+@app.get("/auth/google/login")
+def google_login():
+    if not SUPABASE_URL:
+        raise HTTPException(status_code=500, detail="Supabase 설정이 누락되었습니다.")
+
+    query = urllib.parse.urlencode({
+        "provider": "google",
+        "redirect_to": f"{FRONTEND_URL}/auth/callback",
+    })
+    return RedirectResponse(f"{SUPABASE_URL}/auth/v1/authorize?{query}")
+
+
+@app.post("/auth/google/session")
+def google_session(data: GoogleSessionRequest):
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        raise HTTPException(status_code=500, detail="Supabase 설정이 누락되었습니다.")
+
+    req = urllib.request.Request(
+        f"{SUPABASE_URL}/auth/v1/user",
+        headers={
+            "apikey": SUPABASE_KEY,
+            "Authorization": f"Bearer {data.access_token}",
+            "User-Agent": "mini-claude-backend/1.0",
+        },
+        method="GET",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=10.0) as response:
+            body = response.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise HTTPException(status_code=401, detail="Google 로그인 정보가 유효하지 않습니다.") from exc
+        raise HTTPException(status_code=502, detail="인증 서버에서 오류가 발생했습니다.") from exc
+    except urllib.error.URLError as exc:
+        raise HTTPException(status_code=502, detail="인증 서버에 연결할 수 없습니다.") from exc
+
+    try:
+        email = json.loads(body).get("email")
+    except (ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=502, detail="인증 서버 응답을 해석할 수 없습니다.") from exc
+    if not email:
+        raise HTTPException(status_code=401, detail="Google 계정의 이메일을 확인할 수 없습니다.")
+
+    return {"ok": True, "user": {"email": email}}
 
 
 @app.post("/chat")
