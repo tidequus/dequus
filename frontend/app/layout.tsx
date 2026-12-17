@@ -9,7 +9,7 @@ import { TopNav } from "@/components/top-nav";
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
 export const metadata: Metadata = {
-  title: "데쿠스",
+  title: "DEQUUS",
   icons: {
     icon: [
       { url: "/dequus/dequus-symbol-light.svg", type: "image/svg+xml", media: "(prefers-color-scheme: light)" },
