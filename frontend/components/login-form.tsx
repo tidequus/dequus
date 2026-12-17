@@ -3,7 +3,7 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { cn } from "cn"
-import { ApiError, login } from "@/lib/api"
+import { ApiError, GOOGLE_LOGIN_URL, login } from "@/lib/api"
 import type { LoginUser } from "@/lib/api"
 
 import { Button } from "@/components/ui/button"
@@ -112,7 +112,12 @@ export function LoginForm({
                 <Button type="submit" disabled={submitting}>
                   {submitting ? "Logging in..." : "Login"}
                 </Button>
-                <Button variant="outline" type="button" disabled={submitting}>
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => window.location.assign(GOOGLE_LOGIN_URL)}
+                >
                   Login with Google
                 </Button>
                 <FieldDescription className="text-center">

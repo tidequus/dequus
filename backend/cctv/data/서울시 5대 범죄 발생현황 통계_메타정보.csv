@@ -1,6 +1,0 @@
-﻿번호,컬럼명(영문),컬럼명(한글),데이터유형,데이터길이,NULL 허용 여부,PK 여부,컬럼 설명
-1,yr,년도,varchar,4,N,Y,기준년
-2,signgu,시군구,varchar,10,N,Y,시군구
-3,crmn,범죄,varchar,40,N,Y,범죄별
-4,ocrn_cnt,발생건수,numeric,8," "," ",발생(건)
-5,arst_cnt,체포수,numeric,8," "," ",검거(건)

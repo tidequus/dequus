@@ -44,6 +44,12 @@ export type LoginResponse = {
   detail?: string;
 };
 
+// backend/main.py의 POST /auth/google/session 응답과 일치해야 한다.
+export type GoogleSessionResponse = {
+  ok: boolean;
+  user: LoginUser;
+};
+
 // key는 백엔드 TitanicService.extract_train_data()의 summary 키와 일치해야 한다.
 // (backend/titanic/service/extract_service.py)
 export type TitanicSummary = {
@@ -177,6 +183,17 @@ export function sendChat(question: string): Promise<ChatResponse> {
 
 export function login(email: string, password: string): Promise<LoginResponse> {
   return postJson<LoginResponse>("/login", { email, password });
+}
+
+// Google 로그인 시작 주소. 백엔드가 Supabase 인증 화면으로 리디렉션한다.
+export const GOOGLE_LOGIN_URL = `${API_BASE_URL}/auth/google/login`;
+
+export function verifyGoogleSession(
+  accessToken: string
+): Promise<GoogleSessionResponse> {
+  return postJson<GoogleSessionResponse>("/auth/google/session", {
+    access_token: accessToken,
+  });
 }
 
 export function getTitanicSummary(): Promise<TitanicSummary> {
