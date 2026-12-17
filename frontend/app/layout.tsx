@@ -10,7 +10,12 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
 export const metadata: Metadata = {
   title: "데쿠스",
-  icons: { icon: "/logo/favicon.ico" },
+  icons: {
+    icon: [
+      { url: "/dequus/dequus-symbol-light.svg", type: "image/svg+xml", media: "(prefers-color-scheme: light)" },
+      { url: "/dequus/dequus-symbol-dark.svg", type: "image/svg+xml", media: "(prefers-color-scheme: dark)" },
+    ],
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
