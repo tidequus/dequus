@@ -177,6 +177,57 @@ export type UploadFileResponse = {
   preview_rows: (string | null)[][];
 };
 
+// backend/seoul/model/crime_map_model.py의 CrimeMapResponse와 일치해야 한다.
+export type CrimeMapMetricKey = "crime" | "crime_per_10k" | "arrest" | "cctv" | "population";
+
+export type CrimeMapMetric = { key: CrimeMapMetricKey; label: string };
+
+export type CrimeMapDistrict = {
+  name: string;
+  name_eng: string;
+  crime: number;
+  crime_per_10k: number;
+  arrest: number;
+  cctv: number;
+  population: number;
+  /** 지표 key별 5분위 단계 (0 = 낮음 ~ 4 = 높음) */
+  levels: Record<CrimeMapMetricKey, number>;
+  /** GeoJSON Polygon 좌표: [ring][point] = [longitude, latitude] */
+  rings: number[][][];
+};
+
+export type PoliceStation = { district: string; latitude: number; longitude: number };
+
+export type CrimeMapResponse = {
+  metrics: CrimeMapMetric[];
+  districts: CrimeMapDistrict[];
+  police_stations: PoliceStation[];
+};
+
+// backend/seoul/model/seoul_session_model.py와 일치해야 한다.
+export type AllocationStrategy = "equal" | "proportional" | "weighted" | "greedy" | "integer_programming";
+
+/** 시뮬레이션 설정 화면의 상태값 묶음. 전송 버튼으로 보낸다. */
+export type SeoulSessionRequest = {
+  year: number;
+  target_count: number;
+  min_per_district: number;
+  max_per_district: number;
+  strategy: AllocationStrategy;
+};
+
+export type SeoulSessionResponse = {
+  ok: boolean;
+  year: number;
+  strategy: AllocationStrategy;
+  strategy_label: string;
+  target_count: number;
+  district_count: number;
+  min_total: number;
+  max_total: number;
+  average_per_district: number;
+};
+
 export function sendChat(question: string): Promise<ChatResponse> {
   return postJson<ChatResponse>("/chat", { question });
 }
@@ -245,4 +296,12 @@ export function preprocessTitanic(
   body: PreprocessRequest
 ): Promise<PreprocessResponse> {
   return postJson<PreprocessResponse>("/titanic/preprocess", body);
+}
+
+export function getSeoulCrimeMap(): Promise<CrimeMapResponse> {
+  return request<CrimeMapResponse>("/seoul/crime-map");
+}
+
+export function sendSeoulSession(body: SeoulSessionRequest): Promise<SeoulSessionResponse> {
+  return postJson<SeoulSessionResponse>("/seoul/session", body);
 }

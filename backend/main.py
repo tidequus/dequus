@@ -21,6 +21,16 @@ try:
 except ImportError:
     from backend.launcher.feature.controller.feature_controller import router as feature_router
 
+try:
+    from seoul.controller.crime_map_controller import router as crime_map_router
+except ImportError:
+    from backend.seoul.controller.crime_map_controller import router as crime_map_router
+
+try:
+    from seoul.controller.seoul_controller import router as seoul_router
+except ImportError:
+    from backend.seoul.controller.seoul_controller import router as seoul_router
+
 
 def load_env(path: Path) -> None:
     if not path.is_file():
@@ -48,6 +58,8 @@ app.add_middleware(
 )
 app.include_router(titanic_router)
 app.include_router(feature_router)
+app.include_router(crime_map_router)
+app.include_router(seoul_router)
 
 CAPITALS = {
 "한국": "서울",
