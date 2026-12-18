@@ -4,7 +4,8 @@ import { useState } from "react";
 import { List, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { AllocationSettings } from "@/components/cctv/allocation-settings";
+import { CrimeMap } from "@/components/cctv/crime-map";
 import { cn } from "@/lib/utils";
 
 type SectionId =
@@ -104,18 +105,18 @@ export function CctvDashboard() {
       )}
 
       <Card className="p-6">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">서울 CCTV · 범죄 분석</h1>
-          <p className="text-sm text-muted-foreground">Seoul CCTV · Data Analysis Project</p>
-        </div>
-
-        <Separator className="my-4" />
-
         <div className="rounded-xl border border-border p-4">
           <h2 className="text-lg font-semibold tracking-tight">
             {current.number} {current.label}
           </h2>
-          <p className="mt-3 text-sm text-muted-foreground">준비 중입니다.</p>
+          {current.id === "folium" ? (
+            <div className="mt-4 space-y-4">
+              <AllocationSettings />
+              <CrimeMap />
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">준비 중입니다.</p>
+          )}
         </div>
       </Card>
     </div>

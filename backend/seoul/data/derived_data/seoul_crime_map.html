@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_22401dbfe1848c5f46e3301c6478870d {
+                    position: relative;
+                    width: 100.0vw;
+                    height: 100.0vh;
+
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+
+            <style>html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            </style>
+
+            <style>/*
+ * Glyphicons Halflings -- the icon font used by folium's default Awesome Markers
+ * (Icon(prefix="glyphicon")). Extracted from Bootstrap 3's glyphicon rules only.
+ *
+ * folium previously loaded netdna's bootstrap-glyphicons.css, which despite its
+ * name ships a full Bootstrap-3 base stylesheet (normalize reset + global `body`
+ * rules) that leaked onto the host page (GH-1820). This file provides just the
+ * @font-face and .glyphicon/.glyphicon-* rules needed for the markers, with no
+ * page-wide side effects. Font files are served from jsDelivr.
+ */
+@font-face{font-family:'Glyphicons Halflings';src:url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.eot');src:url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.eot?#iefix') format('embedded-opentype'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.woff') format('woff'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.ttf') format('truetype'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.svg#glyphicons-halflingsregular') format('svg');}.glyphicon{position:relative;top:1px;display:inline-block;font-family:'Glyphicons Halflings';font-style:normal;font-weight:normal;line-height:1;-webkit-font-smoothing:antialiased;}
+.glyphicon-asterisk:before{content:"\2a";}
+.glyphicon-plus:before{content:"\2b";}
+.glyphicon-euro:before{content:"\20ac";}
+.glyphicon-minus:before{content:"\2212";}
+.glyphicon-cloud:before{content:"\2601";}
+.glyphicon-envelope:before{content:"\2709";}
+.glyphicon-pencil:before{content:"\270f";}
+.glyphicon-glass:before{content:"\e001";}
+.glyphicon-music:before{content:"\e002";}
+.glyphicon-search:before{content:"\e003";}
+.glyphicon-heart:before{content:"\e005";}
+.glyphicon-star:before{content:"\e006";}
+.glyphicon-star-empty:before{content:"\e007";}
+.glyphicon-user:before{content:"\e008";}
+.glyphicon-film:before{content:"\e009";}
+.glyphicon-th-large:before{content:"\e010";}
+.glyphicon-th:before{content:"\e011";}
+.glyphicon-th-list:before{content:"\e012";}
+.glyphicon-ok:before{content:"\e013";}
+.glyphicon-remove:before{content:"\e014";}
+.glyphicon-zoom-in:before{content:"\e015";}
+.glyphicon-zoom-out:before{content:"\e016";}
+.glyphicon-off:before{content:"\e017";}
+.glyphicon-signal:before{content:"\e018";}
+.glyphicon-cog:before{content:"\e019";}
+.glyphicon-trash:before{content:"\e020";}
+.glyphicon-home:before{content:"\e021";}
+.glyphicon-file:before{content:"\e022";}
+.glyphicon-time:before{content:"\e023";}
+.glyphicon-road:before{content:"\e024";}
+.glyphicon-download-alt:before{content:"\e025";}
+.glyphicon-download:before{content:"\e026";}
+.glyphicon-upload:before{content:"\e027";}
+.glyphicon-inbox:before{content:"\e028";}
+.glyphicon-play-circle:before{content:"\e029";}
+.glyphicon-repeat:before{content:"\e030";}
+.glyphicon-refresh:before{content:"\e031";}
+.glyphicon-list-alt:before{content:"\e032";}
+.glyphicon-flag:before{content:"\e034";}
+.glyphicon-headphones:before{content:"\e035";}
+.glyphicon-volume-off:before{content:"\e036";}
+.glyphicon-volume-down:before{content:"\e037";}
+.glyphicon-volume-up:before{content:"\e038";}
+.glyphicon-qrcode:before{content:"\e039";}
+.glyphicon-barcode:before{content:"\e040";}
+.glyphicon-tag:before{content:"\e041";}
+.glyphicon-tags:before{content:"\e042";}
+.glyphicon-book:before{content:"\e043";}
+.glyphicon-print:before{content:"\e045";}
+.glyphicon-font:before{content:"\e047";}
+.glyphicon-bold:before{content:"\e048";}
+.glyphicon-italic:before{content:"\e049";}
+.glyphicon-text-height:before{content:"\e050";}
+.glyphicon-text-width:before{content:"\e051";}
+.glyphicon-align-left:before{content:"\e052";}
+.glyphicon-align-center:before{content:"\e053";}
+.glyphicon-align-right:before{content:"\e054";}
+.glyphicon-align-justify:before{content:"\e055";}
+.glyphicon-list:before{content:"\e056";}
+.glyphicon-indent-left:before{content:"\e057";}
+.glyphicon-indent-right:before{content:"\e058";}
+.glyphicon-facetime-video:before{content:"\e059";}
+.glyphicon-picture:before{content:"\e060";}
+.glyphicon-map-marker:before{content:"\e062";}
+.glyphicon-adjust:before{content:"\e063";}
+.glyphicon-tint:before{content:"\e064";}
+.glyphicon-edit:before{content:"\e065";}
+.glyphicon-share:before{content:"\e066";}
+.glyphicon-check:before{content:"\e067";}
+.glyphicon-move:before{content:"\e068";}
+.glyphicon-step-backward:before{content:"\e069";}
+.glyphicon-fast-backward:before{content:"\e070";}
+.glyphicon-backward:before{content:"\e071";}
+.glyphicon-play:before{content:"\e072";}
+.glyphicon-pause:before{content:"\e073";}
+.glyphicon-stop:before{content:"\e074";}
+.glyphicon-forward:before{content:"\e075";}
+.glyphicon-fast-forward:before{content:"\e076";}
+.glyphicon-step-forward:before{content:"\e077";}
+.glyphicon-eject:before{content:"\e078";}
+.glyphicon-chevron-left:before{content:"\e079";}
+.glyphicon-chevron-right:before{content:"\e080";}
+.glyphicon-plus-sign:before{content:"\e081";}
+.glyphicon-minus-sign:before{content:"\e082";}
+.glyphicon-remove-sign:before{content:"\e083";}
+.glyphicon-ok-sign:before{content:"\e084";}
+.glyphicon-question-sign:before{content:"\e085";}
+.glyphicon-info-sign:before{content:"\e086";}
+.glyphicon-screenshot:before{content:"\e087";}
+.glyphicon-remove-circle:before{content:"\e088";}
+.glyphicon-ok-circle:before{content:"\e089";}
+.glyphicon-ban-circle:before{content:"\e090";}
+.glyphicon-arrow-left:before{content:"\e091";}
+.glyphicon-arrow-right:before{content:"\e092";}
+.glyphicon-arrow-up:before{content:"\e093";}
+.glyphicon-arrow-down:before{content:"\e094";}
+.glyphicon-share-alt:before{content:"\e095";}
+.glyphicon-resize-full:before{content:"\e096";}
+.glyphicon-resize-small:before{content:"\e097";}
+.glyphicon-exclamation-sign:before{content:"\e101";}
+.glyphicon-gift:before{content:"\e102";}
+.glyphicon-leaf:before{content:"\e103";}
+.glyphicon-eye-open:before{content:"\e105";}
+.glyphicon-eye-close:before{content:"\e106";}
+.glyphicon-warning-sign:before{content:"\e107";}
+.glyphicon-plane:before{content:"\e108";}
+.glyphicon-random:before{content:"\e110";}
+.glyphicon-comment:before{content:"\e111";}
+.glyphicon-magnet:before{content:"\e112";}
+.glyphicon-chevron-up:before{content:"\e113";}
+.glyphicon-chevron-down:before{content:"\e114";}
+.glyphicon-retweet:before{content:"\e115";}
+.glyphicon-shopping-cart:before{content:"\e116";}
+.glyphicon-folder-close:before{content:"\e117";}
+.glyphicon-folder-open:before{content:"\e118";}
+.glyphicon-resize-vertical:before{content:"\e119";}
+.glyphicon-resize-horizontal:before{content:"\e120";}
+.glyphicon-hdd:before{content:"\e121";}
+.glyphicon-bullhorn:before{content:"\e122";}
+.glyphicon-certificate:before{content:"\e124";}
+.glyphicon-thumbs-up:before{content:"\e125";}
+.glyphicon-thumbs-down:before{content:"\e126";}
+.glyphicon-hand-right:before{content:"\e127";}
+.glyphicon-hand-left:before{content:"\e128";}
+.glyphicon-hand-up:before{content:"\e129";}
+.glyphicon-hand-down:before{content:"\e130";}
+.glyphicon-circle-arrow-right:before{content:"\e131";}
+.glyphicon-circle-arrow-left:before{content:"\e132";}
+.glyphicon-circle-arrow-up:before{content:"\e133";}
+.glyphicon-circle-arrow-down:before{content:"\e134";}
+.glyphicon-globe:before{content:"\e135";}
+.glyphicon-tasks:before{content:"\e137";}
+.glyphicon-filter:before{content:"\e138";}
+.glyphicon-fullscreen:before{content:"\e140";}
+.glyphicon-dashboard:before{content:"\e141";}
+.glyphicon-heart-empty:before{content:"\e143";}
+.glyphicon-link:before{content:"\e144";}
+.glyphicon-phone:before{content:"\e145";}
+.glyphicon-usd:before{content:"\e148";}
+.glyphicon-gbp:before{content:"\e149";}
+.glyphicon-sort:before{content:"\e150";}
+.glyphicon-sort-by-alphabet:before{content:"\e151";}
+.glyphicon-sort-by-alphabet-alt:before{content:"\e152";}
+.glyphicon-sort-by-order:before{content:"\e153";}
+.glyphicon-sort-by-order-alt:before{content:"\e154";}
+.glyphicon-sort-by-attributes:before{content:"\e155";}
+.glyphicon-sort-by-attributes-alt:before{content:"\e156";}
+.glyphicon-unchecked:before{content:"\e157";}
+.glyphicon-expand:before{content:"\e158";}
+.glyphicon-collapse-down:before{content:"\e159";}
+.glyphicon-collapse-up:before{content:"\e160";}
+.glyphicon-log-in:before{content:"\e161";}
+.glyphicon-flash:before{content:"\e162";}
+.glyphicon-log-out:before{content:"\e163";}
+.glyphicon-new-window:before{content:"\e164";}
+.glyphicon-record:before{content:"\e165";}
+.glyphicon-save:before{content:"\e166";}
+.glyphicon-open:before{content:"\e167";}
+.glyphicon-saved:before{content:"\e168";}
+.glyphicon-import:before{content:"\e169";}
+.glyphicon-export:before{content:"\e170";}
+.glyphicon-send:before{content:"\e171";}
+.glyphicon-floppy-disk:before{content:"\e172";}
+.glyphicon-floppy-saved:before{content:"\e173";}
+.glyphicon-floppy-remove:before{content:"\e174";}
+.glyphicon-floppy-save:before{content:"\e175";}
+.glyphicon-floppy-open:before{content:"\e176";}
+.glyphicon-credit-card:before{content:"\e177";}
+.glyphicon-transfer:before{content:"\e178";}
+.glyphicon-cutlery:before{content:"\e179";}
+.glyphicon-header:before{content:"\e180";}
+.glyphicon-compressed:before{content:"\e181";}
+.glyphicon-earphone:before{content:"\e182";}
+.glyphicon-phone-alt:before{content:"\e183";}
+.glyphicon-tower:before{content:"\e184";}
+.glyphicon-stats:before{content:"\e185";}
+.glyphicon-sd-video:before{content:"\e186";}
+.glyphicon-hd-video:before{content:"\e187";}
+.glyphicon-subtitles:before{content:"\e188";}
+.glyphicon-sound-stereo:before{content:"\e189";}
+.glyphicon-sound-dolby:before{content:"\e190";}
+.glyphicon-sound-5-1:before{content:"\e191";}
+.glyphicon-sound-6-1:before{content:"\e192";}
+.glyphicon-sound-7-1:before{content:"\e193";}
+.glyphicon-copyright-mark:before{content:"\e194";}
+.glyphicon-registration-mark:before{content:"\e195";}
+.glyphicon-cloud-download:before{content:"\e197";}
+.glyphicon-cloud-upload:before{content:"\e198";}
+.glyphicon-tree-conifer:before{content:"\e199";}
+.glyphicon-tree-deciduous:before{content:"\e200";}
+.glyphicon-briefcase:before{content:"\1f4bc";}
+.glyphicon-calendar:before{content:"\1f4c5";}
+.glyphicon-pushpin:before{content:"\1f4cc";}
+.glyphicon-paperclip:before{content:"\1f4ce";}
+.glyphicon-camera:before{content:"\1f4f7";}
+.glyphicon-lock:before{content:"\1f512";}
+.glyphicon-bell:before{content:"\1f514";}
+.glyphicon-bookmark:before{content:"\1f516";}
+.glyphicon-fire:before{content:"\1f525";}
+.glyphicon-wrench:before{content:"\1f527";}
+</style>
+
+            <script>
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            </script>
+
+        
+    
+                    <style>
+                        .foliumtooltip {
+                            
+                        }
+                       .foliumtooltip table{
+                            margin: auto;
+                        }
+                        .foliumtooltip tr{
+                            text-align: left;
+                        }
+                        .foliumtooltip th{
+                            padding: 2px; padding-right: 8px;
+                        }
+                    </style>
+            
+    
+                    <style>
+                        .foliumtooltip {
+                            
+                        }
+                       .foliumtooltip table{
+                            margin: auto;
+                        }
+                        .foliumtooltip tr{
+                            text-align: left;
+                        }
+                        .foliumtooltip th{
+                            padding: 2px; padding-right: 8px;
+                        }
+                    </style>
+            
+    
+                    <style>
+                        .foliumtooltip {
+                            
+                        }
+                       .foliumtooltip table{
+                            margin: auto;
+                        }
+                        .foliumtooltip tr{
+                            text-align: left;
+                        }
+                        .foliumtooltip th{
+                            padding: 2px; padding-right: 8px;
+                        }
+                    </style>
+            
+    
+                    <style>
+                        .foliumtooltip {
+                            
+                        }
+                       .foliumtooltip table{
+                            margin: auto;
+                        }
+                        .foliumtooltip tr{
+                            text-align: left;
+                        }
+                        .foliumtooltip th{
+                            padding: 2px; padding-right: 8px;
+                        }
+                    </style>
+            
+    
+                    <style>
+                        .foliumtooltip {
+                            
+                        }
+                       .foliumtooltip table{
+                            margin: auto;
+                        }
+                        .foliumtooltip tr{
+                            text-align: left;
+                        }
+                        .foliumtooltip th{
+                            padding: 2px; padding-right: 8px;
+                        }
+                    </style>
+            
+</head>
+<body>
+    
+    
+<div style="position:fixed;left:12px;bottom:24px;z-index:9999;background:#fff;padding:10px 14px;
+            border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:12px/1.6 'Malgun Gothic',sans-serif;color:#111;">
+  <div style="font-weight:700;margin-bottom:6px;">선택한 지표 (5분위)</div>
+  <div><span style="vertical-align:middle;margin-right:6px;">낮음</span><span style="display:inline-block;width:26px;height:14px;background:#fee0d2;margin-right:5px;border-radius:2px;vertical-align:middle;"></span><span style="display:inline-block;width:26px;height:14px;background:#fcae91;margin-right:5px;border-radius:2px;vertical-align:middle;"></span><span style="display:inline-block;width:26px;height:14px;background:#fb6a4a;margin-right:5px;border-radius:2px;vertical-align:middle;"></span><span style="display:inline-block;width:26px;height:14px;background:#de2d26;margin-right:5px;border-radius:2px;vertical-align:middle;"></span><span style="display:inline-block;width:26px;height:14px;background:#a50f15;margin-right:5px;border-radius:2px;vertical-align:middle;"></span><span style="vertical-align:middle;">높음</span></div>
+  <div style="margin-top:6px;color:#444;">구를 가리키면 모든 값이 보입니다.</div>
+</div>
+    
+            <div class="folium-map" id="map_22401dbfe1848c5f46e3301c6478870d" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_22401dbfe1848c5f46e3301c6478870d = L.map(
+                "map_22401dbfe1848c5f46e3301c6478870d",
+                {
+                    center: [37.5665, 126.978],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  "zoom": 11,
+  "zoomControl": true,
+  "preferCanvas": false,
+}
+
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_4b1eed85e910baa3880ade6d241baa57 = L.tileLayer(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+                {
+  "minZoom": 0,
+  "maxZoom": 16,
+  "maxNativeZoom": 16,
+  "noWrap": false,
+  "attribution": "Tiles \u0026copy; Esri \u0026mdash; Esri, DeLorme, NAVTEQ",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_4b1eed85e910baa3880ade6d241baa57.addTo(map_22401dbfe1848c5f46e3301c6478870d);
+        
+    
+        function geo_json_c3d1d9c9d8b4f68e650af309641e693c_styler(feature) {
+            switch(feature.id) {
+                case "\uac15\ub3d9\uad6c": case "\uc11c\ucd08\uad6c": case "\uad6c\ub85c\uad6c": case "\ub9c8\ud3ec\uad6c": case "\ub178\uc6d0\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#de2d26", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uc1a1\ud30c\uad6c": case "\uac15\ub0a8\uad6c": case "\uad00\uc545\uad6c": case "\uc601\ub4f1\ud3ec\uad6c": case "\uac15\uc11c\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#a50f15", "fillOpacity": 0.85, "weight": 1.5};
+                case "\ub3d9\uc791\uad6c": case "\uae08\ucc9c\uad6c": case "\uc131\ubd81\uad6c": case "\uc911\uad6c": case "\uc885\ub85c\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fcae91", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uc11c\ub300\ubb38\uad6c": case "\ub3c4\ubd09\uad6c": case "\uac15\ubd81\uad6c": case "\uc131\ub3d9\uad6c": case "\uc6a9\uc0b0\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fee0d2", "fillOpacity": 0.85, "weight": 1.5};
+                default:
+                    return {"color": "#ffffff", "fillColor": "#fb6a4a", "fillOpacity": 0.85, "weight": 1.5};
+            }
+        }
+        function geo_json_c3d1d9c9d8b4f68e650af309641e693c_highlighter(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#450a0a", "weight": 3};
+            }
+        }
+
+        function geo_json_c3d1d9c9d8b4f68e650af309641e693c_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                })
+            })(layer)
+
+            layer.on({
+                mouseout: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                            geo_json_c3d1d9c9d8b4f68e650af309641e693c.resetStyle(e.target);
+                    }
+                },
+                mouseover: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                        const highlightStyle = geo_json_c3d1d9c9d8b4f68e650af309641e693c_highlighter(e.target.feature)
+                        e.target.setStyle(highlightStyle);
+                    }
+                },
+            });
+        };
+        var geo_json_c3d1d9c9d8b4f68e650af309641e693c = L.geoJson(null, {
+                onEachFeature: geo_json_c3d1d9c9d8b4f68e650af309641e693c_onEachFeature,
+            
+                style: geo_json_c3d1d9c9d8b4f68e650af309641e693c_styler,
+            ...{
+}
+        });
+
+        function geo_json_c3d1d9c9d8b4f68e650af309641e693c_add (data) {
+            geo_json_c3d1d9c9d8b4f68e650af309641e693c
+                .addData(data);
+        }
+            geo_json_c3d1d9c9d8b4f68e650af309641e693c_add({"features": [{"geometry": {"coordinates": [[[127.11519584981606, 37.557533180704915], [127.16683184366129, 37.57672487388627], [127.18408792330152, 37.55814280369575], [127.16530984307447, 37.54221851258693], [127.14672806823502, 37.51415680680291], [127.12123165719615, 37.52528270089], [127.1116764203608, 37.540669955324965], [127.11519584981606, 37.557533180704915]]], "type": "Polygon"}, "id": "\uac15\ub3d9\uad6c", "properties": {"arrest": "2,462", "base_year": "2013", "cctv": "4,746", "code": "11250", "crime": "3,458", "crime_per_10k": "68.6", "name": "\uac15\ub3d9\uad6c", "name_eng": "Gangdong-gu", "population": "503,997"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0690698130372, 37.522279423505026], [127.10087519791962, 37.524841220167055], [127.1116764203608, 37.540669955324965], [127.12123165719615, 37.52528270089], [127.14672806823502, 37.51415680680291], [127.1634944215765, 37.497445406097484], [127.14206058413274, 37.47089819098501], [127.12440571080893, 37.46240445587048], [127.11117085201238, 37.485708381512445], [127.0719146000724, 37.50224013587669], [127.0690698130372, 37.522279423505026]]], "type": "Polygon"}, "id": "\uc1a1\ud30c\uad6c", "properties": {"arrest": "3,266", "base_year": "2013", "cctv": "4,269", "code": "11240", "crime": "4,714", "crime_per_10k": "72.5", "name": "\uc1a1\ud30c\uad6c", "name_eng": "Songpa-gu", "population": "649,759"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05867359288398, 37.52629974922568], [127.0690698130372, 37.522279423505026], [127.0719146000724, 37.50224013587669], [127.11117085201238, 37.485708381512445], [127.12440571080893, 37.46240445587048], [127.09842759318751, 37.45862253857461], [127.08640440578156, 37.472697935184655], [127.0559170481904, 37.4659228914077], [127.03621915098798, 37.48175802427603], [127.01397119667513, 37.52503988289669], [127.02302831890559, 37.53231899582663], [127.05867359288398, 37.52629974922568]]], "type": "Polygon"}, "id": "\uac15\ub0a8\uad6c", "properties": {"arrest": "4,397", "base_year": "2013", "cctv": "7,364", "code": "11230", "crime": "6,146", "crime_per_10k": "109.3", "name": "\uac15\ub0a8\uad6c", "name_eng": "Gangnam-gu", "population": "562,508"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01397119667513, 37.52503988289669], [127.03621915098798, 37.48175802427603], [127.0559170481904, 37.4659228914077], [127.08640440578156, 37.472697935184655], [127.09842759318751, 37.45862253857461], [127.09046928565951, 37.44296826114185], [127.06778107605433, 37.426197424057314], [127.04957232987142, 37.42805836845694], [127.03881782597922, 37.45382039851715], [126.99072073195462, 37.455326143310025], [126.98367668291802, 37.473856492692086], [126.98223807916081, 37.509314966770326], [127.01397119667513, 37.52503988289669]]], "type": "Polygon"}, "id": "\uc11c\ucd08\uad6c", "properties": {"arrest": "2,439", "base_year": "2013", "cctv": "4,121", "code": "11220", "crime": "3,656", "crime_per_10k": "87.2", "name": "\uc11c\ucd08\uad6c", "name_eng": "Seocho-gu", "population": "419,295"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98367668291802, 37.473856492692086], [126.99072073195462, 37.455326143310025], [126.96520439085143, 37.438249784006246], [126.95000001010182, 37.43613451165719], [126.93084408056525, 37.447382928333994], [126.9167728146601, 37.45490566423789], [126.90156094129895, 37.47753842789901], [126.90531975801812, 37.48218087575429], [126.94922661389508, 37.49125437495649], [126.9725891850662, 37.472561363278125], [126.98367668291802, 37.473856492692086]]], "type": "Polygon"}, "id": "\uad00\uc545\uad6c", "properties": {"arrest": "3,134", "base_year": "2013", "cctv": "6,163", "code": "11210", "crime": "4,444", "crime_per_10k": "89.3", "name": "\uad00\uc545\uad6c", "name_eng": "Gwanak-gu", "population": "497,391"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98223807916081, 37.509314966770326], [126.98367668291802, 37.473856492692086], [126.9725891850662, 37.472561363278125], [126.94922661389508, 37.49125437495649], [126.90531975801812, 37.48218087575429], [126.92177893174825, 37.494889877415176], [126.92810628828279, 37.51329595732015], [126.95249990298159, 37.51722500741813], [126.98223807916081, 37.509314966770326]]], "type": "Polygon"}, "id": "\ub3d9\uc791\uad6c", "properties": {"arrest": "1,829", "base_year": "2013", "cctv": "3,645", "code": "11200", "crime": "2,631", "crime_per_10k": "68.5", "name": "\ub3d9\uc791\uad6c", "name_eng": "Dongjak-gu", "population": "384,281"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.89184663862764, 37.547373974997114], [126.94566733083212, 37.526617542453366], [126.95249990298159, 37.51722500741813], [126.92810628828279, 37.51329595732015], [126.92177893174825, 37.494889877415176], [126.90531975801812, 37.48218087575429], [126.89594776782485, 37.504675281309176], [126.88156402353862, 37.513970034765684], [126.88825757860099, 37.54079733630232], [126.89184663862764, 37.547373974997114]]], "type": "Polygon"}, "id": "\uc601\ub4f1\ud3ec\uad6c", "properties": {"arrest": "2,777", "base_year": "2013", "cctv": "4,799", "code": "11190", "crime": "4,179", "crime_per_10k": "105.7", "name": "\uc601\ub4f1\ud3ec\uad6c", "name_eng": "Yeongdeungpo-gu", "population": "395,248"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90156094129895, 37.47753842789901], [126.9167728146601, 37.45490566423789], [126.93084408056525, 37.447382928333994], [126.9025831711697, 37.434549366349124], [126.87683271502428, 37.482576591607305], [126.90156094129895, 37.47753842789901]]], "type": "Polygon"}, "id": "\uae08\ucc9c\uad6c", "properties": {"arrest": "1,741", "base_year": "2013", "cctv": "3,672", "code": "11180", "crime": "2,439", "crime_per_10k": "102.7", "name": "\uae08\ucc9c\uad6c", "name_eng": "Geumcheon-gu", "population": "237,562"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.82688081517314, 37.50548972232896], [126.88156402353862, 37.513970034765684], [126.89594776782485, 37.504675281309176], [126.90531975801812, 37.48218087575429], [126.90156094129895, 37.47753842789901], [126.87683271502428, 37.482576591607305], [126.84762676054953, 37.47146723936323], [126.83549485076196, 37.474098236975095], [126.82264796791348, 37.4878476492147], [126.82504736331406, 37.50302612640443], [126.82688081517314, 37.50548972232896]]], "type": "Polygon"}, "id": "\uad6c\ub85c\uad6c", "properties": {"arrest": "2,431", "base_year": "2013", "cctv": "5,070", "code": "11170", "crime": "3,486", "crime_per_10k": "85.4", "name": "\uad6c\ub85c\uad6c", "name_eng": "Guro-gu", "population": "408,238"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.79575768552907, 37.57881087633202], [126.80702115023597, 37.60123001013228], [126.82251438477105, 37.5880430810082], [126.85984199399667, 37.571847855292745], [126.89184663862764, 37.547373974997114], [126.88825757860099, 37.54079733630232], [126.86637464321238, 37.54859191094823], [126.86610073476395, 37.52699964144669], [126.84257291943153, 37.52373707805596], [126.8242331426722, 37.53788078753248], [126.77324417717703, 37.5459123450554], [126.76979180579352, 37.55139183008809], [126.79575768552907, 37.57881087633202]]], "type": "Polygon"}, "id": "\uac15\uc11c\uad6c", "properties": {"arrest": "3,044", "base_year": "2013", "cctv": "4,444", "code": "11160", "crime": "3,896", "crime_per_10k": "70.0", "name": "\uac15\uc11c\uad6c", "name_eng": "Gangseo-gu", "population": "556,370"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.8242331426722, 37.53788078753248], [126.84257291943153, 37.52373707805596], [126.86610073476395, 37.52699964144669], [126.86637464321238, 37.54859191094823], [126.88825757860099, 37.54079733630232], [126.88156402353862, 37.513970034765684], [126.82688081517314, 37.50548972232896], [126.8242331426722, 37.53788078753248]]], "type": "Polygon"}, "id": "\uc591\ucc9c\uad6c", "properties": {"arrest": "2,085", "base_year": "2013", "cctv": "4,656", "code": "11150", "crime": "3,015", "crime_per_10k": "70.4", "name": "\uc591\ucc9c\uad6c", "name_eng": "Yangcheon-gu", "population": "428,537"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90522065831053, 37.57409700522574], [126.93898161798973, 37.552310003728124], [126.96358226710812, 37.55605635475154], [126.96448570553055, 37.548705692021635], [126.94566733083212, 37.526617542453366], [126.89184663862764, 37.547373974997114], [126.85984199399667, 37.571847855292745], [126.88433284773288, 37.588143322880526], [126.90522065831053, 37.57409700522574]]], "type": "Polygon"}, "id": "\ub9c8\ud3ec\uad6c", "properties": {"arrest": "2,379", "base_year": "2013", "cctv": "3,851", "code": "11140", "crime": "3,540", "crime_per_10k": "95.8", "name": "\ub9c8\ud3ec\uad6c", "name_eng": "Mapo-gu", "population": "369,364"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9524752030572, 37.60508692737045], [126.95565425846463, 37.576080790881456], [126.96873633279075, 37.56313604690827], [126.96358226710812, 37.55605635475154], [126.93898161798973, 37.552310003728124], [126.90522065831053, 37.57409700522574], [126.9524752030572, 37.60508692737045]]], "type": "Polygon"}, "id": "\uc11c\ub300\ubb38\uad6c", "properties": {"arrest": "1,594", "base_year": "2013", "cctv": "3,658", "code": "11130", "crime": "2,278", "crime_per_10k": "71.9", "name": "\uc11c\ub300\ubb38\uad6c", "name_eng": "Seodaemun-gu", "population": "316,832"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.95427017006129, 37.622033431339425], [126.9524752030572, 37.60508692737045], [126.90522065831053, 37.57409700522574], [126.88433284773288, 37.588143322880526], [126.90396681003595, 37.59227403419942], [126.90303066177668, 37.609977911401344], [126.91455481429648, 37.64150050996935], [126.956473797387, 37.652480737339445], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc740\ud3c9\uad6c", "properties": {"arrest": "2,423", "base_year": "2013", "cctv": "5,220", "code": "11120", "crime": "3,244", "crime_per_10k": "70.6", "name": "\uc740\ud3c9\uad6c", "name_eng": "Eunpyeong-gu", "population": "459,586"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0838752703195, 37.69359534202034], [127.09706391309695, 37.686383719372294], [127.09440766298717, 37.64713490473045], [127.11326795855199, 37.639622905315925], [127.10782277688129, 37.61804244241069], [127.07351243825278, 37.61283660342313], [127.05209373568619, 37.62164065487782], [127.04358800895609, 37.62848931298715], [127.05800075220091, 37.64318263878276], [127.05288479710485, 37.68423857084347], [127.0838752703195, 37.69359534202034]]], "type": "Polygon"}, "id": "\ub178\uc6d0\uad6c", "properties": {"arrest": "2,302", "base_year": "2013", "cctv": "3,843", "code": "11110", "crime": "3,425", "crime_per_10k": "70.0", "name": "\ub178\uc6d0\uad6c", "name_eng": "Nowon-gu", "population": "489,003"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05288479710485, 37.68423857084347], [127.05800075220091, 37.64318263878276], [127.04358800895609, 37.62848931298715], [127.01465935892466, 37.64943687496812], [127.02062116141389, 37.667173575971205], [127.01039666042071, 37.681894589603594], [127.01795099203432, 37.69824412775662], [127.05288479710485, 37.68423857084347]]], "type": "Polygon"}, "id": "\ub3c4\ubd09\uad6c", "properties": {"arrest": "1,294", "base_year": "2013", "cctv": "2,917", "code": "11100", "crime": "1,860", "crime_per_10k": "61.4", "name": "\ub3c4\ubd09\uad6c", "name_eng": "Dobong-gu", "population": "303,051"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.99383903424, 37.676681761199085], [127.01039666042071, 37.681894589603594], [127.02062116141389, 37.667173575971205], [127.01465935892466, 37.64943687496812], [127.04358800895609, 37.62848931298715], [127.05209373568619, 37.62164065487782], [127.03892400992301, 37.609715611023816], [127.0128154749523, 37.613652243470256], [126.98672705513869, 37.63377641288196], [126.9817452676551, 37.65209769387776], [126.99383903424, 37.676681761199085]]], "type": "Polygon"}, "id": "\uac15\ubd81\uad6c", "properties": {"arrest": "1,912", "base_year": "2013", "cctv": "4,434", "code": "11090", "crime": "2,301", "crime_per_10k": "80.5", "name": "\uac15\ubd81\uad6c", "name_eng": "Gangbuk-gu", "population": "285,900"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.977175406416, 37.62859715400388], [126.98672705513869, 37.63377641288196], [127.0128154749523, 37.613652243470256], [127.03892400992301, 37.609715611023816], [127.05209373568619, 37.62164065487782], [127.07351243825278, 37.61283660342313], [127.07382707099227, 37.60401928986419], [127.042705222094, 37.59239437593391], [127.02527254528003, 37.57524616245249], [126.99348293358314, 37.588565457216156], [126.98879865992384, 37.6118927319756], [126.977175406416, 37.62859715400388]]], "type": "Polygon"}, "id": "\uc131\ubd81\uad6c", "properties": {"arrest": "1,787", "base_year": "2013", "cctv": "4,994", "code": "11080", "crime": "2,411", "crime_per_10k": "55.1", "name": "\uc131\ubd81\uad6c", "name_eng": "Seongbuk-gu", "population": "437,496"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.07351243825278, 37.61283660342313], [127.10782277688129, 37.61804244241069], [127.1201246020114, 37.60178457598188], [127.10304174249214, 37.57076342290955], [127.08068541280403, 37.56906425519017], [127.07382707099227, 37.60401928986419], [127.07351243825278, 37.61283660342313]]], "type": "Polygon"}, "id": "\uc911\ub791\uad6c", "properties": {"arrest": "2,405", "base_year": "2013", "cctv": "5,161", "code": "11070", "crime": "3,210", "crime_per_10k": "83.6", "name": "\uc911\ub791\uad6c", "name_eng": "Jungnang-gu", "population": "383,764"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02527254528003, 37.57524616245249], [127.042705222094, 37.59239437593391], [127.07382707099227, 37.60401928986419], [127.08068541280403, 37.56906425519017], [127.07421053024362, 37.55724769712085], [127.05005601081567, 37.567577612590846], [127.02547266349976, 37.568943552237734], [127.02527254528003, 37.57524616245249]]], "type": "Polygon"}, "id": "\ub3d9\ub300\ubb38\uad6c", "properties": {"arrest": "2,113", "base_year": "2013", "cctv": "4,001", "code": "11060", "crime": "2,959", "crime_per_10k": "80.6", "name": "\ub3d9\ub300\ubb38\uad6c", "name_eng": "Dongdaemun-gu", "population": "366,923"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.08068541280403, 37.56906425519017], [127.10304174249214, 37.57076342290955], [127.11519584981606, 37.557533180704915], [127.1116764203608, 37.540669955324965], [127.10087519791962, 37.524841220167055], [127.0690698130372, 37.522279423505026], [127.05867359288398, 37.52629974922568], [127.07421053024362, 37.55724769712085], [127.08068541280403, 37.56906425519017]]], "type": "Polygon"}, "id": "\uad11\uc9c4\uad6c", "properties": {"arrest": "2,202", "base_year": "2013", "cctv": "4,590", "code": "11050", "crime": "3,087", "crime_per_10k": "88.4", "name": "\uad11\uc9c4\uad6c", "name_eng": "Gwangjin-gu", "population": "349,117"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.05005601081567, 37.567577612590846], [127.07421053024362, 37.55724769712085], [127.05867359288398, 37.52629974922568], [127.02302831890559, 37.53231899582663], [127.01070894177482, 37.54118048964762], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc131\ub3d9\uad6c", "properties": {"arrest": "1,510", "base_year": "2013", "cctv": "4,226", "code": "11040", "crime": "2,112", "crime_per_10k": "74.7", "name": "\uc131\ub3d9\uad6c", "name_eng": "Seongdong-gu", "population": "282,714"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01070894177482, 37.54118048964762], [127.02302831890559, 37.53231899582663], [127.01397119667513, 37.52503988289669], [126.98223807916081, 37.509314966770326], [126.95249990298159, 37.51722500741813], [126.94566733083212, 37.526617542453366], [126.96448570553055, 37.548705692021635], [126.98752996903328, 37.55094818807139], [127.01070894177482, 37.54118048964762]]], "type": "Polygon"}, "id": "\uc6a9\uc0b0\uad6c", "properties": {"arrest": "1,659", "base_year": "2013", "cctv": "3,357", "code": "11030", "crime": "2,381", "crime_per_10k": "110.8", "name": "\uc6a9\uc0b0\uad6c", "name_eng": "Yongsan-gu", "population": "214,984"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.01070894177482, 37.54118048964762], [126.98752996903328, 37.55094818807139], [126.96448570553055, 37.548705692021635], [126.96358226710812, 37.55605635475154], [126.96873633279075, 37.56313604690827], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc911\uad6c", "properties": {"arrest": "2,072", "base_year": "2013", "cctv": "2,861", "code": "11020", "crime": "2,861", "crime_per_10k": "222.7", "name": "\uc911\uad6c", "name_eng": "Jung-gu", "population": "128,444"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.977175406416, 37.62859715400388], [126.98879865992384, 37.6118927319756], [126.99348293358314, 37.588565457216156], [127.02527254528003, 37.57524616245249], [127.02547266349976, 37.568943552237734], [126.96873633279075, 37.56313604690827], [126.95565425846463, 37.576080790881456], [126.9524752030572, 37.60508692737045], [126.95427017006129, 37.622033431339425], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc885\ub85c\uad6c", "properties": {"arrest": "2,755", "base_year": "2013", "cctv": "2,885", "code": "11010", "crime": "2,712", "crime_per_10k": "182.2", "name": "\uc885\ub85c\uad6c", "name_eng": "Jongno-gu", "population": "148,813"}, "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+    geo_json_c3d1d9c9d8b4f68e650af309641e693c.bindTooltip(
+    function(layer){
+    let div = L.DomUtil.create('div');
+    
+    let handleObject = feature => {
+        if (feature === null) {
+            return '';
+        } else if (typeof(feature)=='object') {
+            return JSON.stringify(feature);
+        } else {
+            return feature;
+        }
+    }
+    let fields = ["name", "crime", "crime_per_10k", "arrest", "cctv", "population"];
+    let aliases = ["\uad6c", "\ubc94\uc8c4 (2021)", "\uc778\uad6c 1\ub9cc \uba85\ub2f9 \ubc94\uc8c4", "\uac80\uac70 (2021)", "CCTV (2025)", "\uc778\uad6c (2025)"];
+    let table = '<table>' +
+        String(
+        fields.map(
+        (v,i)=>
+        `<tr>
+            <th>${aliases[i]}</th>
+            
+            <td>${handleObject(layer.feature.properties[v])}</td>
+        </tr>`).join(''))
+    +'</table>';
+    div.innerHTML=table;
+    
+    return div
+    }
+    ,{
+  "sticky": true,
+  "className": "foliumtooltip",
+});
+                     
+    
+        function geo_json_a622a0b1bc619c3af7706b478c22208d_styler(feature) {
+            switch(feature.id) {
+                case "\uac15\ub3d9\uad6c": case "\ub3d9\uc791\uad6c": case "\uac15\uc11c\uad6c": case "\ub3c4\ubd09\uad6c": case "\uc131\ubd81\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fee0d2", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uac15\ub0a8\uad6c": case "\uc601\ub4f1\ud3ec\uad6c": case "\uc6a9\uc0b0\uad6c": case "\uc911\uad6c": case "\uc885\ub85c\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#a50f15", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uc11c\ucd08\uad6c": case "\uad00\uc545\uad6c": case "\uae08\ucc9c\uad6c": case "\ub9c8\ud3ec\uad6c": case "\uad11\uc9c4\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#de2d26", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uad6c\ub85c\uad6c": case "\uac15\ubd81\uad6c": case "\uc911\ub791\uad6c": case "\ub3d9\ub300\ubb38\uad6c": case "\uc131\ub3d9\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fb6a4a", "fillOpacity": 0.85, "weight": 1.5};
+                default:
+                    return {"color": "#ffffff", "fillColor": "#fcae91", "fillOpacity": 0.85, "weight": 1.5};
+            }
+        }
+        function geo_json_a622a0b1bc619c3af7706b478c22208d_highlighter(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#450a0a", "weight": 3};
+            }
+        }
+
+        function geo_json_a622a0b1bc619c3af7706b478c22208d_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                })
+            })(layer)
+
+            layer.on({
+                mouseout: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                            geo_json_a622a0b1bc619c3af7706b478c22208d.resetStyle(e.target);
+                    }
+                },
+                mouseover: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                        const highlightStyle = geo_json_a622a0b1bc619c3af7706b478c22208d_highlighter(e.target.feature)
+                        e.target.setStyle(highlightStyle);
+                    }
+                },
+            });
+        };
+        var geo_json_a622a0b1bc619c3af7706b478c22208d = L.geoJson(null, {
+                onEachFeature: geo_json_a622a0b1bc619c3af7706b478c22208d_onEachFeature,
+            
+                style: geo_json_a622a0b1bc619c3af7706b478c22208d_styler,
+            ...{
+}
+        });
+
+        function geo_json_a622a0b1bc619c3af7706b478c22208d_add (data) {
+            geo_json_a622a0b1bc619c3af7706b478c22208d
+                .addData(data);
+        }
+            geo_json_a622a0b1bc619c3af7706b478c22208d_add({"features": [{"geometry": {"coordinates": [[[127.11519584981606, 37.557533180704915], [127.16683184366129, 37.57672487388627], [127.18408792330152, 37.55814280369575], [127.16530984307447, 37.54221851258693], [127.14672806823502, 37.51415680680291], [127.12123165719615, 37.52528270089], [127.1116764203608, 37.540669955324965], [127.11519584981606, 37.557533180704915]]], "type": "Polygon"}, "id": "\uac15\ub3d9\uad6c", "properties": {"arrest": "2,462", "base_year": "2013", "cctv": "4,746", "code": "11250", "crime": "3,458", "crime_per_10k": "68.6", "name": "\uac15\ub3d9\uad6c", "name_eng": "Gangdong-gu", "population": "503,997"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0690698130372, 37.522279423505026], [127.10087519791962, 37.524841220167055], [127.1116764203608, 37.540669955324965], [127.12123165719615, 37.52528270089], [127.14672806823502, 37.51415680680291], [127.1634944215765, 37.497445406097484], [127.14206058413274, 37.47089819098501], [127.12440571080893, 37.46240445587048], [127.11117085201238, 37.485708381512445], [127.0719146000724, 37.50224013587669], [127.0690698130372, 37.522279423505026]]], "type": "Polygon"}, "id": "\uc1a1\ud30c\uad6c", "properties": {"arrest": "3,266", "base_year": "2013", "cctv": "4,269", "code": "11240", "crime": "4,714", "crime_per_10k": "72.5", "name": "\uc1a1\ud30c\uad6c", "name_eng": "Songpa-gu", "population": "649,759"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05867359288398, 37.52629974922568], [127.0690698130372, 37.522279423505026], [127.0719146000724, 37.50224013587669], [127.11117085201238, 37.485708381512445], [127.12440571080893, 37.46240445587048], [127.09842759318751, 37.45862253857461], [127.08640440578156, 37.472697935184655], [127.0559170481904, 37.4659228914077], [127.03621915098798, 37.48175802427603], [127.01397119667513, 37.52503988289669], [127.02302831890559, 37.53231899582663], [127.05867359288398, 37.52629974922568]]], "type": "Polygon"}, "id": "\uac15\ub0a8\uad6c", "properties": {"arrest": "4,397", "base_year": "2013", "cctv": "7,364", "code": "11230", "crime": "6,146", "crime_per_10k": "109.3", "name": "\uac15\ub0a8\uad6c", "name_eng": "Gangnam-gu", "population": "562,508"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01397119667513, 37.52503988289669], [127.03621915098798, 37.48175802427603], [127.0559170481904, 37.4659228914077], [127.08640440578156, 37.472697935184655], [127.09842759318751, 37.45862253857461], [127.09046928565951, 37.44296826114185], [127.06778107605433, 37.426197424057314], [127.04957232987142, 37.42805836845694], [127.03881782597922, 37.45382039851715], [126.99072073195462, 37.455326143310025], [126.98367668291802, 37.473856492692086], [126.98223807916081, 37.509314966770326], [127.01397119667513, 37.52503988289669]]], "type": "Polygon"}, "id": "\uc11c\ucd08\uad6c", "properties": {"arrest": "2,439", "base_year": "2013", "cctv": "4,121", "code": "11220", "crime": "3,656", "crime_per_10k": "87.2", "name": "\uc11c\ucd08\uad6c", "name_eng": "Seocho-gu", "population": "419,295"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98367668291802, 37.473856492692086], [126.99072073195462, 37.455326143310025], [126.96520439085143, 37.438249784006246], [126.95000001010182, 37.43613451165719], [126.93084408056525, 37.447382928333994], [126.9167728146601, 37.45490566423789], [126.90156094129895, 37.47753842789901], [126.90531975801812, 37.48218087575429], [126.94922661389508, 37.49125437495649], [126.9725891850662, 37.472561363278125], [126.98367668291802, 37.473856492692086]]], "type": "Polygon"}, "id": "\uad00\uc545\uad6c", "properties": {"arrest": "3,134", "base_year": "2013", "cctv": "6,163", "code": "11210", "crime": "4,444", "crime_per_10k": "89.3", "name": "\uad00\uc545\uad6c", "name_eng": "Gwanak-gu", "population": "497,391"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98223807916081, 37.509314966770326], [126.98367668291802, 37.473856492692086], [126.9725891850662, 37.472561363278125], [126.94922661389508, 37.49125437495649], [126.90531975801812, 37.48218087575429], [126.92177893174825, 37.494889877415176], [126.92810628828279, 37.51329595732015], [126.95249990298159, 37.51722500741813], [126.98223807916081, 37.509314966770326]]], "type": "Polygon"}, "id": "\ub3d9\uc791\uad6c", "properties": {"arrest": "1,829", "base_year": "2013", "cctv": "3,645", "code": "11200", "crime": "2,631", "crime_per_10k": "68.5", "name": "\ub3d9\uc791\uad6c", "name_eng": "Dongjak-gu", "population": "384,281"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.89184663862764, 37.547373974997114], [126.94566733083212, 37.526617542453366], [126.95249990298159, 37.51722500741813], [126.92810628828279, 37.51329595732015], [126.92177893174825, 37.494889877415176], [126.90531975801812, 37.48218087575429], [126.89594776782485, 37.504675281309176], [126.88156402353862, 37.513970034765684], [126.88825757860099, 37.54079733630232], [126.89184663862764, 37.547373974997114]]], "type": "Polygon"}, "id": "\uc601\ub4f1\ud3ec\uad6c", "properties": {"arrest": "2,777", "base_year": "2013", "cctv": "4,799", "code": "11190", "crime": "4,179", "crime_per_10k": "105.7", "name": "\uc601\ub4f1\ud3ec\uad6c", "name_eng": "Yeongdeungpo-gu", "population": "395,248"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90156094129895, 37.47753842789901], [126.9167728146601, 37.45490566423789], [126.93084408056525, 37.447382928333994], [126.9025831711697, 37.434549366349124], [126.87683271502428, 37.482576591607305], [126.90156094129895, 37.47753842789901]]], "type": "Polygon"}, "id": "\uae08\ucc9c\uad6c", "properties": {"arrest": "1,741", "base_year": "2013", "cctv": "3,672", "code": "11180", "crime": "2,439", "crime_per_10k": "102.7", "name": "\uae08\ucc9c\uad6c", "name_eng": "Geumcheon-gu", "population": "237,562"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.82688081517314, 37.50548972232896], [126.88156402353862, 37.513970034765684], [126.89594776782485, 37.504675281309176], [126.90531975801812, 37.48218087575429], [126.90156094129895, 37.47753842789901], [126.87683271502428, 37.482576591607305], [126.84762676054953, 37.47146723936323], [126.83549485076196, 37.474098236975095], [126.82264796791348, 37.4878476492147], [126.82504736331406, 37.50302612640443], [126.82688081517314, 37.50548972232896]]], "type": "Polygon"}, "id": "\uad6c\ub85c\uad6c", "properties": {"arrest": "2,431", "base_year": "2013", "cctv": "5,070", "code": "11170", "crime": "3,486", "crime_per_10k": "85.4", "name": "\uad6c\ub85c\uad6c", "name_eng": "Guro-gu", "population": "408,238"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.79575768552907, 37.57881087633202], [126.80702115023597, 37.60123001013228], [126.82251438477105, 37.5880430810082], [126.85984199399667, 37.571847855292745], [126.89184663862764, 37.547373974997114], [126.88825757860099, 37.54079733630232], [126.86637464321238, 37.54859191094823], [126.86610073476395, 37.52699964144669], [126.84257291943153, 37.52373707805596], [126.8242331426722, 37.53788078753248], [126.77324417717703, 37.5459123450554], [126.76979180579352, 37.55139183008809], [126.79575768552907, 37.57881087633202]]], "type": "Polygon"}, "id": "\uac15\uc11c\uad6c", "properties": {"arrest": "3,044", "base_year": "2013", "cctv": "4,444", "code": "11160", "crime": "3,896", "crime_per_10k": "70.0", "name": "\uac15\uc11c\uad6c", "name_eng": "Gangseo-gu", "population": "556,370"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.8242331426722, 37.53788078753248], [126.84257291943153, 37.52373707805596], [126.86610073476395, 37.52699964144669], [126.86637464321238, 37.54859191094823], [126.88825757860099, 37.54079733630232], [126.88156402353862, 37.513970034765684], [126.82688081517314, 37.50548972232896], [126.8242331426722, 37.53788078753248]]], "type": "Polygon"}, "id": "\uc591\ucc9c\uad6c", "properties": {"arrest": "2,085", "base_year": "2013", "cctv": "4,656", "code": "11150", "crime": "3,015", "crime_per_10k": "70.4", "name": "\uc591\ucc9c\uad6c", "name_eng": "Yangcheon-gu", "population": "428,537"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90522065831053, 37.57409700522574], [126.93898161798973, 37.552310003728124], [126.96358226710812, 37.55605635475154], [126.96448570553055, 37.548705692021635], [126.94566733083212, 37.526617542453366], [126.89184663862764, 37.547373974997114], [126.85984199399667, 37.571847855292745], [126.88433284773288, 37.588143322880526], [126.90522065831053, 37.57409700522574]]], "type": "Polygon"}, "id": "\ub9c8\ud3ec\uad6c", "properties": {"arrest": "2,379", "base_year": "2013", "cctv": "3,851", "code": "11140", "crime": "3,540", "crime_per_10k": "95.8", "name": "\ub9c8\ud3ec\uad6c", "name_eng": "Mapo-gu", "population": "369,364"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9524752030572, 37.60508692737045], [126.95565425846463, 37.576080790881456], [126.96873633279075, 37.56313604690827], [126.96358226710812, 37.55605635475154], [126.93898161798973, 37.552310003728124], [126.90522065831053, 37.57409700522574], [126.9524752030572, 37.60508692737045]]], "type": "Polygon"}, "id": "\uc11c\ub300\ubb38\uad6c", "properties": {"arrest": "1,594", "base_year": "2013", "cctv": "3,658", "code": "11130", "crime": "2,278", "crime_per_10k": "71.9", "name": "\uc11c\ub300\ubb38\uad6c", "name_eng": "Seodaemun-gu", "population": "316,832"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.95427017006129, 37.622033431339425], [126.9524752030572, 37.60508692737045], [126.90522065831053, 37.57409700522574], [126.88433284773288, 37.588143322880526], [126.90396681003595, 37.59227403419942], [126.90303066177668, 37.609977911401344], [126.91455481429648, 37.64150050996935], [126.956473797387, 37.652480737339445], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc740\ud3c9\uad6c", "properties": {"arrest": "2,423", "base_year": "2013", "cctv": "5,220", "code": "11120", "crime": "3,244", "crime_per_10k": "70.6", "name": "\uc740\ud3c9\uad6c", "name_eng": "Eunpyeong-gu", "population": "459,586"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0838752703195, 37.69359534202034], [127.09706391309695, 37.686383719372294], [127.09440766298717, 37.64713490473045], [127.11326795855199, 37.639622905315925], [127.10782277688129, 37.61804244241069], [127.07351243825278, 37.61283660342313], [127.05209373568619, 37.62164065487782], [127.04358800895609, 37.62848931298715], [127.05800075220091, 37.64318263878276], [127.05288479710485, 37.68423857084347], [127.0838752703195, 37.69359534202034]]], "type": "Polygon"}, "id": "\ub178\uc6d0\uad6c", "properties": {"arrest": "2,302", "base_year": "2013", "cctv": "3,843", "code": "11110", "crime": "3,425", "crime_per_10k": "70.0", "name": "\ub178\uc6d0\uad6c", "name_eng": "Nowon-gu", "population": "489,003"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05288479710485, 37.68423857084347], [127.05800075220091, 37.64318263878276], [127.04358800895609, 37.62848931298715], [127.01465935892466, 37.64943687496812], [127.02062116141389, 37.667173575971205], [127.01039666042071, 37.681894589603594], [127.01795099203432, 37.69824412775662], [127.05288479710485, 37.68423857084347]]], "type": "Polygon"}, "id": "\ub3c4\ubd09\uad6c", "properties": {"arrest": "1,294", "base_year": "2013", "cctv": "2,917", "code": "11100", "crime": "1,860", "crime_per_10k": "61.4", "name": "\ub3c4\ubd09\uad6c", "name_eng": "Dobong-gu", "population": "303,051"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.99383903424, 37.676681761199085], [127.01039666042071, 37.681894589603594], [127.02062116141389, 37.667173575971205], [127.01465935892466, 37.64943687496812], [127.04358800895609, 37.62848931298715], [127.05209373568619, 37.62164065487782], [127.03892400992301, 37.609715611023816], [127.0128154749523, 37.613652243470256], [126.98672705513869, 37.63377641288196], [126.9817452676551, 37.65209769387776], [126.99383903424, 37.676681761199085]]], "type": "Polygon"}, "id": "\uac15\ubd81\uad6c", "properties": {"arrest": "1,912", "base_year": "2013", "cctv": "4,434", "code": "11090", "crime": "2,301", "crime_per_10k": "80.5", "name": "\uac15\ubd81\uad6c", "name_eng": "Gangbuk-gu", "population": "285,900"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.977175406416, 37.62859715400388], [126.98672705513869, 37.63377641288196], [127.0128154749523, 37.613652243470256], [127.03892400992301, 37.609715611023816], [127.05209373568619, 37.62164065487782], [127.07351243825278, 37.61283660342313], [127.07382707099227, 37.60401928986419], [127.042705222094, 37.59239437593391], [127.02527254528003, 37.57524616245249], [126.99348293358314, 37.588565457216156], [126.98879865992384, 37.6118927319756], [126.977175406416, 37.62859715400388]]], "type": "Polygon"}, "id": "\uc131\ubd81\uad6c", "properties": {"arrest": "1,787", "base_year": "2013", "cctv": "4,994", "code": "11080", "crime": "2,411", "crime_per_10k": "55.1", "name": "\uc131\ubd81\uad6c", "name_eng": "Seongbuk-gu", "population": "437,496"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.07351243825278, 37.61283660342313], [127.10782277688129, 37.61804244241069], [127.1201246020114, 37.60178457598188], [127.10304174249214, 37.57076342290955], [127.08068541280403, 37.56906425519017], [127.07382707099227, 37.60401928986419], [127.07351243825278, 37.61283660342313]]], "type": "Polygon"}, "id": "\uc911\ub791\uad6c", "properties": {"arrest": "2,405", "base_year": "2013", "cctv": "5,161", "code": "11070", "crime": "3,210", "crime_per_10k": "83.6", "name": "\uc911\ub791\uad6c", "name_eng": "Jungnang-gu", "population": "383,764"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02527254528003, 37.57524616245249], [127.042705222094, 37.59239437593391], [127.07382707099227, 37.60401928986419], [127.08068541280403, 37.56906425519017], [127.07421053024362, 37.55724769712085], [127.05005601081567, 37.567577612590846], [127.02547266349976, 37.568943552237734], [127.02527254528003, 37.57524616245249]]], "type": "Polygon"}, "id": "\ub3d9\ub300\ubb38\uad6c", "properties": {"arrest": "2,113", "base_year": "2013", "cctv": "4,001", "code": "11060", "crime": "2,959", "crime_per_10k": "80.6", "name": "\ub3d9\ub300\ubb38\uad6c", "name_eng": "Dongdaemun-gu", "population": "366,923"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.08068541280403, 37.56906425519017], [127.10304174249214, 37.57076342290955], [127.11519584981606, 37.557533180704915], [127.1116764203608, 37.540669955324965], [127.10087519791962, 37.524841220167055], [127.0690698130372, 37.522279423505026], [127.05867359288398, 37.52629974922568], [127.07421053024362, 37.55724769712085], [127.08068541280403, 37.56906425519017]]], "type": "Polygon"}, "id": "\uad11\uc9c4\uad6c", "properties": {"arrest": "2,202", "base_year": "2013", "cctv": "4,590", "code": "11050", "crime": "3,087", "crime_per_10k": "88.4", "name": "\uad11\uc9c4\uad6c", "name_eng": "Gwangjin-gu", "population": "349,117"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.05005601081567, 37.567577612590846], [127.07421053024362, 37.55724769712085], [127.05867359288398, 37.52629974922568], [127.02302831890559, 37.53231899582663], [127.01070894177482, 37.54118048964762], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc131\ub3d9\uad6c", "properties": {"arrest": "1,510", "base_year": "2013", "cctv": "4,226", "code": "11040", "crime": "2,112", "crime_per_10k": "74.7", "name": "\uc131\ub3d9\uad6c", "name_eng": "Seongdong-gu", "population": "282,714"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01070894177482, 37.54118048964762], [127.02302831890559, 37.53231899582663], [127.01397119667513, 37.52503988289669], [126.98223807916081, 37.509314966770326], [126.95249990298159, 37.51722500741813], [126.94566733083212, 37.526617542453366], [126.96448570553055, 37.548705692021635], [126.98752996903328, 37.55094818807139], [127.01070894177482, 37.54118048964762]]], "type": "Polygon"}, "id": "\uc6a9\uc0b0\uad6c", "properties": {"arrest": "1,659", "base_year": "2013", "cctv": "3,357", "code": "11030", "crime": "2,381", "crime_per_10k": "110.8", "name": "\uc6a9\uc0b0\uad6c", "name_eng": "Yongsan-gu", "population": "214,984"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.01070894177482, 37.54118048964762], [126.98752996903328, 37.55094818807139], [126.96448570553055, 37.548705692021635], [126.96358226710812, 37.55605635475154], [126.96873633279075, 37.56313604690827], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc911\uad6c", "properties": {"arrest": "2,072", "base_year": "2013", "cctv": "2,861", "code": "11020", "crime": "2,861", "crime_per_10k": "222.7", "name": "\uc911\uad6c", "name_eng": "Jung-gu", "population": "128,444"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.977175406416, 37.62859715400388], [126.98879865992384, 37.6118927319756], [126.99348293358314, 37.588565457216156], [127.02527254528003, 37.57524616245249], [127.02547266349976, 37.568943552237734], [126.96873633279075, 37.56313604690827], [126.95565425846463, 37.576080790881456], [126.9524752030572, 37.60508692737045], [126.95427017006129, 37.622033431339425], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc885\ub85c\uad6c", "properties": {"arrest": "2,755", "base_year": "2013", "cctv": "2,885", "code": "11010", "crime": "2,712", "crime_per_10k": "182.2", "name": "\uc885\ub85c\uad6c", "name_eng": "Jongno-gu", "population": "148,813"}, "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+    geo_json_a622a0b1bc619c3af7706b478c22208d.bindTooltip(
+    function(layer){
+    let div = L.DomUtil.create('div');
+    
+    let handleObject = feature => {
+        if (feature === null) {
+            return '';
+        } else if (typeof(feature)=='object') {
+            return JSON.stringify(feature);
+        } else {
+            return feature;
+        }
+    }
+    let fields = ["name", "crime", "crime_per_10k", "arrest", "cctv", "population"];
+    let aliases = ["\uad6c", "\ubc94\uc8c4 (2021)", "\uc778\uad6c 1\ub9cc \uba85\ub2f9 \ubc94\uc8c4", "\uac80\uac70 (2021)", "CCTV (2025)", "\uc778\uad6c (2025)"];
+    let table = '<table>' +
+        String(
+        fields.map(
+        (v,i)=>
+        `<tr>
+            <th>${aliases[i]}</th>
+            
+            <td>${handleObject(layer.feature.properties[v])}</td>
+        </tr>`).join(''))
+    +'</table>';
+    div.innerHTML=table;
+    
+    return div
+    }
+    ,{
+  "sticky": true,
+  "className": "foliumtooltip",
+});
+                     
+    
+        function geo_json_bfa7243549629c1125fcbbf98f138169_styler(feature) {
+            switch(feature.id) {
+                case "\uac15\ub3d9\uad6c": case "\uc11c\ucd08\uad6c": case "\uad6c\ub85c\uad6c": case "\uc740\ud3c9\uad6c": case "\uc885\ub85c\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#de2d26", "fillOpacity": 0.85, "weight": 1.5};
+                case "\ub3d9\uc791\uad6c": case "\uc591\ucc9c\uad6c": case "\uac15\ubd81\uad6c": case "\uc131\ubd81\uad6c": case "\uc911\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fcae91", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uae08\ucc9c\uad6c": case "\uc11c\ub300\ubb38\uad6c": case "\ub3c4\ubd09\uad6c": case "\uc131\ub3d9\uad6c": case "\uc6a9\uc0b0\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fee0d2", "fillOpacity": 0.85, "weight": 1.5};
+                case "\ub9c8\ud3ec\uad6c": case "\ub178\uc6d0\uad6c": case "\uc911\ub791\uad6c": case "\ub3d9\ub300\ubb38\uad6c": case "\uad11\uc9c4\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fb6a4a", "fillOpacity": 0.85, "weight": 1.5};
+                default:
+                    return {"color": "#ffffff", "fillColor": "#a50f15", "fillOpacity": 0.85, "weight": 1.5};
+            }
+        }
+        function geo_json_bfa7243549629c1125fcbbf98f138169_highlighter(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#450a0a", "weight": 3};
+            }
+        }
+
+        function geo_json_bfa7243549629c1125fcbbf98f138169_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                })
+            })(layer)
+
+            layer.on({
+                mouseout: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                            geo_json_bfa7243549629c1125fcbbf98f138169.resetStyle(e.target);
+                    }
+                },
+                mouseover: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                        const highlightStyle = geo_json_bfa7243549629c1125fcbbf98f138169_highlighter(e.target.feature)
+                        e.target.setStyle(highlightStyle);
+                    }
+                },
+            });
+        };
+        var geo_json_bfa7243549629c1125fcbbf98f138169 = L.geoJson(null, {
+                onEachFeature: geo_json_bfa7243549629c1125fcbbf98f138169_onEachFeature,
+            
+                style: geo_json_bfa7243549629c1125fcbbf98f138169_styler,
+            ...{
+}
+        });
+
+        function geo_json_bfa7243549629c1125fcbbf98f138169_add (data) {
+            geo_json_bfa7243549629c1125fcbbf98f138169
+                .addData(data);
+        }
+            geo_json_bfa7243549629c1125fcbbf98f138169_add({"features": [{"geometry": {"coordinates": [[[127.11519584981606, 37.557533180704915], [127.16683184366129, 37.57672487388627], [127.18408792330152, 37.55814280369575], [127.16530984307447, 37.54221851258693], [127.14672806823502, 37.51415680680291], [127.12123165719615, 37.52528270089], [127.1116764203608, 37.540669955324965], [127.11519584981606, 37.557533180704915]]], "type": "Polygon"}, "id": "\uac15\ub3d9\uad6c", "properties": {"arrest": "2,462", "base_year": "2013", "cctv": "4,746", "code": "11250", "crime": "3,458", "crime_per_10k": "68.6", "name": "\uac15\ub3d9\uad6c", "name_eng": "Gangdong-gu", "population": "503,997"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0690698130372, 37.522279423505026], [127.10087519791962, 37.524841220167055], [127.1116764203608, 37.540669955324965], [127.12123165719615, 37.52528270089], [127.14672806823502, 37.51415680680291], [127.1634944215765, 37.497445406097484], [127.14206058413274, 37.47089819098501], [127.12440571080893, 37.46240445587048], [127.11117085201238, 37.485708381512445], [127.0719146000724, 37.50224013587669], [127.0690698130372, 37.522279423505026]]], "type": "Polygon"}, "id": "\uc1a1\ud30c\uad6c", "properties": {"arrest": "3,266", "base_year": "2013", "cctv": "4,269", "code": "11240", "crime": "4,714", "crime_per_10k": "72.5", "name": "\uc1a1\ud30c\uad6c", "name_eng": "Songpa-gu", "population": "649,759"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05867359288398, 37.52629974922568], [127.0690698130372, 37.522279423505026], [127.0719146000724, 37.50224013587669], [127.11117085201238, 37.485708381512445], [127.12440571080893, 37.46240445587048], [127.09842759318751, 37.45862253857461], [127.08640440578156, 37.472697935184655], [127.0559170481904, 37.4659228914077], [127.03621915098798, 37.48175802427603], [127.01397119667513, 37.52503988289669], [127.02302831890559, 37.53231899582663], [127.05867359288398, 37.52629974922568]]], "type": "Polygon"}, "id": "\uac15\ub0a8\uad6c", "properties": {"arrest": "4,397", "base_year": "2013", "cctv": "7,364", "code": "11230", "crime": "6,146", "crime_per_10k": "109.3", "name": "\uac15\ub0a8\uad6c", "name_eng": "Gangnam-gu", "population": "562,508"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01397119667513, 37.52503988289669], [127.03621915098798, 37.48175802427603], [127.0559170481904, 37.4659228914077], [127.08640440578156, 37.472697935184655], [127.09842759318751, 37.45862253857461], [127.09046928565951, 37.44296826114185], [127.06778107605433, 37.426197424057314], [127.04957232987142, 37.42805836845694], [127.03881782597922, 37.45382039851715], [126.99072073195462, 37.455326143310025], [126.98367668291802, 37.473856492692086], [126.98223807916081, 37.509314966770326], [127.01397119667513, 37.52503988289669]]], "type": "Polygon"}, "id": "\uc11c\ucd08\uad6c", "properties": {"arrest": "2,439", "base_year": "2013", "cctv": "4,121", "code": "11220", "crime": "3,656", "crime_per_10k": "87.2", "name": "\uc11c\ucd08\uad6c", "name_eng": "Seocho-gu", "population": "419,295"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98367668291802, 37.473856492692086], [126.99072073195462, 37.455326143310025], [126.96520439085143, 37.438249784006246], [126.95000001010182, 37.43613451165719], [126.93084408056525, 37.447382928333994], [126.9167728146601, 37.45490566423789], [126.90156094129895, 37.47753842789901], [126.90531975801812, 37.48218087575429], [126.94922661389508, 37.49125437495649], [126.9725891850662, 37.472561363278125], [126.98367668291802, 37.473856492692086]]], "type": "Polygon"}, "id": "\uad00\uc545\uad6c", "properties": {"arrest": "3,134", "base_year": "2013", "cctv": "6,163", "code": "11210", "crime": "4,444", "crime_per_10k": "89.3", "name": "\uad00\uc545\uad6c", "name_eng": "Gwanak-gu", "population": "497,391"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98223807916081, 37.509314966770326], [126.98367668291802, 37.473856492692086], [126.9725891850662, 37.472561363278125], [126.94922661389508, 37.49125437495649], [126.90531975801812, 37.48218087575429], [126.92177893174825, 37.494889877415176], [126.92810628828279, 37.51329595732015], [126.95249990298159, 37.51722500741813], [126.98223807916081, 37.509314966770326]]], "type": "Polygon"}, "id": "\ub3d9\uc791\uad6c", "properties": {"arrest": "1,829", "base_year": "2013", "cctv": "3,645", "code": "11200", "crime": "2,631", "crime_per_10k": "68.5", "name": "\ub3d9\uc791\uad6c", "name_eng": "Dongjak-gu", "population": "384,281"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.89184663862764, 37.547373974997114], [126.94566733083212, 37.526617542453366], [126.95249990298159, 37.51722500741813], [126.92810628828279, 37.51329595732015], [126.92177893174825, 37.494889877415176], [126.90531975801812, 37.48218087575429], [126.89594776782485, 37.504675281309176], [126.88156402353862, 37.513970034765684], [126.88825757860099, 37.54079733630232], [126.89184663862764, 37.547373974997114]]], "type": "Polygon"}, "id": "\uc601\ub4f1\ud3ec\uad6c", "properties": {"arrest": "2,777", "base_year": "2013", "cctv": "4,799", "code": "11190", "crime": "4,179", "crime_per_10k": "105.7", "name": "\uc601\ub4f1\ud3ec\uad6c", "name_eng": "Yeongdeungpo-gu", "population": "395,248"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90156094129895, 37.47753842789901], [126.9167728146601, 37.45490566423789], [126.93084408056525, 37.447382928333994], [126.9025831711697, 37.434549366349124], [126.87683271502428, 37.482576591607305], [126.90156094129895, 37.47753842789901]]], "type": "Polygon"}, "id": "\uae08\ucc9c\uad6c", "properties": {"arrest": "1,741", "base_year": "2013", "cctv": "3,672", "code": "11180", "crime": "2,439", "crime_per_10k": "102.7", "name": "\uae08\ucc9c\uad6c", "name_eng": "Geumcheon-gu", "population": "237,562"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.82688081517314, 37.50548972232896], [126.88156402353862, 37.513970034765684], [126.89594776782485, 37.504675281309176], [126.90531975801812, 37.48218087575429], [126.90156094129895, 37.47753842789901], [126.87683271502428, 37.482576591607305], [126.84762676054953, 37.47146723936323], [126.83549485076196, 37.474098236975095], [126.82264796791348, 37.4878476492147], [126.82504736331406, 37.50302612640443], [126.82688081517314, 37.50548972232896]]], "type": "Polygon"}, "id": "\uad6c\ub85c\uad6c", "properties": {"arrest": "2,431", "base_year": "2013", "cctv": "5,070", "code": "11170", "crime": "3,486", "crime_per_10k": "85.4", "name": "\uad6c\ub85c\uad6c", "name_eng": "Guro-gu", "population": "408,238"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.79575768552907, 37.57881087633202], [126.80702115023597, 37.60123001013228], [126.82251438477105, 37.5880430810082], [126.85984199399667, 37.571847855292745], [126.89184663862764, 37.547373974997114], [126.88825757860099, 37.54079733630232], [126.86637464321238, 37.54859191094823], [126.86610073476395, 37.52699964144669], [126.84257291943153, 37.52373707805596], [126.8242331426722, 37.53788078753248], [126.77324417717703, 37.5459123450554], [126.76979180579352, 37.55139183008809], [126.79575768552907, 37.57881087633202]]], "type": "Polygon"}, "id": "\uac15\uc11c\uad6c", "properties": {"arrest": "3,044", "base_year": "2013", "cctv": "4,444", "code": "11160", "crime": "3,896", "crime_per_10k": "70.0", "name": "\uac15\uc11c\uad6c", "name_eng": "Gangseo-gu", "population": "556,370"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.8242331426722, 37.53788078753248], [126.84257291943153, 37.52373707805596], [126.86610073476395, 37.52699964144669], [126.86637464321238, 37.54859191094823], [126.88825757860099, 37.54079733630232], [126.88156402353862, 37.513970034765684], [126.82688081517314, 37.50548972232896], [126.8242331426722, 37.53788078753248]]], "type": "Polygon"}, "id": "\uc591\ucc9c\uad6c", "properties": {"arrest": "2,085", "base_year": "2013", "cctv": "4,656", "code": "11150", "crime": "3,015", "crime_per_10k": "70.4", "name": "\uc591\ucc9c\uad6c", "name_eng": "Yangcheon-gu", "population": "428,537"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90522065831053, 37.57409700522574], [126.93898161798973, 37.552310003728124], [126.96358226710812, 37.55605635475154], [126.96448570553055, 37.548705692021635], [126.94566733083212, 37.526617542453366], [126.89184663862764, 37.547373974997114], [126.85984199399667, 37.571847855292745], [126.88433284773288, 37.588143322880526], [126.90522065831053, 37.57409700522574]]], "type": "Polygon"}, "id": "\ub9c8\ud3ec\uad6c", "properties": {"arrest": "2,379", "base_year": "2013", "cctv": "3,851", "code": "11140", "crime": "3,540", "crime_per_10k": "95.8", "name": "\ub9c8\ud3ec\uad6c", "name_eng": "Mapo-gu", "population": "369,364"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9524752030572, 37.60508692737045], [126.95565425846463, 37.576080790881456], [126.96873633279075, 37.56313604690827], [126.96358226710812, 37.55605635475154], [126.93898161798973, 37.552310003728124], [126.90522065831053, 37.57409700522574], [126.9524752030572, 37.60508692737045]]], "type": "Polygon"}, "id": "\uc11c\ub300\ubb38\uad6c", "properties": {"arrest": "1,594", "base_year": "2013", "cctv": "3,658", "code": "11130", "crime": "2,278", "crime_per_10k": "71.9", "name": "\uc11c\ub300\ubb38\uad6c", "name_eng": "Seodaemun-gu", "population": "316,832"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.95427017006129, 37.622033431339425], [126.9524752030572, 37.60508692737045], [126.90522065831053, 37.57409700522574], [126.88433284773288, 37.588143322880526], [126.90396681003595, 37.59227403419942], [126.90303066177668, 37.609977911401344], [126.91455481429648, 37.64150050996935], [126.956473797387, 37.652480737339445], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc740\ud3c9\uad6c", "properties": {"arrest": "2,423", "base_year": "2013", "cctv": "5,220", "code": "11120", "crime": "3,244", "crime_per_10k": "70.6", "name": "\uc740\ud3c9\uad6c", "name_eng": "Eunpyeong-gu", "population": "459,586"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0838752703195, 37.69359534202034], [127.09706391309695, 37.686383719372294], [127.09440766298717, 37.64713490473045], [127.11326795855199, 37.639622905315925], [127.10782277688129, 37.61804244241069], [127.07351243825278, 37.61283660342313], [127.05209373568619, 37.62164065487782], [127.04358800895609, 37.62848931298715], [127.05800075220091, 37.64318263878276], [127.05288479710485, 37.68423857084347], [127.0838752703195, 37.69359534202034]]], "type": "Polygon"}, "id": "\ub178\uc6d0\uad6c", "properties": {"arrest": "2,302", "base_year": "2013", "cctv": "3,843", "code": "11110", "crime": "3,425", "crime_per_10k": "70.0", "name": "\ub178\uc6d0\uad6c", "name_eng": "Nowon-gu", "population": "489,003"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05288479710485, 37.68423857084347], [127.05800075220091, 37.64318263878276], [127.04358800895609, 37.62848931298715], [127.01465935892466, 37.64943687496812], [127.02062116141389, 37.667173575971205], [127.01039666042071, 37.681894589603594], [127.01795099203432, 37.69824412775662], [127.05288479710485, 37.68423857084347]]], "type": "Polygon"}, "id": "\ub3c4\ubd09\uad6c", "properties": {"arrest": "1,294", "base_year": "2013", "cctv": "2,917", "code": "11100", "crime": "1,860", "crime_per_10k": "61.4", "name": "\ub3c4\ubd09\uad6c", "name_eng": "Dobong-gu", "population": "303,051"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.99383903424, 37.676681761199085], [127.01039666042071, 37.681894589603594], [127.02062116141389, 37.667173575971205], [127.01465935892466, 37.64943687496812], [127.04358800895609, 37.62848931298715], [127.05209373568619, 37.62164065487782], [127.03892400992301, 37.609715611023816], [127.0128154749523, 37.613652243470256], [126.98672705513869, 37.63377641288196], [126.9817452676551, 37.65209769387776], [126.99383903424, 37.676681761199085]]], "type": "Polygon"}, "id": "\uac15\ubd81\uad6c", "properties": {"arrest": "1,912", "base_year": "2013", "cctv": "4,434", "code": "11090", "crime": "2,301", "crime_per_10k": "80.5", "name": "\uac15\ubd81\uad6c", "name_eng": "Gangbuk-gu", "population": "285,900"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.977175406416, 37.62859715400388], [126.98672705513869, 37.63377641288196], [127.0128154749523, 37.613652243470256], [127.03892400992301, 37.609715611023816], [127.05209373568619, 37.62164065487782], [127.07351243825278, 37.61283660342313], [127.07382707099227, 37.60401928986419], [127.042705222094, 37.59239437593391], [127.02527254528003, 37.57524616245249], [126.99348293358314, 37.588565457216156], [126.98879865992384, 37.6118927319756], [126.977175406416, 37.62859715400388]]], "type": "Polygon"}, "id": "\uc131\ubd81\uad6c", "properties": {"arrest": "1,787", "base_year": "2013", "cctv": "4,994", "code": "11080", "crime": "2,411", "crime_per_10k": "55.1", "name": "\uc131\ubd81\uad6c", "name_eng": "Seongbuk-gu", "population": "437,496"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.07351243825278, 37.61283660342313], [127.10782277688129, 37.61804244241069], [127.1201246020114, 37.60178457598188], [127.10304174249214, 37.57076342290955], [127.08068541280403, 37.56906425519017], [127.07382707099227, 37.60401928986419], [127.07351243825278, 37.61283660342313]]], "type": "Polygon"}, "id": "\uc911\ub791\uad6c", "properties": {"arrest": "2,405", "base_year": "2013", "cctv": "5,161", "code": "11070", "crime": "3,210", "crime_per_10k": "83.6", "name": "\uc911\ub791\uad6c", "name_eng": "Jungnang-gu", "population": "383,764"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02527254528003, 37.57524616245249], [127.042705222094, 37.59239437593391], [127.07382707099227, 37.60401928986419], [127.08068541280403, 37.56906425519017], [127.07421053024362, 37.55724769712085], [127.05005601081567, 37.567577612590846], [127.02547266349976, 37.568943552237734], [127.02527254528003, 37.57524616245249]]], "type": "Polygon"}, "id": "\ub3d9\ub300\ubb38\uad6c", "properties": {"arrest": "2,113", "base_year": "2013", "cctv": "4,001", "code": "11060", "crime": "2,959", "crime_per_10k": "80.6", "name": "\ub3d9\ub300\ubb38\uad6c", "name_eng": "Dongdaemun-gu", "population": "366,923"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.08068541280403, 37.56906425519017], [127.10304174249214, 37.57076342290955], [127.11519584981606, 37.557533180704915], [127.1116764203608, 37.540669955324965], [127.10087519791962, 37.524841220167055], [127.0690698130372, 37.522279423505026], [127.05867359288398, 37.52629974922568], [127.07421053024362, 37.55724769712085], [127.08068541280403, 37.56906425519017]]], "type": "Polygon"}, "id": "\uad11\uc9c4\uad6c", "properties": {"arrest": "2,202", "base_year": "2013", "cctv": "4,590", "code": "11050", "crime": "3,087", "crime_per_10k": "88.4", "name": "\uad11\uc9c4\uad6c", "name_eng": "Gwangjin-gu", "population": "349,117"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.05005601081567, 37.567577612590846], [127.07421053024362, 37.55724769712085], [127.05867359288398, 37.52629974922568], [127.02302831890559, 37.53231899582663], [127.01070894177482, 37.54118048964762], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc131\ub3d9\uad6c", "properties": {"arrest": "1,510", "base_year": "2013", "cctv": "4,226", "code": "11040", "crime": "2,112", "crime_per_10k": "74.7", "name": "\uc131\ub3d9\uad6c", "name_eng": "Seongdong-gu", "population": "282,714"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01070894177482, 37.54118048964762], [127.02302831890559, 37.53231899582663], [127.01397119667513, 37.52503988289669], [126.98223807916081, 37.509314966770326], [126.95249990298159, 37.51722500741813], [126.94566733083212, 37.526617542453366], [126.96448570553055, 37.548705692021635], [126.98752996903328, 37.55094818807139], [127.01070894177482, 37.54118048964762]]], "type": "Polygon"}, "id": "\uc6a9\uc0b0\uad6c", "properties": {"arrest": "1,659", "base_year": "2013", "cctv": "3,357", "code": "11030", "crime": "2,381", "crime_per_10k": "110.8", "name": "\uc6a9\uc0b0\uad6c", "name_eng": "Yongsan-gu", "population": "214,984"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.01070894177482, 37.54118048964762], [126.98752996903328, 37.55094818807139], [126.96448570553055, 37.548705692021635], [126.96358226710812, 37.55605635475154], [126.96873633279075, 37.56313604690827], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc911\uad6c", "properties": {"arrest": "2,072", "base_year": "2013", "cctv": "2,861", "code": "11020", "crime": "2,861", "crime_per_10k": "222.7", "name": "\uc911\uad6c", "name_eng": "Jung-gu", "population": "128,444"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.977175406416, 37.62859715400388], [126.98879865992384, 37.6118927319756], [126.99348293358314, 37.588565457216156], [127.02527254528003, 37.57524616245249], [127.02547266349976, 37.568943552237734], [126.96873633279075, 37.56313604690827], [126.95565425846463, 37.576080790881456], [126.9524752030572, 37.60508692737045], [126.95427017006129, 37.622033431339425], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc885\ub85c\uad6c", "properties": {"arrest": "2,755", "base_year": "2013", "cctv": "2,885", "code": "11010", "crime": "2,712", "crime_per_10k": "182.2", "name": "\uc885\ub85c\uad6c", "name_eng": "Jongno-gu", "population": "148,813"}, "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+    geo_json_bfa7243549629c1125fcbbf98f138169.bindTooltip(
+    function(layer){
+    let div = L.DomUtil.create('div');
+    
+    let handleObject = feature => {
+        if (feature === null) {
+            return '';
+        } else if (typeof(feature)=='object') {
+            return JSON.stringify(feature);
+        } else {
+            return feature;
+        }
+    }
+    let fields = ["name", "crime", "crime_per_10k", "arrest", "cctv", "population"];
+    let aliases = ["\uad6c", "\ubc94\uc8c4 (2021)", "\uc778\uad6c 1\ub9cc \uba85\ub2f9 \ubc94\uc8c4", "\uac80\uac70 (2021)", "CCTV (2025)", "\uc778\uad6c (2025)"];
+    let table = '<table>' +
+        String(
+        fields.map(
+        (v,i)=>
+        `<tr>
+            <th>${aliases[i]}</th>
+            
+            <td>${handleObject(layer.feature.properties[v])}</td>
+        </tr>`).join(''))
+    +'</table>';
+    div.innerHTML=table;
+    
+    return div
+    }
+    ,{
+  "sticky": true,
+  "className": "foliumtooltip",
+});
+                     
+    
+        function geo_json_d3006dbac663db96b4af62774d306d74_styler(feature) {
+            switch(feature.id) {
+                case "\uac15\ub3d9\uad6c": case "\uc601\ub4f1\ud3ec\uad6c": case "\uc591\ucc9c\uad6c": case "\uc131\ubd81\uad6c": case "\uad11\uc9c4\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#de2d26", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uac15\ub0a8\uad6c": case "\uad00\uc545\uad6c": case "\uad6c\ub85c\uad6c": case "\uc740\ud3c9\uad6c": case "\uc911\ub791\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#a50f15", "fillOpacity": 0.85, "weight": 1.5};
+                case "\ub3d9\uc791\uad6c": case "\ub3c4\ubd09\uad6c": case "\uc6a9\uc0b0\uad6c": case "\uc911\uad6c": case "\uc885\ub85c\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fee0d2", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uae08\ucc9c\uad6c": case "\ub9c8\ud3ec\uad6c": case "\uc11c\ub300\ubb38\uad6c": case "\ub178\uc6d0\uad6c": case "\ub3d9\ub300\ubb38\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fcae91", "fillOpacity": 0.85, "weight": 1.5};
+                default:
+                    return {"color": "#ffffff", "fillColor": "#fb6a4a", "fillOpacity": 0.85, "weight": 1.5};
+            }
+        }
+        function geo_json_d3006dbac663db96b4af62774d306d74_highlighter(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#450a0a", "weight": 3};
+            }
+        }
+
+        function geo_json_d3006dbac663db96b4af62774d306d74_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                })
+            })(layer)
+
+            layer.on({
+                mouseout: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                            geo_json_d3006dbac663db96b4af62774d306d74.resetStyle(e.target);
+                    }
+                },
+                mouseover: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                        const highlightStyle = geo_json_d3006dbac663db96b4af62774d306d74_highlighter(e.target.feature)
+                        e.target.setStyle(highlightStyle);
+                    }
+                },
+            });
+        };
+        var geo_json_d3006dbac663db96b4af62774d306d74 = L.geoJson(null, {
+                onEachFeature: geo_json_d3006dbac663db96b4af62774d306d74_onEachFeature,
+            
+                style: geo_json_d3006dbac663db96b4af62774d306d74_styler,
+            ...{
+}
+        });
+
+        function geo_json_d3006dbac663db96b4af62774d306d74_add (data) {
+            geo_json_d3006dbac663db96b4af62774d306d74
+                .addData(data);
+        }
+            geo_json_d3006dbac663db96b4af62774d306d74_add({"features": [{"geometry": {"coordinates": [[[127.11519584981606, 37.557533180704915], [127.16683184366129, 37.57672487388627], [127.18408792330152, 37.55814280369575], [127.16530984307447, 37.54221851258693], [127.14672806823502, 37.51415680680291], [127.12123165719615, 37.52528270089], [127.1116764203608, 37.540669955324965], [127.11519584981606, 37.557533180704915]]], "type": "Polygon"}, "id": "\uac15\ub3d9\uad6c", "properties": {"arrest": "2,462", "base_year": "2013", "cctv": "4,746", "code": "11250", "crime": "3,458", "crime_per_10k": "68.6", "name": "\uac15\ub3d9\uad6c", "name_eng": "Gangdong-gu", "population": "503,997"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0690698130372, 37.522279423505026], [127.10087519791962, 37.524841220167055], [127.1116764203608, 37.540669955324965], [127.12123165719615, 37.52528270089], [127.14672806823502, 37.51415680680291], [127.1634944215765, 37.497445406097484], [127.14206058413274, 37.47089819098501], [127.12440571080893, 37.46240445587048], [127.11117085201238, 37.485708381512445], [127.0719146000724, 37.50224013587669], [127.0690698130372, 37.522279423505026]]], "type": "Polygon"}, "id": "\uc1a1\ud30c\uad6c", "properties": {"arrest": "3,266", "base_year": "2013", "cctv": "4,269", "code": "11240", "crime": "4,714", "crime_per_10k": "72.5", "name": "\uc1a1\ud30c\uad6c", "name_eng": "Songpa-gu", "population": "649,759"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05867359288398, 37.52629974922568], [127.0690698130372, 37.522279423505026], [127.0719146000724, 37.50224013587669], [127.11117085201238, 37.485708381512445], [127.12440571080893, 37.46240445587048], [127.09842759318751, 37.45862253857461], [127.08640440578156, 37.472697935184655], [127.0559170481904, 37.4659228914077], [127.03621915098798, 37.48175802427603], [127.01397119667513, 37.52503988289669], [127.02302831890559, 37.53231899582663], [127.05867359288398, 37.52629974922568]]], "type": "Polygon"}, "id": "\uac15\ub0a8\uad6c", "properties": {"arrest": "4,397", "base_year": "2013", "cctv": "7,364", "code": "11230", "crime": "6,146", "crime_per_10k": "109.3", "name": "\uac15\ub0a8\uad6c", "name_eng": "Gangnam-gu", "population": "562,508"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01397119667513, 37.52503988289669], [127.03621915098798, 37.48175802427603], [127.0559170481904, 37.4659228914077], [127.08640440578156, 37.472697935184655], [127.09842759318751, 37.45862253857461], [127.09046928565951, 37.44296826114185], [127.06778107605433, 37.426197424057314], [127.04957232987142, 37.42805836845694], [127.03881782597922, 37.45382039851715], [126.99072073195462, 37.455326143310025], [126.98367668291802, 37.473856492692086], [126.98223807916081, 37.509314966770326], [127.01397119667513, 37.52503988289669]]], "type": "Polygon"}, "id": "\uc11c\ucd08\uad6c", "properties": {"arrest": "2,439", "base_year": "2013", "cctv": "4,121", "code": "11220", "crime": "3,656", "crime_per_10k": "87.2", "name": "\uc11c\ucd08\uad6c", "name_eng": "Seocho-gu", "population": "419,295"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98367668291802, 37.473856492692086], [126.99072073195462, 37.455326143310025], [126.96520439085143, 37.438249784006246], [126.95000001010182, 37.43613451165719], [126.93084408056525, 37.447382928333994], [126.9167728146601, 37.45490566423789], [126.90156094129895, 37.47753842789901], [126.90531975801812, 37.48218087575429], [126.94922661389508, 37.49125437495649], [126.9725891850662, 37.472561363278125], [126.98367668291802, 37.473856492692086]]], "type": "Polygon"}, "id": "\uad00\uc545\uad6c", "properties": {"arrest": "3,134", "base_year": "2013", "cctv": "6,163", "code": "11210", "crime": "4,444", "crime_per_10k": "89.3", "name": "\uad00\uc545\uad6c", "name_eng": "Gwanak-gu", "population": "497,391"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98223807916081, 37.509314966770326], [126.98367668291802, 37.473856492692086], [126.9725891850662, 37.472561363278125], [126.94922661389508, 37.49125437495649], [126.90531975801812, 37.48218087575429], [126.92177893174825, 37.494889877415176], [126.92810628828279, 37.51329595732015], [126.95249990298159, 37.51722500741813], [126.98223807916081, 37.509314966770326]]], "type": "Polygon"}, "id": "\ub3d9\uc791\uad6c", "properties": {"arrest": "1,829", "base_year": "2013", "cctv": "3,645", "code": "11200", "crime": "2,631", "crime_per_10k": "68.5", "name": "\ub3d9\uc791\uad6c", "name_eng": "Dongjak-gu", "population": "384,281"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.89184663862764, 37.547373974997114], [126.94566733083212, 37.526617542453366], [126.95249990298159, 37.51722500741813], [126.92810628828279, 37.51329595732015], [126.92177893174825, 37.494889877415176], [126.90531975801812, 37.48218087575429], [126.89594776782485, 37.504675281309176], [126.88156402353862, 37.513970034765684], [126.88825757860099, 37.54079733630232], [126.89184663862764, 37.547373974997114]]], "type": "Polygon"}, "id": "\uc601\ub4f1\ud3ec\uad6c", "properties": {"arrest": "2,777", "base_year": "2013", "cctv": "4,799", "code": "11190", "crime": "4,179", "crime_per_10k": "105.7", "name": "\uc601\ub4f1\ud3ec\uad6c", "name_eng": "Yeongdeungpo-gu", "population": "395,248"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90156094129895, 37.47753842789901], [126.9167728146601, 37.45490566423789], [126.93084408056525, 37.447382928333994], [126.9025831711697, 37.434549366349124], [126.87683271502428, 37.482576591607305], [126.90156094129895, 37.47753842789901]]], "type": "Polygon"}, "id": "\uae08\ucc9c\uad6c", "properties": {"arrest": "1,741", "base_year": "2013", "cctv": "3,672", "code": "11180", "crime": "2,439", "crime_per_10k": "102.7", "name": "\uae08\ucc9c\uad6c", "name_eng": "Geumcheon-gu", "population": "237,562"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.82688081517314, 37.50548972232896], [126.88156402353862, 37.513970034765684], [126.89594776782485, 37.504675281309176], [126.90531975801812, 37.48218087575429], [126.90156094129895, 37.47753842789901], [126.87683271502428, 37.482576591607305], [126.84762676054953, 37.47146723936323], [126.83549485076196, 37.474098236975095], [126.82264796791348, 37.4878476492147], [126.82504736331406, 37.50302612640443], [126.82688081517314, 37.50548972232896]]], "type": "Polygon"}, "id": "\uad6c\ub85c\uad6c", "properties": {"arrest": "2,431", "base_year": "2013", "cctv": "5,070", "code": "11170", "crime": "3,486", "crime_per_10k": "85.4", "name": "\uad6c\ub85c\uad6c", "name_eng": "Guro-gu", "population": "408,238"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.79575768552907, 37.57881087633202], [126.80702115023597, 37.60123001013228], [126.82251438477105, 37.5880430810082], [126.85984199399667, 37.571847855292745], [126.89184663862764, 37.547373974997114], [126.88825757860099, 37.54079733630232], [126.86637464321238, 37.54859191094823], [126.86610073476395, 37.52699964144669], [126.84257291943153, 37.52373707805596], [126.8242331426722, 37.53788078753248], [126.77324417717703, 37.5459123450554], [126.76979180579352, 37.55139183008809], [126.79575768552907, 37.57881087633202]]], "type": "Polygon"}, "id": "\uac15\uc11c\uad6c", "properties": {"arrest": "3,044", "base_year": "2013", "cctv": "4,444", "code": "11160", "crime": "3,896", "crime_per_10k": "70.0", "name": "\uac15\uc11c\uad6c", "name_eng": "Gangseo-gu", "population": "556,370"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.8242331426722, 37.53788078753248], [126.84257291943153, 37.52373707805596], [126.86610073476395, 37.52699964144669], [126.86637464321238, 37.54859191094823], [126.88825757860099, 37.54079733630232], [126.88156402353862, 37.513970034765684], [126.82688081517314, 37.50548972232896], [126.8242331426722, 37.53788078753248]]], "type": "Polygon"}, "id": "\uc591\ucc9c\uad6c", "properties": {"arrest": "2,085", "base_year": "2013", "cctv": "4,656", "code": "11150", "crime": "3,015", "crime_per_10k": "70.4", "name": "\uc591\ucc9c\uad6c", "name_eng": "Yangcheon-gu", "population": "428,537"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90522065831053, 37.57409700522574], [126.93898161798973, 37.552310003728124], [126.96358226710812, 37.55605635475154], [126.96448570553055, 37.548705692021635], [126.94566733083212, 37.526617542453366], [126.89184663862764, 37.547373974997114], [126.85984199399667, 37.571847855292745], [126.88433284773288, 37.588143322880526], [126.90522065831053, 37.57409700522574]]], "type": "Polygon"}, "id": "\ub9c8\ud3ec\uad6c", "properties": {"arrest": "2,379", "base_year": "2013", "cctv": "3,851", "code": "11140", "crime": "3,540", "crime_per_10k": "95.8", "name": "\ub9c8\ud3ec\uad6c", "name_eng": "Mapo-gu", "population": "369,364"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9524752030572, 37.60508692737045], [126.95565425846463, 37.576080790881456], [126.96873633279075, 37.56313604690827], [126.96358226710812, 37.55605635475154], [126.93898161798973, 37.552310003728124], [126.90522065831053, 37.57409700522574], [126.9524752030572, 37.60508692737045]]], "type": "Polygon"}, "id": "\uc11c\ub300\ubb38\uad6c", "properties": {"arrest": "1,594", "base_year": "2013", "cctv": "3,658", "code": "11130", "crime": "2,278", "crime_per_10k": "71.9", "name": "\uc11c\ub300\ubb38\uad6c", "name_eng": "Seodaemun-gu", "population": "316,832"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.95427017006129, 37.622033431339425], [126.9524752030572, 37.60508692737045], [126.90522065831053, 37.57409700522574], [126.88433284773288, 37.588143322880526], [126.90396681003595, 37.59227403419942], [126.90303066177668, 37.609977911401344], [126.91455481429648, 37.64150050996935], [126.956473797387, 37.652480737339445], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc740\ud3c9\uad6c", "properties": {"arrest": "2,423", "base_year": "2013", "cctv": "5,220", "code": "11120", "crime": "3,244", "crime_per_10k": "70.6", "name": "\uc740\ud3c9\uad6c", "name_eng": "Eunpyeong-gu", "population": "459,586"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0838752703195, 37.69359534202034], [127.09706391309695, 37.686383719372294], [127.09440766298717, 37.64713490473045], [127.11326795855199, 37.639622905315925], [127.10782277688129, 37.61804244241069], [127.07351243825278, 37.61283660342313], [127.05209373568619, 37.62164065487782], [127.04358800895609, 37.62848931298715], [127.05800075220091, 37.64318263878276], [127.05288479710485, 37.68423857084347], [127.0838752703195, 37.69359534202034]]], "type": "Polygon"}, "id": "\ub178\uc6d0\uad6c", "properties": {"arrest": "2,302", "base_year": "2013", "cctv": "3,843", "code": "11110", "crime": "3,425", "crime_per_10k": "70.0", "name": "\ub178\uc6d0\uad6c", "name_eng": "Nowon-gu", "population": "489,003"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05288479710485, 37.68423857084347], [127.05800075220091, 37.64318263878276], [127.04358800895609, 37.62848931298715], [127.01465935892466, 37.64943687496812], [127.02062116141389, 37.667173575971205], [127.01039666042071, 37.681894589603594], [127.01795099203432, 37.69824412775662], [127.05288479710485, 37.68423857084347]]], "type": "Polygon"}, "id": "\ub3c4\ubd09\uad6c", "properties": {"arrest": "1,294", "base_year": "2013", "cctv": "2,917", "code": "11100", "crime": "1,860", "crime_per_10k": "61.4", "name": "\ub3c4\ubd09\uad6c", "name_eng": "Dobong-gu", "population": "303,051"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.99383903424, 37.676681761199085], [127.01039666042071, 37.681894589603594], [127.02062116141389, 37.667173575971205], [127.01465935892466, 37.64943687496812], [127.04358800895609, 37.62848931298715], [127.05209373568619, 37.62164065487782], [127.03892400992301, 37.609715611023816], [127.0128154749523, 37.613652243470256], [126.98672705513869, 37.63377641288196], [126.9817452676551, 37.65209769387776], [126.99383903424, 37.676681761199085]]], "type": "Polygon"}, "id": "\uac15\ubd81\uad6c", "properties": {"arrest": "1,912", "base_year": "2013", "cctv": "4,434", "code": "11090", "crime": "2,301", "crime_per_10k": "80.5", "name": "\uac15\ubd81\uad6c", "name_eng": "Gangbuk-gu", "population": "285,900"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.977175406416, 37.62859715400388], [126.98672705513869, 37.63377641288196], [127.0128154749523, 37.613652243470256], [127.03892400992301, 37.609715611023816], [127.05209373568619, 37.62164065487782], [127.07351243825278, 37.61283660342313], [127.07382707099227, 37.60401928986419], [127.042705222094, 37.59239437593391], [127.02527254528003, 37.57524616245249], [126.99348293358314, 37.588565457216156], [126.98879865992384, 37.6118927319756], [126.977175406416, 37.62859715400388]]], "type": "Polygon"}, "id": "\uc131\ubd81\uad6c", "properties": {"arrest": "1,787", "base_year": "2013", "cctv": "4,994", "code": "11080", "crime": "2,411", "crime_per_10k": "55.1", "name": "\uc131\ubd81\uad6c", "name_eng": "Seongbuk-gu", "population": "437,496"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.07351243825278, 37.61283660342313], [127.10782277688129, 37.61804244241069], [127.1201246020114, 37.60178457598188], [127.10304174249214, 37.57076342290955], [127.08068541280403, 37.56906425519017], [127.07382707099227, 37.60401928986419], [127.07351243825278, 37.61283660342313]]], "type": "Polygon"}, "id": "\uc911\ub791\uad6c", "properties": {"arrest": "2,405", "base_year": "2013", "cctv": "5,161", "code": "11070", "crime": "3,210", "crime_per_10k": "83.6", "name": "\uc911\ub791\uad6c", "name_eng": "Jungnang-gu", "population": "383,764"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02527254528003, 37.57524616245249], [127.042705222094, 37.59239437593391], [127.07382707099227, 37.60401928986419], [127.08068541280403, 37.56906425519017], [127.07421053024362, 37.55724769712085], [127.05005601081567, 37.567577612590846], [127.02547266349976, 37.568943552237734], [127.02527254528003, 37.57524616245249]]], "type": "Polygon"}, "id": "\ub3d9\ub300\ubb38\uad6c", "properties": {"arrest": "2,113", "base_year": "2013", "cctv": "4,001", "code": "11060", "crime": "2,959", "crime_per_10k": "80.6", "name": "\ub3d9\ub300\ubb38\uad6c", "name_eng": "Dongdaemun-gu", "population": "366,923"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.08068541280403, 37.56906425519017], [127.10304174249214, 37.57076342290955], [127.11519584981606, 37.557533180704915], [127.1116764203608, 37.540669955324965], [127.10087519791962, 37.524841220167055], [127.0690698130372, 37.522279423505026], [127.05867359288398, 37.52629974922568], [127.07421053024362, 37.55724769712085], [127.08068541280403, 37.56906425519017]]], "type": "Polygon"}, "id": "\uad11\uc9c4\uad6c", "properties": {"arrest": "2,202", "base_year": "2013", "cctv": "4,590", "code": "11050", "crime": "3,087", "crime_per_10k": "88.4", "name": "\uad11\uc9c4\uad6c", "name_eng": "Gwangjin-gu", "population": "349,117"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.05005601081567, 37.567577612590846], [127.07421053024362, 37.55724769712085], [127.05867359288398, 37.52629974922568], [127.02302831890559, 37.53231899582663], [127.01070894177482, 37.54118048964762], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc131\ub3d9\uad6c", "properties": {"arrest": "1,510", "base_year": "2013", "cctv": "4,226", "code": "11040", "crime": "2,112", "crime_per_10k": "74.7", "name": "\uc131\ub3d9\uad6c", "name_eng": "Seongdong-gu", "population": "282,714"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01070894177482, 37.54118048964762], [127.02302831890559, 37.53231899582663], [127.01397119667513, 37.52503988289669], [126.98223807916081, 37.509314966770326], [126.95249990298159, 37.51722500741813], [126.94566733083212, 37.526617542453366], [126.96448570553055, 37.548705692021635], [126.98752996903328, 37.55094818807139], [127.01070894177482, 37.54118048964762]]], "type": "Polygon"}, "id": "\uc6a9\uc0b0\uad6c", "properties": {"arrest": "1,659", "base_year": "2013", "cctv": "3,357", "code": "11030", "crime": "2,381", "crime_per_10k": "110.8", "name": "\uc6a9\uc0b0\uad6c", "name_eng": "Yongsan-gu", "population": "214,984"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.01070894177482, 37.54118048964762], [126.98752996903328, 37.55094818807139], [126.96448570553055, 37.548705692021635], [126.96358226710812, 37.55605635475154], [126.96873633279075, 37.56313604690827], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc911\uad6c", "properties": {"arrest": "2,072", "base_year": "2013", "cctv": "2,861", "code": "11020", "crime": "2,861", "crime_per_10k": "222.7", "name": "\uc911\uad6c", "name_eng": "Jung-gu", "population": "128,444"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.977175406416, 37.62859715400388], [126.98879865992384, 37.6118927319756], [126.99348293358314, 37.588565457216156], [127.02527254528003, 37.57524616245249], [127.02547266349976, 37.568943552237734], [126.96873633279075, 37.56313604690827], [126.95565425846463, 37.576080790881456], [126.9524752030572, 37.60508692737045], [126.95427017006129, 37.622033431339425], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc885\ub85c\uad6c", "properties": {"arrest": "2,755", "base_year": "2013", "cctv": "2,885", "code": "11010", "crime": "2,712", "crime_per_10k": "182.2", "name": "\uc885\ub85c\uad6c", "name_eng": "Jongno-gu", "population": "148,813"}, "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+    geo_json_d3006dbac663db96b4af62774d306d74.bindTooltip(
+    function(layer){
+    let div = L.DomUtil.create('div');
+    
+    let handleObject = feature => {
+        if (feature === null) {
+            return '';
+        } else if (typeof(feature)=='object') {
+            return JSON.stringify(feature);
+        } else {
+            return feature;
+        }
+    }
+    let fields = ["name", "crime", "crime_per_10k", "arrest", "cctv", "population"];
+    let aliases = ["\uad6c", "\ubc94\uc8c4 (2021)", "\uc778\uad6c 1\ub9cc \uba85\ub2f9 \ubc94\uc8c4", "\uac80\uac70 (2021)", "CCTV (2025)", "\uc778\uad6c (2025)"];
+    let table = '<table>' +
+        String(
+        fields.map(
+        (v,i)=>
+        `<tr>
+            <th>${aliases[i]}</th>
+            
+            <td>${handleObject(layer.feature.properties[v])}</td>
+        </tr>`).join(''))
+    +'</table>';
+    div.innerHTML=table;
+    
+    return div
+    }
+    ,{
+  "sticky": true,
+  "className": "foliumtooltip",
+});
+                     
+    
+        function geo_json_1676acefc61bc692b960fb67d6957f64_styler(feature) {
+            switch(feature.id) {
+                case "\uac15\ub3d9\uad6c": case "\uc1a1\ud30c\uad6c": case "\uac15\ub0a8\uad6c": case "\uad00\uc545\uad6c": case "\uac15\uc11c\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#a50f15", "fillOpacity": 0.85, "weight": 1.5};
+                case "\ub3d9\uc791\uad6c": case "\uc601\ub4f1\ud3ec\uad6c": case "\uad6c\ub85c\uad6c": case "\ub9c8\ud3ec\uad6c": case "\uc911\ub791\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fb6a4a", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uae08\ucc9c\uad6c": case "\uc131\ub3d9\uad6c": case "\uc6a9\uc0b0\uad6c": case "\uc911\uad6c": case "\uc885\ub85c\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fee0d2", "fillOpacity": 0.85, "weight": 1.5};
+                case "\uc11c\ub300\ubb38\uad6c": case "\ub3c4\ubd09\uad6c": case "\uac15\ubd81\uad6c": case "\ub3d9\ub300\ubb38\uad6c": case "\uad11\uc9c4\uad6c": 
+                    return {"color": "#ffffff", "fillColor": "#fcae91", "fillOpacity": 0.85, "weight": 1.5};
+                default:
+                    return {"color": "#ffffff", "fillColor": "#de2d26", "fillOpacity": 0.85, "weight": 1.5};
+            }
+        }
+        function geo_json_1676acefc61bc692b960fb67d6957f64_highlighter(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#450a0a", "weight": 3};
+            }
+        }
+
+        function geo_json_1676acefc61bc692b960fb67d6957f64_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                })
+            })(layer)
+
+            layer.on({
+                mouseout: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                            geo_json_1676acefc61bc692b960fb67d6957f64.resetStyle(e.target);
+                    }
+                },
+                mouseover: function(e) {
+                    if(typeof e.target.setStyle === "function"){
+                        const highlightStyle = geo_json_1676acefc61bc692b960fb67d6957f64_highlighter(e.target.feature)
+                        e.target.setStyle(highlightStyle);
+                    }
+                },
+            });
+        };
+        var geo_json_1676acefc61bc692b960fb67d6957f64 = L.geoJson(null, {
+                onEachFeature: geo_json_1676acefc61bc692b960fb67d6957f64_onEachFeature,
+            
+                style: geo_json_1676acefc61bc692b960fb67d6957f64_styler,
+            ...{
+}
+        });
+
+        function geo_json_1676acefc61bc692b960fb67d6957f64_add (data) {
+            geo_json_1676acefc61bc692b960fb67d6957f64
+                .addData(data);
+        }
+            geo_json_1676acefc61bc692b960fb67d6957f64_add({"features": [{"geometry": {"coordinates": [[[127.11519584981606, 37.557533180704915], [127.16683184366129, 37.57672487388627], [127.18408792330152, 37.55814280369575], [127.16530984307447, 37.54221851258693], [127.14672806823502, 37.51415680680291], [127.12123165719615, 37.52528270089], [127.1116764203608, 37.540669955324965], [127.11519584981606, 37.557533180704915]]], "type": "Polygon"}, "id": "\uac15\ub3d9\uad6c", "properties": {"arrest": "2,462", "base_year": "2013", "cctv": "4,746", "code": "11250", "crime": "3,458", "crime_per_10k": "68.6", "name": "\uac15\ub3d9\uad6c", "name_eng": "Gangdong-gu", "population": "503,997"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0690698130372, 37.522279423505026], [127.10087519791962, 37.524841220167055], [127.1116764203608, 37.540669955324965], [127.12123165719615, 37.52528270089], [127.14672806823502, 37.51415680680291], [127.1634944215765, 37.497445406097484], [127.14206058413274, 37.47089819098501], [127.12440571080893, 37.46240445587048], [127.11117085201238, 37.485708381512445], [127.0719146000724, 37.50224013587669], [127.0690698130372, 37.522279423505026]]], "type": "Polygon"}, "id": "\uc1a1\ud30c\uad6c", "properties": {"arrest": "3,266", "base_year": "2013", "cctv": "4,269", "code": "11240", "crime": "4,714", "crime_per_10k": "72.5", "name": "\uc1a1\ud30c\uad6c", "name_eng": "Songpa-gu", "population": "649,759"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05867359288398, 37.52629974922568], [127.0690698130372, 37.522279423505026], [127.0719146000724, 37.50224013587669], [127.11117085201238, 37.485708381512445], [127.12440571080893, 37.46240445587048], [127.09842759318751, 37.45862253857461], [127.08640440578156, 37.472697935184655], [127.0559170481904, 37.4659228914077], [127.03621915098798, 37.48175802427603], [127.01397119667513, 37.52503988289669], [127.02302831890559, 37.53231899582663], [127.05867359288398, 37.52629974922568]]], "type": "Polygon"}, "id": "\uac15\ub0a8\uad6c", "properties": {"arrest": "4,397", "base_year": "2013", "cctv": "7,364", "code": "11230", "crime": "6,146", "crime_per_10k": "109.3", "name": "\uac15\ub0a8\uad6c", "name_eng": "Gangnam-gu", "population": "562,508"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01397119667513, 37.52503988289669], [127.03621915098798, 37.48175802427603], [127.0559170481904, 37.4659228914077], [127.08640440578156, 37.472697935184655], [127.09842759318751, 37.45862253857461], [127.09046928565951, 37.44296826114185], [127.06778107605433, 37.426197424057314], [127.04957232987142, 37.42805836845694], [127.03881782597922, 37.45382039851715], [126.99072073195462, 37.455326143310025], [126.98367668291802, 37.473856492692086], [126.98223807916081, 37.509314966770326], [127.01397119667513, 37.52503988289669]]], "type": "Polygon"}, "id": "\uc11c\ucd08\uad6c", "properties": {"arrest": "2,439", "base_year": "2013", "cctv": "4,121", "code": "11220", "crime": "3,656", "crime_per_10k": "87.2", "name": "\uc11c\ucd08\uad6c", "name_eng": "Seocho-gu", "population": "419,295"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98367668291802, 37.473856492692086], [126.99072073195462, 37.455326143310025], [126.96520439085143, 37.438249784006246], [126.95000001010182, 37.43613451165719], [126.93084408056525, 37.447382928333994], [126.9167728146601, 37.45490566423789], [126.90156094129895, 37.47753842789901], [126.90531975801812, 37.48218087575429], [126.94922661389508, 37.49125437495649], [126.9725891850662, 37.472561363278125], [126.98367668291802, 37.473856492692086]]], "type": "Polygon"}, "id": "\uad00\uc545\uad6c", "properties": {"arrest": "3,134", "base_year": "2013", "cctv": "6,163", "code": "11210", "crime": "4,444", "crime_per_10k": "89.3", "name": "\uad00\uc545\uad6c", "name_eng": "Gwanak-gu", "population": "497,391"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.98223807916081, 37.509314966770326], [126.98367668291802, 37.473856492692086], [126.9725891850662, 37.472561363278125], [126.94922661389508, 37.49125437495649], [126.90531975801812, 37.48218087575429], [126.92177893174825, 37.494889877415176], [126.92810628828279, 37.51329595732015], [126.95249990298159, 37.51722500741813], [126.98223807916081, 37.509314966770326]]], "type": "Polygon"}, "id": "\ub3d9\uc791\uad6c", "properties": {"arrest": "1,829", "base_year": "2013", "cctv": "3,645", "code": "11200", "crime": "2,631", "crime_per_10k": "68.5", "name": "\ub3d9\uc791\uad6c", "name_eng": "Dongjak-gu", "population": "384,281"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.89184663862764, 37.547373974997114], [126.94566733083212, 37.526617542453366], [126.95249990298159, 37.51722500741813], [126.92810628828279, 37.51329595732015], [126.92177893174825, 37.494889877415176], [126.90531975801812, 37.48218087575429], [126.89594776782485, 37.504675281309176], [126.88156402353862, 37.513970034765684], [126.88825757860099, 37.54079733630232], [126.89184663862764, 37.547373974997114]]], "type": "Polygon"}, "id": "\uc601\ub4f1\ud3ec\uad6c", "properties": {"arrest": "2,777", "base_year": "2013", "cctv": "4,799", "code": "11190", "crime": "4,179", "crime_per_10k": "105.7", "name": "\uc601\ub4f1\ud3ec\uad6c", "name_eng": "Yeongdeungpo-gu", "population": "395,248"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90156094129895, 37.47753842789901], [126.9167728146601, 37.45490566423789], [126.93084408056525, 37.447382928333994], [126.9025831711697, 37.434549366349124], [126.87683271502428, 37.482576591607305], [126.90156094129895, 37.47753842789901]]], "type": "Polygon"}, "id": "\uae08\ucc9c\uad6c", "properties": {"arrest": "1,741", "base_year": "2013", "cctv": "3,672", "code": "11180", "crime": "2,439", "crime_per_10k": "102.7", "name": "\uae08\ucc9c\uad6c", "name_eng": "Geumcheon-gu", "population": "237,562"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.82688081517314, 37.50548972232896], [126.88156402353862, 37.513970034765684], [126.89594776782485, 37.504675281309176], [126.90531975801812, 37.48218087575429], [126.90156094129895, 37.47753842789901], [126.87683271502428, 37.482576591607305], [126.84762676054953, 37.47146723936323], [126.83549485076196, 37.474098236975095], [126.82264796791348, 37.4878476492147], [126.82504736331406, 37.50302612640443], [126.82688081517314, 37.50548972232896]]], "type": "Polygon"}, "id": "\uad6c\ub85c\uad6c", "properties": {"arrest": "2,431", "base_year": "2013", "cctv": "5,070", "code": "11170", "crime": "3,486", "crime_per_10k": "85.4", "name": "\uad6c\ub85c\uad6c", "name_eng": "Guro-gu", "population": "408,238"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.79575768552907, 37.57881087633202], [126.80702115023597, 37.60123001013228], [126.82251438477105, 37.5880430810082], [126.85984199399667, 37.571847855292745], [126.89184663862764, 37.547373974997114], [126.88825757860099, 37.54079733630232], [126.86637464321238, 37.54859191094823], [126.86610073476395, 37.52699964144669], [126.84257291943153, 37.52373707805596], [126.8242331426722, 37.53788078753248], [126.77324417717703, 37.5459123450554], [126.76979180579352, 37.55139183008809], [126.79575768552907, 37.57881087633202]]], "type": "Polygon"}, "id": "\uac15\uc11c\uad6c", "properties": {"arrest": "3,044", "base_year": "2013", "cctv": "4,444", "code": "11160", "crime": "3,896", "crime_per_10k": "70.0", "name": "\uac15\uc11c\uad6c", "name_eng": "Gangseo-gu", "population": "556,370"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.8242331426722, 37.53788078753248], [126.84257291943153, 37.52373707805596], [126.86610073476395, 37.52699964144669], [126.86637464321238, 37.54859191094823], [126.88825757860099, 37.54079733630232], [126.88156402353862, 37.513970034765684], [126.82688081517314, 37.50548972232896], [126.8242331426722, 37.53788078753248]]], "type": "Polygon"}, "id": "\uc591\ucc9c\uad6c", "properties": {"arrest": "2,085", "base_year": "2013", "cctv": "4,656", "code": "11150", "crime": "3,015", "crime_per_10k": "70.4", "name": "\uc591\ucc9c\uad6c", "name_eng": "Yangcheon-gu", "population": "428,537"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.90522065831053, 37.57409700522574], [126.93898161798973, 37.552310003728124], [126.96358226710812, 37.55605635475154], [126.96448570553055, 37.548705692021635], [126.94566733083212, 37.526617542453366], [126.89184663862764, 37.547373974997114], [126.85984199399667, 37.571847855292745], [126.88433284773288, 37.588143322880526], [126.90522065831053, 37.57409700522574]]], "type": "Polygon"}, "id": "\ub9c8\ud3ec\uad6c", "properties": {"arrest": "2,379", "base_year": "2013", "cctv": "3,851", "code": "11140", "crime": "3,540", "crime_per_10k": "95.8", "name": "\ub9c8\ud3ec\uad6c", "name_eng": "Mapo-gu", "population": "369,364"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9524752030572, 37.60508692737045], [126.95565425846463, 37.576080790881456], [126.96873633279075, 37.56313604690827], [126.96358226710812, 37.55605635475154], [126.93898161798973, 37.552310003728124], [126.90522065831053, 37.57409700522574], [126.9524752030572, 37.60508692737045]]], "type": "Polygon"}, "id": "\uc11c\ub300\ubb38\uad6c", "properties": {"arrest": "1,594", "base_year": "2013", "cctv": "3,658", "code": "11130", "crime": "2,278", "crime_per_10k": "71.9", "name": "\uc11c\ub300\ubb38\uad6c", "name_eng": "Seodaemun-gu", "population": "316,832"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.95427017006129, 37.622033431339425], [126.9524752030572, 37.60508692737045], [126.90522065831053, 37.57409700522574], [126.88433284773288, 37.588143322880526], [126.90396681003595, 37.59227403419942], [126.90303066177668, 37.609977911401344], [126.91455481429648, 37.64150050996935], [126.956473797387, 37.652480737339445], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc740\ud3c9\uad6c", "properties": {"arrest": "2,423", "base_year": "2013", "cctv": "5,220", "code": "11120", "crime": "3,244", "crime_per_10k": "70.6", "name": "\uc740\ud3c9\uad6c", "name_eng": "Eunpyeong-gu", "population": "459,586"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.0838752703195, 37.69359534202034], [127.09706391309695, 37.686383719372294], [127.09440766298717, 37.64713490473045], [127.11326795855199, 37.639622905315925], [127.10782277688129, 37.61804244241069], [127.07351243825278, 37.61283660342313], [127.05209373568619, 37.62164065487782], [127.04358800895609, 37.62848931298715], [127.05800075220091, 37.64318263878276], [127.05288479710485, 37.68423857084347], [127.0838752703195, 37.69359534202034]]], "type": "Polygon"}, "id": "\ub178\uc6d0\uad6c", "properties": {"arrest": "2,302", "base_year": "2013", "cctv": "3,843", "code": "11110", "crime": "3,425", "crime_per_10k": "70.0", "name": "\ub178\uc6d0\uad6c", "name_eng": "Nowon-gu", "population": "489,003"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.05288479710485, 37.68423857084347], [127.05800075220091, 37.64318263878276], [127.04358800895609, 37.62848931298715], [127.01465935892466, 37.64943687496812], [127.02062116141389, 37.667173575971205], [127.01039666042071, 37.681894589603594], [127.01795099203432, 37.69824412775662], [127.05288479710485, 37.68423857084347]]], "type": "Polygon"}, "id": "\ub3c4\ubd09\uad6c", "properties": {"arrest": "1,294", "base_year": "2013", "cctv": "2,917", "code": "11100", "crime": "1,860", "crime_per_10k": "61.4", "name": "\ub3c4\ubd09\uad6c", "name_eng": "Dobong-gu", "population": "303,051"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.99383903424, 37.676681761199085], [127.01039666042071, 37.681894589603594], [127.02062116141389, 37.667173575971205], [127.01465935892466, 37.64943687496812], [127.04358800895609, 37.62848931298715], [127.05209373568619, 37.62164065487782], [127.03892400992301, 37.609715611023816], [127.0128154749523, 37.613652243470256], [126.98672705513869, 37.63377641288196], [126.9817452676551, 37.65209769387776], [126.99383903424, 37.676681761199085]]], "type": "Polygon"}, "id": "\uac15\ubd81\uad6c", "properties": {"arrest": "1,912", "base_year": "2013", "cctv": "4,434", "code": "11090", "crime": "2,301", "crime_per_10k": "80.5", "name": "\uac15\ubd81\uad6c", "name_eng": "Gangbuk-gu", "population": "285,900"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.977175406416, 37.62859715400388], [126.98672705513869, 37.63377641288196], [127.0128154749523, 37.613652243470256], [127.03892400992301, 37.609715611023816], [127.05209373568619, 37.62164065487782], [127.07351243825278, 37.61283660342313], [127.07382707099227, 37.60401928986419], [127.042705222094, 37.59239437593391], [127.02527254528003, 37.57524616245249], [126.99348293358314, 37.588565457216156], [126.98879865992384, 37.6118927319756], [126.977175406416, 37.62859715400388]]], "type": "Polygon"}, "id": "\uc131\ubd81\uad6c", "properties": {"arrest": "1,787", "base_year": "2013", "cctv": "4,994", "code": "11080", "crime": "2,411", "crime_per_10k": "55.1", "name": "\uc131\ubd81\uad6c", "name_eng": "Seongbuk-gu", "population": "437,496"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.07351243825278, 37.61283660342313], [127.10782277688129, 37.61804244241069], [127.1201246020114, 37.60178457598188], [127.10304174249214, 37.57076342290955], [127.08068541280403, 37.56906425519017], [127.07382707099227, 37.60401928986419], [127.07351243825278, 37.61283660342313]]], "type": "Polygon"}, "id": "\uc911\ub791\uad6c", "properties": {"arrest": "2,405", "base_year": "2013", "cctv": "5,161", "code": "11070", "crime": "3,210", "crime_per_10k": "83.6", "name": "\uc911\ub791\uad6c", "name_eng": "Jungnang-gu", "population": "383,764"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02527254528003, 37.57524616245249], [127.042705222094, 37.59239437593391], [127.07382707099227, 37.60401928986419], [127.08068541280403, 37.56906425519017], [127.07421053024362, 37.55724769712085], [127.05005601081567, 37.567577612590846], [127.02547266349976, 37.568943552237734], [127.02527254528003, 37.57524616245249]]], "type": "Polygon"}, "id": "\ub3d9\ub300\ubb38\uad6c", "properties": {"arrest": "2,113", "base_year": "2013", "cctv": "4,001", "code": "11060", "crime": "2,959", "crime_per_10k": "80.6", "name": "\ub3d9\ub300\ubb38\uad6c", "name_eng": "Dongdaemun-gu", "population": "366,923"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.08068541280403, 37.56906425519017], [127.10304174249214, 37.57076342290955], [127.11519584981606, 37.557533180704915], [127.1116764203608, 37.540669955324965], [127.10087519791962, 37.524841220167055], [127.0690698130372, 37.522279423505026], [127.05867359288398, 37.52629974922568], [127.07421053024362, 37.55724769712085], [127.08068541280403, 37.56906425519017]]], "type": "Polygon"}, "id": "\uad11\uc9c4\uad6c", "properties": {"arrest": "2,202", "base_year": "2013", "cctv": "4,590", "code": "11050", "crime": "3,087", "crime_per_10k": "88.4", "name": "\uad11\uc9c4\uad6c", "name_eng": "Gwangjin-gu", "population": "349,117"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.05005601081567, 37.567577612590846], [127.07421053024362, 37.55724769712085], [127.05867359288398, 37.52629974922568], [127.02302831890559, 37.53231899582663], [127.01070894177482, 37.54118048964762], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc131\ub3d9\uad6c", "properties": {"arrest": "1,510", "base_year": "2013", "cctv": "4,226", "code": "11040", "crime": "2,112", "crime_per_10k": "74.7", "name": "\uc131\ub3d9\uad6c", "name_eng": "Seongdong-gu", "population": "282,714"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.01070894177482, 37.54118048964762], [127.02302831890559, 37.53231899582663], [127.01397119667513, 37.52503988289669], [126.98223807916081, 37.509314966770326], [126.95249990298159, 37.51722500741813], [126.94566733083212, 37.526617542453366], [126.96448570553055, 37.548705692021635], [126.98752996903328, 37.55094818807139], [127.01070894177482, 37.54118048964762]]], "type": "Polygon"}, "id": "\uc6a9\uc0b0\uad6c", "properties": {"arrest": "1,659", "base_year": "2013", "cctv": "3,357", "code": "11030", "crime": "2,381", "crime_per_10k": "110.8", "name": "\uc6a9\uc0b0\uad6c", "name_eng": "Yongsan-gu", "population": "214,984"}, "type": "Feature"}, {"geometry": {"coordinates": [[[127.02547266349976, 37.568943552237734], [127.01070894177482, 37.54118048964762], [126.98752996903328, 37.55094818807139], [126.96448570553055, 37.548705692021635], [126.96358226710812, 37.55605635475154], [126.96873633279075, 37.56313604690827], [127.02547266349976, 37.568943552237734]]], "type": "Polygon"}, "id": "\uc911\uad6c", "properties": {"arrest": "2,072", "base_year": "2013", "cctv": "2,861", "code": "11020", "crime": "2,861", "crime_per_10k": "222.7", "name": "\uc911\uad6c", "name_eng": "Jung-gu", "population": "128,444"}, "type": "Feature"}, {"geometry": {"coordinates": [[[126.9738864128702, 37.62949634786888], [126.977175406416, 37.62859715400388], [126.98879865992384, 37.6118927319756], [126.99348293358314, 37.588565457216156], [127.02527254528003, 37.57524616245249], [127.02547266349976, 37.568943552237734], [126.96873633279075, 37.56313604690827], [126.95565425846463, 37.576080790881456], [126.9524752030572, 37.60508692737045], [126.95427017006129, 37.622033431339425], [126.9738864128702, 37.62949634786888]]], "type": "Polygon"}, "id": "\uc885\ub85c\uad6c", "properties": {"arrest": "2,755", "base_year": "2013", "cctv": "2,885", "code": "11010", "crime": "2,712", "crime_per_10k": "182.2", "name": "\uc885\ub85c\uad6c", "name_eng": "Jongno-gu", "population": "148,813"}, "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+    geo_json_1676acefc61bc692b960fb67d6957f64.bindTooltip(
+    function(layer){
+    let div = L.DomUtil.create('div');
+    
+    let handleObject = feature => {
+        if (feature === null) {
+            return '';
+        } else if (typeof(feature)=='object') {
+            return JSON.stringify(feature);
+        } else {
+            return feature;
+        }
+    }
+    let fields = ["name", "crime", "crime_per_10k", "arrest", "cctv", "population"];
+    let aliases = ["\uad6c", "\ubc94\uc8c4 (2021)", "\uc778\uad6c 1\ub9cc \uba85\ub2f9 \ubc94\uc8c4", "\uac80\uac70 (2021)", "CCTV (2025)", "\uc778\uad6c (2025)"];
+    let table = '<table>' +
+        String(
+        fields.map(
+        (v,i)=>
+        `<tr>
+            <th>${aliases[i]}</th>
+            
+            <td>${handleObject(layer.feature.properties[v])}</td>
+        </tr>`).join(''))
+    +'</table>';
+    div.innerHTML=table;
+    
+    return div
+    }
+    ,{
+  "sticky": true,
+  "className": "foliumtooltip",
+});
+                     
+    
+            geo_json_1676acefc61bc692b960fb67d6957f64.addTo(map_22401dbfe1848c5f46e3301c6478870d);
+        
+    
+            var feature_group_646c6c7a15c3f5398d000808a32900a6 = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var circle_marker_e71ac75585e41e7e4cdf59e1b6034ff0 = L.circleMarker(
+                [37.501462, 127.072085],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_e71ac75585e41e7e4cdf59e1b6034ff0.bindTooltip(
+                `<div>
+                     강남구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_9b0921da165cf718c0ca3c12cd1ca129 = L.circleMarker(
+                [37.528511, 127.126822],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_9b0921da165cf718c0ca3c12cd1ca129.bindTooltip(
+                `<div>
+                     강동구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_04b548f933b880deafbfdb435f5bff4d = L.circleMarker(
+                [37.634994, 127.029259],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_04b548f933b880deafbfdb435f5bff4d.bindTooltip(
+                `<div>
+                     강북구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_f1cf7887f66e862e343a7f76e672e4c8 = L.circleMarker(
+                [37.551362, 126.85028],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_f1cf7887f66e862e343a7f76e672e4c8.bindTooltip(
+                `<div>
+                     강서구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_95cfc367a4fded7cb3a94eaf94cc8c87 = L.circleMarker(
+                [37.474395, 126.951349],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_95cfc367a4fded7cb3a94eaf94cc8c87.bindTooltip(
+                `<div>
+                     관악구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_682f0cd4d0e19e6cbaa31ef56c759795 = L.circleMarker(
+                [37.542823, 127.083839],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_682f0cd4d0e19e6cbaa31ef56c759795.bindTooltip(
+                `<div>
+                     광진구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_e2d1ccd94f5f1c202ebd5f3efd2c9578 = L.circleMarker(
+                [37.494736, 126.886591],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_e2d1ccd94f5f1c202ebd5f3efd2c9578.bindTooltip(
+                `<div>
+                     구로구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_9ea82ef72e6e48f4a57ad2c1195e46b6 = L.circleMarker(
+                [37.456813, 126.896806],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_9ea82ef72e6e48f4a57ad2c1195e46b6.bindTooltip(
+                `<div>
+                     금천구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_c8d178b299c1ccc10a45a8eb9a9a5277 = L.circleMarker(
+                [37.642006, 127.072113],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_c8d178b299c1ccc10a45a8eb9a9a5277.bindTooltip(
+                `<div>
+                     노원구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_c5bf8ddeda94fe2f9f16e51d611ba5cd = L.circleMarker(
+                [37.653359, 127.052682],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_c5bf8ddeda94fe2f9f16e51d611ba5cd.bindTooltip(
+                `<div>
+                     도봉구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_32117dd82c4a9b8940ed0c3fbd3576a8 = L.circleMarker(
+                [37.585061, 127.045768],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_32117dd82c4a9b8940ed0c3fbd3576a8.bindTooltip(
+                `<div>
+                     동대문구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_21d6c25e7626bb49f5fdf3238d95d71d = L.circleMarker(
+                [37.513087, 126.94285],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_21d6c25e7626bb49f5fdf3238d95d71d.bindTooltip(
+                `<div>
+                     동작구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_1edd089c3ae20c19d3d63f5ee174389e = L.circleMarker(
+                [37.550814, 126.954028],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_1edd089c3ae20c19d3d63f5ee174389e.bindTooltip(
+                `<div>
+                     마포구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_f6698f20659627c5b94ced2fdec57ce1 = L.circleMarker(
+                [37.560607, 126.962611],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_f6698f20659627c5b94ced2fdec57ce1.bindTooltip(
+                `<div>
+                     서대문구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_c1e5c2be43aecdabbf2a3ce4ea2e163b = L.circleMarker(
+                [37.491553, 126.991234],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_c1e5c2be43aecdabbf2a3ce4ea2e163b.bindTooltip(
+                `<div>
+                     서초구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_1e71590c2b1a2991a7dffb24d03c67f4 = L.circleMarker(
+                [37.561691, 127.036301],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_1e71590c2b1a2991a7dffb24d03c67f4.bindTooltip(
+                `<div>
+                     성동구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_3a518e19e54c02af4094db4a0d3dad8a = L.circleMarker(
+                [37.595934, 127.024286],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_3a518e19e54c02af4094db4a0d3dad8a.bindTooltip(
+                `<div>
+                     성북구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_a314ce437d09c631153c840c3adb9101 = L.circleMarker(
+                [37.501904, 127.127134],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_a314ce437d09c631153c840c3adb9101.bindTooltip(
+                `<div>
+                     송파구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_2138dbc22490806a0b2394aae5c7db2a = L.circleMarker(
+                [37.516771, 126.8657],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_2138dbc22490806a0b2394aae5c7db2a.bindTooltip(
+                `<div>
+                     양천구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_625a1afdd29f1b3ee1a05e4b25b46696 = L.circleMarker(
+                [37.526044, 126.900809],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_625a1afdd29f1b3ee1a05e4b25b46696.bindTooltip(
+                `<div>
+                     영등포구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_e8e609445d1529e689218a27b5aa2c63 = L.circleMarker(
+                [37.53871, 126.965918],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_e8e609445d1529e689218a27b5aa2c63.bindTooltip(
+                `<div>
+                     용산구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_6a974a66420fecac8f52903057276f8f = L.circleMarker(
+                [37.615056, 126.925072],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_6a974a66420fecac8f52903057276f8f.bindTooltip(
+                `<div>
+                     은평구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_cac25bbace8c7bf59a986299a7e2f375 = L.circleMarker(
+                [37.571896, 126.991555],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_cac25bbace8c7bf59a986299a7e2f375.bindTooltip(
+                `<div>
+                     종로구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_56a32f6a28c7853ad87457d7577ef41a = L.circleMarker(
+                [37.557331, 126.976494],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_56a32f6a28c7853ad87457d7577ef41a.bindTooltip(
+                `<div>
+                     중구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var circle_marker_a3f06156926f181727a42f84124e7372 = L.circleMarker(
+                [37.605643, 127.076487],
+                {"bubblingMouseEvents": true, "color": "#3388ff", "dashArray": null, "dashOffset": null, "fill": true, "fillColor": "#7f1d1d", "fillOpacity": 0.55, "fillRule": "evenodd", "lineCap": "round", "lineJoin": "round", "opacity": 1.0, "radius": 4, "stroke": false, "weight": 3}
+            ).addTo(feature_group_646c6c7a15c3f5398d000808a32900a6);
+        
+    
+            circle_marker_a3f06156926f181727a42f84124e7372.bindTooltip(
+                `<div>
+                     중랑구 경찰서
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            feature_group_646c6c7a15c3f5398d000808a32900a6.addTo(map_22401dbfe1848c5f46e3301c6478870d);
+        
+    
+            var layer_control_d6e79bd3b48ba512ca2d5a6483645f42_layers = {
+                base_layers : {
+                    "\ubc94\uc8c4 \uac74\uc218 (2021)" : geo_json_c3d1d9c9d8b4f68e650af309641e693c,
+                    "\uc778\uad6c 1\ub9cc \uba85\ub2f9 \ubc94\uc8c4 (2021 \ubc94\uc8c4 \u00f7 2025 \uc778\uad6c)" : geo_json_a622a0b1bc619c3af7706b478c22208d,
+                    "\uac80\uac70 \uac74\uc218 (2021)" : geo_json_bfa7243549629c1125fcbbf98f138169,
+                    "CCTV \uc218 (2025)" : geo_json_d3006dbac663db96b4af62774d306d74,
+                    "\uc778\uad6c (2025)" : geo_json_1676acefc61bc692b960fb67d6957f64,
+                },
+                overlays :  {
+                    "\uacbd\ucc30\uc11c \uc704\uce58" : feature_group_646c6c7a15c3f5398d000808a32900a6,
+                },
+            };
+            let layer_control_d6e79bd3b48ba512ca2d5a6483645f42 = L.control.layers(
+                layer_control_d6e79bd3b48ba512ca2d5a6483645f42_layers.base_layers,
+                layer_control_d6e79bd3b48ba512ca2d5a6483645f42_layers.overlays,
+                {
+  "position": "topright",
+  "collapsed": false,
+  "autoZIndex": true,
+}
+            ).addTo(map_22401dbfe1848c5f46e3301c6478870d);
+
+        
+</script>
+</html>
