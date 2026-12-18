@@ -6,7 +6,45 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AllocationSettings } from "@/components/cctv/allocation-settings";
 import { CrimeMap } from "@/components/cctv/crime-map";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+
+// 09 섹션 아래쪽 보기 전환 탭. 자치구 지도 외에는 아직 내용이 없다.
+const VIEW_TABS = [
+  { value: "map", label: "자치구 지도", subViews: [] },
+  {
+    value: "correlation",
+    label: "범죄 상관관계",
+    subViews: ["범죄 유형 간 관계", "인구·CCTV와 발생", "인구·CCTV와 검거율", "인구 보정 전후"],
+  },
+  { value: "heatmap", label: "유형별 히트맵", subViews: ["유형별 검거율", "유형별 발생 지수"] },
+];
+
+/** 탭 안의 버튼형 하위 보기. 선택한 버튼은 채운 색으로 표시한다. */
+function SubViews({ views }: { views: string[] }) {
+  const [active, setActive] = useState(views[0]);
+  return (
+    <div className="space-y-3">
+      <div role="group" aria-label="보기 선택" className="flex flex-wrap gap-2">
+        {views.map((view) => (
+          <Button
+            key={view}
+            type="button"
+            variant={view === active ? "default" : "outline"}
+            aria-pressed={view === active}
+            onClick={() => setActive(view)}
+            className="rounded-lg font-semibold"
+          >
+            {view}
+          </Button>
+        ))}
+      </div>
+      <div className="rounded-xl border border-border p-4">
+        <p className="text-sm text-muted-foreground">{active} · 준비 중입니다.</p>
+      </div>
+    </div>
+  );
+}
 
 type SectionId =
   | "collect"
@@ -112,7 +150,27 @@ export function CctvDashboard() {
           {current.id === "folium" ? (
             <div className="mt-4 space-y-4">
               <AllocationSettings />
-              <CrimeMap />
+              <Tabs defaultValue="map" className="gap-4">
+                <TabsList variant="line" className="h-auto w-full justify-start gap-0 rounded-none border-b border-border p-0">
+                  {VIEW_TABS.map((tab) => (
+                    <TabsTrigger
+                      key={tab.value}
+                      value={tab.value}
+                      className="flex-none rounded-none px-4 py-2.5 data-active:font-semibold group-data-horizontal/tabs:after:bottom-[-1px]"
+                    >
+                      {tab.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                <TabsContent value="map">
+                  <CrimeMap />
+                </TabsContent>
+                {VIEW_TABS.filter((tab) => tab.value !== "map").map((tab) => (
+                  <TabsContent key={tab.value} value={tab.value}>
+                    <SubViews views={tab.subViews} />
+                  </TabsContent>
+                ))}
+              </Tabs>
             </div>
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">준비 중입니다.</p>
