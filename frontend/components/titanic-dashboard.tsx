@@ -12,7 +12,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import {
   TitanicFeatureTable,
   TitanicPreprocessResult,
@@ -169,42 +168,6 @@ export function TitanicDashboard() {
       )}
 
       <Card className="p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="size-7 shrink-0"
-            >
-              <path d="M7 7.5V3.5" />
-              <path d="M9.5 7.5V4.5" />
-              <path d="M4.5 13.5V7.5h7v6" />
-              <path d="M11.5 10.5H15v3" />
-              <path d="M2.5 13.5H15l1.5-1.3h5l-3.5 5.3H5L2.5 13.5Z" />
-              <path d="M2.5 19.5Q4.1 20.8 5.7 19.5T8.9 19.5T12.1 19.5T15.3 19.5T18.5 19.5T21.5 19.5" />
-            </svg>
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight">
-                타이타닉 생존자 예측
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Titanic · Machine Learning Project
-              </p>
-            </div>
-          </div>
-
-          <span className="rounded-full border border-border bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground">
-            실습 프로젝트 01
-          </span>
-        </div>
-
-        <Separator className="my-4" />
-
         {/* 섹션 전환 시 입력값·결과가 유지되도록 언마운트하지 않고 숨긴다. */}
         <div className="rounded-xl border border-border p-4" hidden={section !== "explore"}>
           <h2 className="text-lg font-semibold tracking-tight">01 데이터 탐색</h2>
