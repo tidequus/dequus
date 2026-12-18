@@ -3,6 +3,7 @@ uvicorn
 supabase
 python-dotenv
 scikit-learn
+scipy
 pandas
 xgboost-cpu
 openpyxl

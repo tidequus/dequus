@@ -205,7 +205,13 @@ export type CrimeMapResponse = {
 };
 
 // backend/seoul/model/seoul_session_model.py와 일치해야 한다.
-export type AllocationStrategy = "equal" | "proportional" | "weighted" | "greedy" | "integer_programming";
+export type AllocationStrategy =
+  | "equal"
+  | "proportional"
+  | "weighted"
+  | "greedy"
+  | "integer_programming"
+  | "genetic";
 
 /** 시뮬레이션 설정 화면의 상태값 묶음. 전송 버튼으로 보낸다. */
 export type SeoulSessionRequest = {
@@ -216,16 +222,32 @@ export type SeoulSessionRequest = {
   strategy: AllocationStrategy;
 };
 
+export type DistrictAllocation = {
+  district: string;
+  current_cctv: number;
+  added_cctv: number;
+  /** 검거율 % (검거 ÷ 범죄 × 100) */
+  current_arrest_rate: number;
+  expected_arrest_rate: number;
+};
+
 export type SeoulSessionResponse = {
   ok: boolean;
   year: number;
   strategy: AllocationStrategy;
   strategy_label: string;
+  strategy_description: string;
   target_count: number;
   district_count: number;
   min_total: number;
   max_total: number;
   average_per_district: number;
+  /** 효과 모델 검거율 = a + b·ln(인구 1만 명당 CCTV)의 b와 상관계수 */
+  model_coefficient: number;
+  model_correlation: number;
+  current_arrest_rate: number;
+  expected_arrest_rate: number;
+  allocations: DistrictAllocation[];
 };
 
 export function sendChat(question: string): Promise<ChatResponse> {
