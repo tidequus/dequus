@@ -1,120 +1,46 @@
 "use client";
 
 import { useState } from "react";
-import { AtSign, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
 import { MailDialog } from "@/components/mail-dialog";
 import { RemoteToolMenus } from "@/components/remote-tool-menus";
 
-const YOUTUBE_URL = "https://www.youtube.com/@tidequus";
-const INSTAGRAM_URL = "https://www.instagram.com/tidequus";
-const THREADS_URL = "https://www.threads.com/@tidequus_";
-const X_URL = "https://x.com/tidequus";
-
-const REMOTE_ICON_CLASS =
-  "flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+// 메뉴가 열린 탭은 data-state="open"으로 진하게 표시한다.
+const REMOTE_TAB_CLASS =
+  "group flex flex-col items-center gap-0.5 rounded-xl py-1 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-primary";
+const REMOTE_PILL_CLASS =
+  "flex h-8 w-14 items-center justify-center rounded-2xl transition-colors group-hover:bg-muted group-data-[state=open]:bg-secondary";
+// 갈기처럼 물결치는 리모컨 윗선
+const MANE_PATH = "M0 8C30 2 50 12 80 7S130 2 160 8S210 13 240 7S290 2 320 8S360 11 380 6";
 
 export function RemoteControl() {
   const [mailOpen, setMailOpen] = useState(false);
 
   return (
     <>
-      <footer
-        aria-label="리모컨"
-        className="sticky bottom-0 z-30 w-full border-t border-border bg-background/95 px-6 py-3 backdrop-blur-sm md:px-10"
-      >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-          <RemoteToolMenus iconClass={REMOTE_ICON_CLASS} />
-
-          <div className="flex items-center gap-2">
-            <a
-              href={YOUTUBE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="YouTube"
-              title="YouTube"
-              className={REMOTE_ICON_CLASS}
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="size-5"
-              >
-                <rect x="2.5" y="5" width="19" height="14" rx="4" />
-                <polygon points="10 9 15.5 12 10 15 10 9" />
-              </svg>
-            </a>
-
-            <a
-              href={INSTAGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Instagram"
-              title="Instagram"
-              className={REMOTE_ICON_CLASS}
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="size-5"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="5" />
-                <circle cx="12" cy="12" r="4" />
-                <circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
-              </svg>
-            </a>
-
-            <a
-              href={THREADS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Threads"
-              title="Threads"
-              className={REMOTE_ICON_CLASS}
-            >
-              <AtSign aria-hidden="true" className="size-5" />
-            </a>
-
-            <a
-              href={X_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="X"
-              title="X"
-              className={REMOTE_ICON_CLASS}
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="size-5"
-              >
-                <path d="M4 4h4.2l11.8 16h-4.2L4 4Z" />
-                <path d="M19 4 13 10.8M11 13.2 5 20" />
-              </svg>
-            </a>
-
+      <footer aria-label="리모컨" className="sticky bottom-0 z-30 w-full">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 380 14"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-x-0 -top-[13px] h-3.5 w-full"
+        >
+          <path d={`${MANE_PATH}V14H0Z`} className="fill-card" />
+          <path d={MANE_PATH} fill="none" strokeWidth="1.5" className="stroke-ring" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <div className="bg-card px-4 pt-0.5 pb-1.5">
+          <div className="mx-auto grid max-w-md grid-cols-4">
+            <RemoteToolMenus tabClass={REMOTE_TAB_CLASS} pillClass={REMOTE_PILL_CLASS} />
             <button
               type="button"
-              aria-label="메일 보내기"
-              title="메일 보내기"
+              data-state={mailOpen ? "open" : "closed"}
               onClick={() => setMailOpen(true)}
-              className={REMOTE_ICON_CLASS}
+              className={REMOTE_TAB_CLASS}
             >
-              <Mail aria-hidden="true" className="size-5" />
+              <span className={REMOTE_PILL_CLASS}>
+                <Mail aria-hidden="true" className="size-5" />
+              </span>
+              <span>문의</span>
             </button>
           </div>
         </div>
