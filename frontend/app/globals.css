@@ -48,24 +48,24 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    --background: #f0eafd;
+    --foreground: #2f1c58;
+    --card: #fdfbff;
+    --card-foreground: #2f1c58;
+    --popover: #fdfbff;
+    --popover-foreground: #2f1c58;
+    --primary: #5b3fa3;
+    --primary-foreground: #ffffff;
+    --secondary: #e5dbfa;
+    --secondary-foreground: #2f1c58;
+    --muted: #eae2fb;
+    --muted-foreground: #65528f;
+    --accent: #e5dbfa;
+    --accent-foreground: #2f1c58;
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --border: #d9ccf5;
+    --input: #d9ccf5;
+    --ring: #a791dd;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -83,24 +83,24 @@
 }
 
 .dark {
-    --background: #101e29;
-    --foreground: #e6eef4;
-    --card: #162634;
-    --card-foreground: #e6eef4;
-    --popover: #162634;
-    --popover-foreground: #e6eef4;
-    --primary: #e6eef4;
-    --primary-foreground: #101e29;
-    --secondary: #1d3142;
-    --secondary-foreground: #e6eef4;
-    --muted: #1a2d3d;
-    --muted-foreground: #9cb2c0;
-    --accent: #1d3142;
-    --accent-foreground: #e6eef4;
+    --background: #23504f;
+    --foreground: #f1fcf8;
+    --card: #2d5e5c;
+    --card-foreground: #f1fcf8;
+    --popover: #2d5e5c;
+    --popover-foreground: #f1fcf8;
+    --primary: #d8f3ea;
+    --primary-foreground: #1c4443;
+    --secondary: #386b68;
+    --secondary-foreground: #f1fcf8;
+    --muted: #336563;
+    --muted-foreground: #bfe3d9;
+    --accent: #386b68;
+    --accent-foreground: #f1fcf8;
     --destructive: oklch(0.704 0.191 22.216);
-    --border: #2a3e4f;
-    --input: #2a3e4f;
-    --ring: #4e697d;
+    --border: #4a807b;
+    --input: #4a807b;
+    --ring: #86c9bd;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
