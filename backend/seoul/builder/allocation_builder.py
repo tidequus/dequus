@@ -4,7 +4,7 @@ from ..model.allocation_request import AllocationRequest
 from ..model.seoul_model import SeoulModel
 
 # backend/seoul/strategy/ 의 전략 파일과 같은 key
-STRATEGIES = ("equal", "proportional", "weighted", "greedy", "integer_programming")
+STRATEGIES = ("equal", "proportional", "weighted", "greedy", "integer_programming", "genetic")
 # CCTV·인구 데이터 기준 연도(2025) 다음 해부터 배분한다.
 MIN_YEAR = 2026
 MAX_YEAR = 2100
