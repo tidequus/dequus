@@ -28,7 +28,7 @@ const PROJECTS: Project[] = [
     name: "CCTV 분석",
     description: "준비 중",
     maneClassName: "fill-emerald-400 stroke-emerald-400",
-    tileClassName: "bg-emerald-100 dark:bg-[#1b3a3a]",
+    tileClassName: "bg-emerald-100 dark:bg-[#4a9484]",
   },
 ];
 
