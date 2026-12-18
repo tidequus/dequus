@@ -1,8 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { Bot, CodeXml } from "lucide-react";
-import { cn } from "cn";
+import { AtSign, Bot, CodeXml, Share2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-type MenuId = "ai" | "dev";
+type MenuId = "ai" | "dev" | "sns";
 
 type ToolLink = {
   name: string;
@@ -265,6 +264,61 @@ function AwsIcon() {
   );
 }
 
+function YouTubeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-5"
+    >
+      <rect x="2.5" y="5" width="19" height="14" rx="4" />
+      <polygon points="10 9 15.5 12 10 15 10 9" />
+    </svg>
+  );
+}
+
+function InstagramIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-5"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function XIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-5"
+    >
+      <path d="M4 4h4.2l11.8 16h-4.2L4 4Z" />
+      <path d="M19 4 13 10.8M11 13.2 5 20" />
+    </svg>
+  );
+}
+
 const TOOL_CATEGORIES: ToolCategory[] = [
   {
     id: "ai",
@@ -294,13 +348,24 @@ const TOOL_CATEGORIES: ToolCategory[] = [
       { name: "AWS", href: "https://aws.amazon.com", icon: <AwsIcon /> },
     ],
   },
+  {
+    id: "sns",
+    label: "SNS",
+    triggerIcon: <Share2 aria-hidden="true" className="size-5" />,
+    items: [
+      { name: "YouTube", href: "https://www.youtube.com/@tidequus", icon: <YouTubeIcon /> },
+      { name: "Instagram", href: "https://www.instagram.com/tidequus", icon: <InstagramIcon /> },
+      { name: "Threads", href: "https://www.threads.com/@tidequus_", icon: <AtSign aria-hidden="true" className="size-5" /> },
+      { name: "X", href: "https://x.com/tidequus", icon: <XIcon /> },
+    ],
+  },
 ];
 
-export function RemoteToolMenus({ iconClass }: { iconClass: string }) {
+export function RemoteToolMenus({ tabClass, pillClass }: { tabClass: string; pillClass: string }) {
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
 
   return (
-    <div className="flex items-center gap-2">
+    <>
       {TOOL_CATEGORIES.map((category) => {
         const isOpen = openMenu === category.id;
         return (
@@ -311,22 +376,31 @@ export function RemoteToolMenus({ iconClass }: { iconClass: string }) {
             onOpenChange={(open) => setOpenMenu(open ? category.id : null)}
           >
             <DropdownMenuTrigger
-              aria-label={category.label}
-              title={category.label}
-              onPointerEnter={() => setOpenMenu(category.id)}
-              className={cn(
-                iconClass,
-                isOpen &&
-                  "bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/15 hover:text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
-              )}
+              // 마우스는 올리면 열리고, 이미 열린 상태의 클릭으로 다시 닫히지 않게 한다. 터치는 기본 탭 동작을 쓴다.
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") setOpenMenu(category.id);
+              }}
+              onPointerDown={(event) => {
+                if (event.pointerType === "mouse" && isOpen) event.preventDefault();
+              }}
+              data-menu-id={category.id}
+              className={tabClass}
             >
-              {category.triggerIcon}
+              <span className={pillClass}>{category.triggerIcon}</span>
+              <span>{category.label}</span>
             </DropdownMenuTrigger>
 
             <DropdownMenuContent
               side="top"
-              align="start"
-              sideOffset={12}
+              align="center"
+              sideOffset={14}
+              onPointerDownOutside={(event) => {
+                // 자기 탭을 누른 경우는 바깥 클릭으로 보지 않는다. 열고 닫기는 탭이 처리한다.
+                const target = event.target;
+                if (target instanceof Element && target.closest(`[data-menu-id="${category.id}"]`)) {
+                  event.preventDefault();
+                }
+              }}
               onPointerLeave={() => setOpenMenu(null)}
               className="w-52 rounded-2xl p-2"
             >
@@ -351,6 +425,6 @@ export function RemoteToolMenus({ iconClass }: { iconClass: string }) {
           </DropdownMenu>
         );
       })}
-    </div>
+    </>
   );
 }
