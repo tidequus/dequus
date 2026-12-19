@@ -1,8 +1,10 @@
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 PAGE_SIZE = 20
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class MailItem(BaseModel):
@@ -27,9 +29,37 @@ class MailListResponse(BaseModel):
 
 
 class MailSendRequest(BaseModel):
-    to_email: str = Field(min_length=3, max_length=254)
-    subject: str = Field(min_length=1, max_length=200)
-    body: str = Field(min_length=1, max_length=10000)
+    """관리자 메일 쓰기: 받는 사람 + 제목 + 내용."""
+
+    to_email: str = Field(max_length=254)
+    subject: str = Field(max_length=200)
+    body: str = Field(max_length=10000)
+
+    @field_validator("to_email")
+    @classmethod
+    def check_to_email(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("받는 사람 이메일을 입력해 주세요.")
+        if not EMAIL_PATTERN.match(value):
+            raise ValueError("받는 사람 이메일 형식이 올바르지 않습니다.")
+        return value
+
+    @field_validator("subject")
+    @classmethod
+    def check_subject(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("제목을 입력해 주세요.")
+        return value
+
+    @field_validator("body")
+    @classmethod
+    def check_body(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("내용을 입력해 주세요.")
+        return value
 
 
 class MailSendResponse(BaseModel):

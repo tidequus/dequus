@@ -16,10 +16,23 @@ export class ApiError extends Error {
   }
 }
 
+// 실패 응답의 detail을 화면에 보일 문장으로 꺼낸다.
+// FastAPI 입력 검증 실패(422)는 [{ msg: "Value error, …" }] 목록이라 첫 메시지만 쓴다.
+function errorDetail(detail: unknown): string | undefined {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const first: unknown = detail[0];
+    if (first && typeof first === "object" && "msg" in first && typeof first.msg === "string") {
+      return first.msg.replace(/^Value error, /, "");
+    }
+  }
+  return undefined;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, init);
-  const data: T & { detail?: string } = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(response.status, data.detail);
+  const data: T & { detail?: unknown } = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(response.status, errorDetail(data.detail));
   return data;
 }
 

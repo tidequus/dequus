@@ -2,7 +2,6 @@ import html
 import json
 import math
 import os
-import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -11,12 +10,7 @@ import resend
 
 from ..model.mail_model import PAGE_SIZE
 
-EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAIL_COLUMNS = "id,direction,from_email,to_email,reply_to_email,subject,body,attachment_names,created_at"
-
-
-class MailValidationError(Exception):
-    """사용자 입력 문제. 400."""
 
 
 class MailAuthError(Exception):
@@ -186,13 +180,8 @@ class MailService:
         }
 
     def send_mail(self, access_token: str, to_email: str, subject: str, body: str) -> dict:
+        """관리자만 보낼 수 있다. 입력값(이메일 형식, 빈 제목·내용)은 MailSendRequest(Pydantic)가 먼저 검증한다."""
         admin_email = self.verify_admin(access_token)
-        to_email, subject, body = to_email.strip(), subject.strip(), body.strip()
-        if not EMAIL_PATTERN.match(to_email):
-            raise MailValidationError("받는 사람 이메일 형식이 올바르지 않습니다.")
-        if not subject or not body:
-            raise MailValidationError("제목과 내용을 입력해 주세요.")
-
         message_id = send_email({"to": [to_email], "subject": subject, "text": body, "html": text_to_html(body)})
         status, _, _ = _supabase(
             "POST",

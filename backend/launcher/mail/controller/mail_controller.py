@@ -8,13 +8,11 @@ from ..service.mail_service import (
     MailSendError,
     MailService,
     MailStoreError,
-    MailValidationError,
 )
 
 router = APIRouter(prefix="/mails")
 
 ERROR_STATUS = (
-    (MailValidationError, 400),
     (MailAuthError, 401),
     (MailForbiddenError, 403),
     (MailConfigError, 500),
