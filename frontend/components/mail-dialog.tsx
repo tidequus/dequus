@@ -23,6 +23,9 @@ const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
 const MAX_ATTACHMENTS = 3;
 // 배포 백엔드 요청 크기 한도 때문에 첨부파일은 합계 3MB까지 보낸다.
 const MAX_TOTAL_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+// 백엔드 ContactRequest와 같은 기준. 최종 검증은 백엔드가 한다.
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const HINT_CLASS = "text-xs text-muted-foreground";
 
 type SendState =
   | { status: "idle" }
@@ -58,6 +61,19 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // 보내기 버튼이 흐린 이유. 칸 아래에 짧게 보여 준다.
+  const trimmedEmail = replyEmail.trim();
+  const emailHint = !trimmedEmail
+    ? "회신받을 이메일을 입력해 주세요"
+    : EMAIL_PATTERN.test(trimmedEmail)
+      ? ""
+      : "이메일 형식을 확인해 주세요 (예: you@example.com)";
+  const messageHint = message.trim() ? "" : "내용을 입력해 주세요";
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  const fileHint = totalBytes > MAX_TOTAL_ATTACHMENT_BYTES ? "첨부파일은 합계 3MB까지 보낼 수 있어요" : "";
+  const canSend = !emailHint && !messageHint && !fileHint;
+  const showHints = send.status !== "sent";
+
   async function handleCopyEmail() {
     try {
       await navigator.clipboard.writeText(CONTACT_EMAIL);
@@ -82,32 +98,24 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmedMessage = message.trim();
-    if (!trimmedMessage) return;
-
-    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-    if (totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
-      setSend({ status: "error", message: "첨부파일은 합계 3MB까지 보낼 수 있습니다." });
-      return;
-    }
+    if (!canSend || send.status === "sending") return;
 
     setSend({ status: "sending" });
     try {
       const attachments: ContactAttachment[] = await Promise.all(
         files.map(async (file) => ({ file_name: file.name, content_base64: await readAsBase64(file) }))
       );
-      await sendContact({ reply_email: replyEmail.trim(), message: trimmedMessage, attachments });
+      await sendContact({ reply_email: trimmedEmail, message: message.trim(), attachments });
       setSend({ status: "sent" });
       setReplyEmail("");
       setMessage("");
       setFiles([]);
     } catch (error) {
+      // 백엔드가 준 실패 이유를 그대로 보여 준다. 응답이 없으면(연결 실패) 안내 문구.
       const detail =
         error instanceof ApiError
-          ? typeof error.detail === "string"
-            ? error.detail
-            : "입력값 형식이 올바르지 않습니다."
-          : "메일을 보내지 못했습니다. 잠시 후 다시 시도하거나 메일 앱으로 보내 주세요.";
+          ? (error.detail ?? `메일을 보내지 못했습니다. (오류 ${error.status})`)
+          : "메일 서버에 연결하지 못했습니다. 잠시 후 다시 시도하거나 메일 앱으로 보내 주세요.";
       setSend({ status: "error", message: detail });
     }
   }
@@ -187,8 +195,15 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
                 setReplyEmail(event.target.value);
                 setSend({ status: "idle" });
               }}
+              aria-invalid={Boolean(trimmedEmail && emailHint)}
+              aria-describedby={showHints && emailHint ? "reply-email-hint" : undefined}
               className="h-10"
             />
+            {showHints && emailHint && (
+              <p id="reply-email-hint" className={HINT_CLASS}>
+                {emailHint}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -204,7 +219,13 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
                 setMessage(event.target.value);
                 setSend({ status: "idle" });
               }}
+              aria-describedby={showHints && messageHint ? "mail-message-hint" : undefined}
             />
+            {showHints && messageHint && (
+              <p id="mail-message-hint" className={HINT_CLASS}>
+                {messageHint}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -270,6 +291,11 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
                 ))}
               </ul>
             )}
+            {fileHint && (
+              <p role="alert" className="text-xs text-destructive">
+                {fileHint}
+              </p>
+            )}
           </div>
 
           {(send.status === "sent" || send.status === "error") && (
@@ -281,7 +307,7 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
                   : "rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
               }
             >
-              {send.status === "sent" ? "메일을 보냈습니다. 확인 후 회신드리겠습니다." : send.message}
+              {send.status === "sent" ? "보냈어요. 확인 후 적어 주신 이메일로 회신드릴게요." : send.message}
             </p>
           )}
 
@@ -295,7 +321,7 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
             >
               메일 앱으로 보내기
             </Button>
-            <Button type="submit" disabled={!message.trim() || send.status === "sending"} className="px-6">
+            <Button type="submit" disabled={!canSend || send.status === "sending"} className="px-6">
               {send.status === "sending" ? "보내는 중…" : "보내기"}
             </Button>
           </div>

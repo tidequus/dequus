@@ -6,7 +6,6 @@ from ..service.contact_service import (
     ContactSendError,
     ContactService,
     ContactStoreError,
-    ContactValidationError,
 )
 
 router = APIRouter(prefix="/contact")
@@ -20,8 +19,6 @@ def send_contact(request: ContactRequest):
             request.message,
             [attachment.model_dump() for attachment in request.attachments],
         )
-    except ContactValidationError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
     except ContactConfigError as error:
         raise HTTPException(status_code=500, detail=str(error)) from error
     except (ContactSendError, ContactStoreError) as error:

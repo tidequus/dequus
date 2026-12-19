@@ -27,6 +27,8 @@ import { useAppStore } from "@/store/app-store";
 
 // 페이지 번호를 한 번에 보여 주는 개수 (페이지당 메일 수 20개는 백엔드가 정한다)
 const PAGE_BLOCK_SIZE = 10;
+// 백엔드 MailSendRequest와 같은 기준
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 type View = "list" | "compose";
 
@@ -265,7 +267,16 @@ function MailCompose({ accessToken, onSent }: { accessToken: string; onSent: () 
 
   if (send.status === "error" && send.status_code === 401) return <LoginNotice message={send.message} />;
 
-  const ready = toEmail.trim() && subject.trim() && body.trim();
+  // 보내기 버튼이 흐린 이유. 칸 아래에 짧게 보여 준다. 최종 검증은 백엔드(MailSendRequest)가 한다.
+  const trimmedTo = toEmail.trim();
+  const toHint = !trimmedTo
+    ? "받는 사람 이메일을 입력해 주세요"
+    : EMAIL_PATTERN.test(trimmedTo)
+      ? ""
+      : "이메일 형식을 확인해 주세요 (예: name@example.com)";
+  const subjectHint = subject.trim() ? "" : "제목을 입력해 주세요";
+  const bodyHint = body.trim() ? "" : "내용을 입력해 주세요";
+  const ready = !toHint && !subjectHint && !bodyHint;
   return (
     <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border bg-card p-5">
       <div className="space-y-1.5">
@@ -278,7 +289,14 @@ function MailCompose({ accessToken, onSent }: { accessToken: string; onSent: () 
           placeholder="name@example.com"
           value={toEmail}
           onChange={(event) => setToEmail(event.target.value)}
+          aria-invalid={Boolean(trimmedTo && toHint)}
+          aria-describedby={toHint ? "compose-to-hint" : undefined}
         />
+        {toHint && (
+          <p id="compose-to-hint" className="text-xs text-muted-foreground">
+            {toHint}
+          </p>
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="compose-subject" className="text-xs font-semibold">
@@ -289,7 +307,13 @@ function MailCompose({ accessToken, onSent }: { accessToken: string; onSent: () 
           maxLength={200}
           value={subject}
           onChange={(event) => setSubject(event.target.value)}
+          aria-describedby={subjectHint ? "compose-subject-hint" : undefined}
         />
+        {subjectHint && (
+          <p id="compose-subject-hint" className="text-xs text-muted-foreground">
+            {subjectHint}
+          </p>
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="compose-body" className="text-xs font-semibold">
@@ -301,16 +325,19 @@ function MailCompose({ accessToken, onSent }: { accessToken: string; onSent: () 
           maxLength={10000}
           value={body}
           onChange={(event) => setBody(event.target.value)}
+          aria-describedby={bodyHint ? "compose-body-hint" : undefined}
         />
+        {bodyHint && (
+          <p id="compose-body-hint" className="text-xs text-muted-foreground">
+            {bodyHint}
+          </p>
+        )}
       </div>
       {send.status === "error" && (
         <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {send.message}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">
-        Resend 도메인 인증 전에는 관리자 본인 메일로만 보낼 수 있습니다.
-      </p>
       <div className="flex justify-end">
         <Button type="submit" disabled={!ready || send.status === "sending"}>
           <Send aria-hidden="true" />
@@ -328,7 +355,7 @@ export function MailManager() {
   const [notice, setNotice] = useState("");
 
   function handleSent() {
-    setNotice("메일을 보냈습니다.");
+    setNotice("보냈어요. 보낸 메일은 목록에서 확인할 수 있어요.");
     setRefreshKey((key) => key + 1);
     setView("list");
   }
@@ -342,7 +369,7 @@ export function MailManager() {
           </span>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">메일 관리</h1>
-            <p className="text-sm text-muted-foreground">영업실 · 메일 관리자</p>
+            <p className="text-sm text-muted-foreground">운영실 · 메일 관리자</p>
           </div>
           <div role="group" aria-label="메일 화면 선택" className="ml-1 flex gap-2">
             <Button
