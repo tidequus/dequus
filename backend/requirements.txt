@@ -8,3 +8,4 @@ pandas
 xgboost-cpu
 openpyxl
 xlrd
+resend

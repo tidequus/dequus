@@ -23,7 +23,7 @@ import {
 import { Input } from "@/components/ui/input"
 
 type LoginFormProps = React.ComponentProps<"div"> & {
-  onLogin?: (user: LoginUser) => void
+  onLogin?: (user: LoginUser, accessToken: string) => void
 }
 
 export function LoginForm({
@@ -50,7 +50,7 @@ export function LoginForm({
         return
       }
 
-      onLogin?.({ email: data.user?.email ?? email.trim() })
+      onLogin?.({ email: data.user?.email ?? email.trim() }, data.access_token)
     } catch (caught) {
       setError(
         caught instanceof ApiError

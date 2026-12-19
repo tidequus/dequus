@@ -6,7 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
@@ -20,6 +20,24 @@ try:
     from launcher.feature.controller.feature_controller import router as feature_router
 except ImportError:
     from backend.launcher.feature.controller.feature_controller import router as feature_router
+
+try:
+    from launcher.contact.controller.contact_controller import router as contact_router
+    from launcher.contact.service.contact_service import validate_contact_config
+except ImportError:
+    from backend.launcher.contact.controller.contact_controller import router as contact_router
+    from backend.launcher.contact.service.contact_service import validate_contact_config
+
+try:
+    from launcher.mail.controller.mail_controller import MAIL_ERRORS, bearer_token, raise_mail_http_error
+    from launcher.mail.controller.mail_controller import router as mail_router
+    from launcher.mail.model.mail_model import MailSendRequest, MailSendResponse
+    from launcher.mail.service.mail_service import MailService
+except ImportError:
+    from backend.launcher.mail.controller.mail_controller import MAIL_ERRORS, bearer_token, raise_mail_http_error
+    from backend.launcher.mail.controller.mail_controller import router as mail_router
+    from backend.launcher.mail.model.mail_model import MailSendRequest, MailSendResponse
+    from backend.launcher.mail.service.mail_service import MailService
 
 try:
     from launcher.office.controller.office_controller import router as office_router
@@ -49,6 +67,8 @@ def load_env(path: Path) -> None:
 
 
 load_env(Path(__file__).with_name(".env"))
+# 문의 메일 환경변수가 비어 있으면 서버를 시작하지 않고 어떤 값이 빠졌는지 알린다.
+validate_contact_config()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
@@ -59,13 +79,25 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "https://tidequus.com", "https://www.tidequus.com"],
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    # Authorization: 관리자 API(/mails)에 로그인 토큰을 보낸다.
+    allow_headers=["Content-Type", "Authorization"],
 )
 app.include_router(titanic_router)
 app.include_router(feature_router)
+app.include_router(contact_router)
+app.include_router(mail_router)
 app.include_router(office_router)
 app.include_router(crime_map_router)
 app.include_router(seoul_router)
+
+
+class Question(BaseModel):
+    question: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 CAPITALS = {
 "한국": "서울",
@@ -96,15 +128,6 @@ PLANET_QUESTION = re.compile(
 r"(수성|금성|지구|화성|목성|토성|천왕성|해왕성)(?:\s*는|은)?\s*(?:어디(?:야|예요|인가요|입니까|인지\s*알려\s*줘)?|"
 r"뭐(?:야|예요|죠)?|알려\s*줘)?\s*[?!.]*"
 )
-
-
-class Question(BaseModel):
-    question: str
-
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str
 
 
 @app.post("/login")
@@ -209,7 +232,6 @@ def google_session(data: GoogleSessionRequest):
 
     return {"ok": True, "user": {"email": email}}
 
-
 @app.post("/chat")
 def chat(data: Question):
     match = PLANET_QUESTION.fullmatch(data.question.strip())
@@ -218,3 +240,14 @@ def chat(data: Question):
         return {"answer": f"{PLANETS[country]}입니다."}
 
     return {"answer": "해당 정보가 없습니다."}
+
+@app.post("/send-email", response_model=MailSendResponse)
+def send_email(request: MailSendRequest, authorization: str | None = Header(default=None)):
+    """관리자 메일 쓰기: 메일 관리 화면에서 작성한 메일을 보낸다.
+
+    관리자 확인, Resend 발송, Supabase 기록은 MailService.send_mail()이 맡는다.
+    """
+    try:
+        return MailService().send_mail(bearer_token(authorization), request.to_email, request.subject, request.body)
+    except MAIL_ERRORS as error:
+        raise_mail_http_error(error)

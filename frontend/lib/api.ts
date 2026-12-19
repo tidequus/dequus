@@ -277,6 +277,43 @@ export type OfficeResponse = {
   infrastructure: { key: string; name: string; technology: string }[];
 };
 
+// backend/launcher/mail/model/mail_model.py와 일치해야 한다.
+export type MailItem = {
+  id: number;
+  /** inbound = 방문자 문의, outbound = 관리자가 보낸 메일 */
+  direction: "inbound" | "outbound";
+  from_email: string;
+  to_email: string;
+  reply_to_email: string | null;
+  subject: string;
+  body: string;
+  attachment_names: string[];
+  created_at: string;
+};
+
+export type MailListResponse = {
+  items: MailItem[];
+  page: number;
+  page_size: number;
+  total_count: number;
+  total_pages: number;
+};
+
+export type MailSendRequest = { to_email: string; subject: string; body: string };
+
+export type MailSendResponse = { ok: boolean; message_id: string };
+
+// backend/launcher/contact/model/contact_model.py와 일치해야 한다.
+export type ContactAttachment = { file_name: string; content_base64: string };
+
+export type ContactRequest = {
+  reply_email: string;
+  message: string;
+  attachments: ContactAttachment[];
+};
+
+export type ContactResponse = { ok: boolean; message_id: string };
+
 export function sendChat(question: string): Promise<ChatResponse> {
   return postJson<ChatResponse>("/chat", { question });
 }
@@ -351,8 +388,29 @@ export function getSeoulCrimeMap(): Promise<CrimeMapResponse> {
   return request<CrimeMapResponse>("/seoul/crime-map");
 }
 
+function authHeaders(accessToken: string): HeadersInit {
+  return { Authorization: `Bearer ${accessToken}` };
+}
+
+export function getMails(accessToken: string, page: number): Promise<MailListResponse> {
+  return request<MailListResponse>(`/mails?page=${page}`, { headers: authHeaders(accessToken) });
+}
+
+// 메일 관리 화면의 메일 쓰기 → backend/main.py의 POST /send-email
+export function sendMail(accessToken: string, body: MailSendRequest): Promise<MailSendResponse> {
+  return request<MailSendResponse>("/send-email", {
+    method: "POST",
+    headers: { ...authHeaders(accessToken), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 export function getOffice(): Promise<OfficeResponse> {
   return request<OfficeResponse>("/office");
+}
+
+export function sendContact(body: ContactRequest): Promise<ContactResponse> {
+  return postJson<ContactResponse>("/contact", body);
 }
 
 export function sendSeoulSession(body: SeoulSessionRequest): Promise<SeoulSessionResponse> {

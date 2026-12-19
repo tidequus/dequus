@@ -8,6 +8,7 @@ export default function AdminPage() {
   const router = useRouter();
   const userEmail = useAppStore((state) => state.userEmail);
   const setUserEmail = useAppStore((state) => state.setUserEmail);
+  const setAccessToken = useAppStore((state) => state.setAccessToken);
 
   return (
     <AdminDashboard
@@ -16,6 +17,7 @@ export default function AdminPage() {
       onGoMain={() => router.push("/")}
       onLogout={() => {
         setUserEmail("");
+        setAccessToken("");
         router.push("/");
       }}
     />

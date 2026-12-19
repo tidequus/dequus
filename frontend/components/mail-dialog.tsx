@@ -14,9 +14,34 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ApiError, sendContact } from "@/lib/api";
+import type { ContactAttachment } from "@/lib/api";
 
-const RECIPIENT_EMAIL = "tidequus@gmail.com";
+// 화면에 보이는 받는 주소 (복사·메일 앱 공통). 값은 NEXT_PUBLIC_CONTACT_EMAIL 한 곳에서만 정한다.
+// 서버 발송(/contact)의 실제 받는 주소는 백엔드 CONTACT_TO_EMAIL이 정한다.
+const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
 const MAX_ATTACHMENTS = 3;
+// 배포 백엔드 요청 크기 한도 때문에 첨부파일은 합계 3MB까지 보낸다.
+const MAX_TOTAL_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+
+type SendState =
+  | { status: "idle" }
+  | { status: "sending" }
+  | { status: "sent" }
+  | { status: "error"; message: string };
+
+/** 파일 내용을 data URL에서 앞부분을 뗀 base64 문자열로 읽는다. */
+function readAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      resolve(result.slice(result.indexOf(",") + 1));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("파일을 읽을 수 없습니다."));
+    reader.readAsDataURL(file);
+  });
+}
 
 type MailDialogProps = {
   open: boolean;
@@ -28,13 +53,14 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [copied, setCopied] = useState(false);
+  const [send, setSend] = useState<SendState>({ status: "idle" });
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function handleCopyEmail() {
     try {
-      await navigator.clipboard.writeText(RECIPIENT_EMAIL);
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -54,10 +80,41 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
     setFiles((prev) => prev.filter((_, index) => index !== indexToRemove));
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedMessage = message.trim();
     if (!trimmedMessage) return;
+
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    if (totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+      setSend({ status: "error", message: "첨부파일은 합계 3MB까지 보낼 수 있습니다." });
+      return;
+    }
+
+    setSend({ status: "sending" });
+    try {
+      const attachments: ContactAttachment[] = await Promise.all(
+        files.map(async (file) => ({ file_name: file.name, content_base64: await readAsBase64(file) }))
+      );
+      await sendContact({ reply_email: replyEmail.trim(), message: trimmedMessage, attachments });
+      setSend({ status: "sent" });
+      setReplyEmail("");
+      setMessage("");
+      setFiles([]);
+    } catch (error) {
+      const detail =
+        error instanceof ApiError
+          ? typeof error.detail === "string"
+            ? error.detail
+            : "입력값 형식이 올바르지 않습니다."
+          : "메일을 보내지 못했습니다. 잠시 후 다시 시도하거나 메일 앱으로 보내 주세요.";
+      setSend({ status: "error", message: detail });
+    }
+  }
+
+  // 서버 발송 대신 기본 메일 앱으로 보내는 방법 (첨부파일은 메일 앱에서 직접 첨부)
+  function handleOpenMailApp() {
+    const trimmedMessage = message.trim();
 
     const lines = [];
     if (replyEmail.trim()) {
@@ -71,9 +128,9 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
       );
     }
 
-    const subject = encodeURIComponent("[데쿠스] 문의 메일");
+    const subject = encodeURIComponent("[TIDEQUUS] 문의 메일");
     const body = encodeURIComponent(lines.join("\n"));
-    window.location.href = `mailto:${RECIPIENT_EMAIL}?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
   }
 
   return (
@@ -98,9 +155,10 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
           <button
             type="button"
             onClick={handleCopyEmail}
+            disabled={!CONTACT_EMAIL}
             className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-base font-semibold underline underline-offset-4 hover:text-primary"
           >
-            <span>{RECIPIENT_EMAIL}</span>
+            <span>{CONTACT_EMAIL || "주소 설정 안 됨 (NEXT_PUBLIC_CONTACT_EMAIL)"}</span>
             {copied ? (
               <Check aria-hidden="true" className="size-4 text-emerald-600" />
             ) : (
@@ -111,7 +169,7 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
             <span className="ml-2 text-xs text-emerald-600">복사되었습니다</span>
           )}
           <p className="mt-2 text-xs text-muted-foreground">
-            메일 주소를 복사해 본인 메일함에서 발송하셔도 됩니다. 아래 양식을 이용하면 기본 메일 앱으로 전송됩니다.
+            메일 주소를 복사해 본인 메일함에서 발송하셔도 됩니다. 아래 양식으로 보내면 바로 전달됩니다.
           </p>
         </div>
 
@@ -125,7 +183,10 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
               type="email"
               placeholder="you@example.com"
               value={replyEmail}
-              onChange={(event) => setReplyEmail(event.target.value)}
+              onChange={(event) => {
+                setReplyEmail(event.target.value);
+                setSend({ status: "idle" });
+              }}
               className="h-10"
             />
           </div>
@@ -139,13 +200,16 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
               rows={5}
               placeholder="전달할 내용을 입력하세요"
               value={message}
-              onChange={(event) => setMessage(event.target.value)}
+              onChange={(event) => {
+                setMessage(event.target.value);
+                setSend({ status: "idle" });
+              }}
             />
           </div>
 
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">
-              첨부파일 (선택, 최대 {MAX_ATTACHMENTS}개) — 이미지 또는 PDF/TXT/DOC/HWP 첨부 가능
+              첨부파일 (선택, 최대 {MAX_ATTACHMENTS}개 · 합계 3MB) — 이미지 또는 PDF/TXT/DOC/HWP 첨부 가능
             </p>
             <div className="flex flex-wrap gap-2">
               <input
@@ -208,9 +272,31 @@ export function MailDialog({ open, onOpenChange }: MailDialogProps) {
             )}
           </div>
 
-          <div className="flex justify-end pt-2">
-            <Button type="submit" disabled={!message.trim()} className="px-6">
-              보내기
+          {(send.status === "sent" || send.status === "error") && (
+            <p
+              role={send.status === "error" ? "alert" : "status"}
+              className={
+                send.status === "sent"
+                  ? "rounded-lg bg-secondary px-3 py-2 text-xs text-secondary-foreground"
+                  : "rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              }
+            >
+              {send.status === "sent" ? "메일을 보냈습니다. 확인 후 회신드리겠습니다." : send.message}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!message.trim() || !CONTACT_EMAIL}
+              onClick={handleOpenMailApp}
+              className="text-muted-foreground"
+            >
+              메일 앱으로 보내기
+            </Button>
+            <Button type="submit" disabled={!message.trim() || send.status === "sending"} className="px-6">
+              {send.status === "sending" ? "보내는 중…" : "보내기"}
             </Button>
           </div>
         </form>

@@ -20,6 +20,7 @@ function readCallbackParams() {
 export default function AuthCallbackPage() {
   const router = useRouter();
   const setUserEmail = useAppStore((state) => state.setUserEmail);
+  const setAccessToken = useAppStore((state) => state.setAccessToken);
   const [error, setError] = useState<string | null>(null);
   // 개발 모드(StrictMode)에서 effect가 두 번 실행되어도 한 번만 처리한다.
   const handled = useRef(false);
@@ -44,12 +45,13 @@ export default function AuthCallbackPage() {
       if (!data.ok || !data.user.email) {
         throw new Error("Google 로그인 확인에 실패했습니다.");
       }
-      return data.user.email;
+      return { email: data.user.email, accessToken };
     }
 
     finishLogin()
-      .then((email) => {
+      .then(({ email, accessToken: token }) => {
         setUserEmail(email);
+        setAccessToken(token);
         router.replace("/admin");
       })
       .catch((caught: unknown) => {
@@ -61,7 +63,7 @@ export default function AuthCallbackPage() {
           setError(caught instanceof Error ? caught.message : "Google 로그인 확인에 실패했습니다.");
         }
       });
-  }, [router, setUserEmail]);
+  }, [router, setUserEmail, setAccessToken]);
 
   return (
     <div className="flex min-h-[calc(100svh-5rem)] w-full flex-col items-center justify-center p-6 md:p-10">
