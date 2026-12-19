@@ -1,7 +1,7 @@
 import { LogOut, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { OfficeBoard } from "@/components/admin/office-board";
+import { AdminOffice } from "@/components/admin-office/admin-office";
 
 type AdminDashboardProps = {
   userEmail: string;
@@ -43,7 +43,7 @@ export function AdminDashboard({
 
         <Separator />
 
-        <OfficeBoard />
+        <AdminOffice />
       </div>
     </div>
   );
