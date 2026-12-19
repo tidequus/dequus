@@ -2,7 +2,7 @@ import { cn } from "cn";
 
 type IconProps = { className?: string };
 
-/** 데쿠스 로고의 용 머리. 배경이 있는 원 안에 넣어 쓴다. */
+/** TIDEQUUS 로고의 용 머리. 배경이 있는 원 안에 넣어 쓴다. */
 export function DragonIcon({ className }: IconProps) {
   return (
     <svg aria-hidden="true" viewBox="18 46 246 246" className={className}>
@@ -43,7 +43,7 @@ export function MagnifierIcon({ className }: IconProps) {
   );
 }
 
-/** 데쿠스 로고의 말 머리. 갈기 색(maneClassName)으로 프로젝트를 구분한다. */
+/** TIDEQUUS 로고의 말 머리. 갈기 색(maneClassName)으로 프로젝트를 구분한다. */
 export function HorseIcon({ className, maneClassName }: IconProps & { maneClassName: string }) {
   return (
     <svg aria-hidden="true" viewBox="250 46 254 254" className={className}>

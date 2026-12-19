@@ -25,7 +25,7 @@ const RIVETS = Array.from({ length: 12 }, (_, index) => {
   return [180 + 142 * Math.cos(angle), 150 + 142 * Math.sin(angle)];
 });
 
-/** 타이타닉 페이지 맨 위의 소개 영역. 현창 너머 밤바다에 데쿠스 구명튜브가 떠 있다. */
+/** 타이타닉 페이지 맨 위의 소개 영역. 현창 너머 밤바다에 TIDEQUUS 구명튜브가 떠 있다. */
 export function TitanicHero() {
   return (
     <section
@@ -35,7 +35,7 @@ export function TitanicHero() {
       <div className="space-y-5">
         <p className="inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
           <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
-          DEQUUS 실습 프로젝트 01
+          TIDEQUUS 실습 프로젝트 01
         </p>
         <div className="space-y-2">
           <h1 id="titanic-hero-title" className="text-2xl font-extrabold tracking-tight break-keep sm:text-3xl md:text-4xl">

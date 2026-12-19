@@ -40,7 +40,7 @@ const SWEEP_PATH = "M180 150L180 20A130 130 0 0 1 279.6 66.4Z";
 // 렌즈 안으로 흐르는 한강
 const RIVER_PATH = "M0 196C50 176 90 214 140 196S230 170 280 192S340 206 360 196";
 
-/** 서울 CCTV 분석 페이지 맨 위의 소개 영역. 데쿠스 로고가 렌즈 가운데에서 서울을 지켜본다. */
+/** 서울 CCTV 분석 페이지 맨 위의 소개 영역. TIDEQUUS 로고가 렌즈 가운데에서 서울을 지켜본다. */
 export function CctvHero() {
   return (
     <section
@@ -50,7 +50,7 @@ export function CctvHero() {
       <div className="space-y-5">
         <p className="inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
           <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
-          DEQUUS 데이터 프로젝트
+          TIDEQUUS 데이터 프로젝트
         </p>
         <div className="space-y-2">
           <h1 id="cctv-hero-title" className="text-2xl font-extrabold tracking-tight break-keep sm:text-3xl md:text-4xl">

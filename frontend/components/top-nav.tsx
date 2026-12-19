@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { KeyRound, LayoutGrid, Moon, ShieldCheck, Sun, Wrench } from "lucide-react";
+import { KeyRound, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,7 +17,70 @@ import { useAppStore } from "@/store/app-store";
 const ICON_BUTTON_CLASS =
   "size-9 rounded-xl border-border/80 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground";
 
-// 파비콘(데쿠스 심볼)의 용·말 머리로 만든 런처 아이콘 틀. 오른쪽 아래 작은 배지로 기능을 알린다.
+type IconProps = { className: string };
+
+// DEQUUS = Dragon + Equus, 용마(龍馬). 용마가 강에서 지고 나왔다는 하도(河圖)의 점 배열을
+// 런처 아이콘으로 쓴다. 채운 점(양)과 빈 점(음)이 섞인 3×3 배열이다.
+function HadoIcon({ className }: IconProps) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={className}>
+      <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="4.5" r="2" />
+      <circle cx="12" cy="19.5" r="2" />
+      <circle cx="4.5" cy="12" r="2" />
+      <circle cx="19.5" cy="12" r="2" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="5.5" cy="5.5" r="1.3" />
+        <circle cx="18.5" cy="5.5" r="1.3" />
+        <circle cx="5.5" cy="18.5" r="1.3" />
+        <circle cx="18.5" cy="18.5" r="1.3" />
+      </g>
+    </svg>
+  );
+}
+
+// 밤은 용의 시간: 몸을 둥글게 만 용이 초승달이 된다. 등에는 가시, 끝에는 눈.
+function DragonMoonIcon({ className }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M15.5 3.2A9 9 0 1 0 20.8 15.6A7 7 0 0 1 15.5 3.2Z" />
+      <path
+        d="M5.4 6.3L2.6 5.4L4.2 8.1M3.6 10.6L1.4 11.6L3.6 12.8M4.1 15.2L2.4 17.4L4.9 17.2"
+        fill="currentColor"
+      />
+      <circle cx="16.4" cy="17.6" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+// 낮은 말의 시간(午, 한낮): 햇살이 말갈기처럼 한 방향으로 휘날린다.
+function ManeSunIcon({ className }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5C14 4 14.2 5.6 13.4 7.2M19.6 6.2C19.3 8.6 18 9.6 16.3 9.8M20.8 15C18.8 16.2 17.2 16 15.9 14.8M14.9 21.1C13.6 19 13.8 17.4 15 16.2M7.1 20.6C7.1 18.3 8.2 17 9.9 16.6M3 13.6C5 12.6 6.6 12.9 7.7 14.2M4.6 5.5C6.9 5.6 8 6.9 8.3 8.6" />
+    </svg>
+  );
+}
+
+// 파비콘(TIDEQUUS 심볼)의 용·말 머리로 만든 런처 아이콘 틀. 오른쪽 아래 작은 배지로 기능을 알린다.
 const LAUNCHER_TILE_CLASS = "relative flex size-11 items-end justify-center rounded-xl";
 const LAUNCHER_BADGE_CLASS =
   "absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-primary text-primary-foreground";
@@ -28,7 +91,7 @@ export function TopNav() {
   const toggleTheme = useAppStore((state) => state.toggleTheme);
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-background/95 px-6 py-4 backdrop-blur-sm md:px-10">
+    <header className="sticky top-0 z-30 w-full bg-background/95 px-4 py-4 backdrop-blur-sm sm:px-6 md:px-10">
       {/* 상단 바와 본문을 나누는 얇은 선. 양 끝은 흐려진다. */}
       <div
         aria-hidden="true"
@@ -51,7 +114,7 @@ export function TopNav() {
                 title="런처"
                 className={ICON_BUTTON_CLASS}
               >
-                <LayoutGrid aria-hidden="true" className="size-4" />
+                <HadoIcon className="size-[18px]" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={8} className="w-56 rounded-2xl p-2">
@@ -99,9 +162,9 @@ export function TopNav() {
             className={ICON_BUTTON_CLASS}
           >
             {isDark ? (
-              <Sun aria-hidden="true" className="size-4" />
+              <ManeSunIcon className="size-[18px]" />
             ) : (
-              <Moon aria-hidden="true" className="size-4" />
+              <DragonMoonIcon className="size-[18px]" />
             )}
           </Button>
         </div>

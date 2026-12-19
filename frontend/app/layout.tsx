@@ -8,8 +8,19 @@ import { TopNav } from "@/components/top-nav";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
+const SITE_NAME = "TIDEQUUS";
+const SITE_DESCRIPTION = "기술영업을 돕는 AI 에이전트 데쿠스가 있는 TIDEQUUS";
+
 export const metadata: Metadata = {
-  title: "DEQUUS",
+  title: SITE_NAME,
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    url: "https://tidequus.com",
+    siteName: SITE_NAME,
+    // og 이미지가 준비되면 추가: images: [{ url: "/og-image.png", width: 1200, height: 630, alt: SITE_NAME }],
+  },
   icons: {
     icon: [
       { url: "/dequus/dequus-symbol-light.svg", type: "image/svg+xml", media: "(prefers-color-scheme: light)" },
