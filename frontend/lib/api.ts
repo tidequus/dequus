@@ -250,6 +250,33 @@ export type SeoulSessionResponse = {
   allocations: DistrictAllocation[];
 };
 
+// backend/launcher/office/model/office_model.py와 일치해야 한다.
+export type OfficeColor = "orange" | "violet" | "emerald" | "blue" | "coral" | "pink" | "amber";
+
+export type OfficeAgent = { key: string; name: string };
+
+export type OfficeDepartment = {
+  key: string;
+  name: string;
+  color: OfficeColor;
+  agents: OfficeAgent[];
+};
+
+export type OfficeResponse = {
+  title: string;
+  motto: string;
+  summary: {
+    commander_count: number;
+    department_count: number;
+    agent_count: number;
+    infrastructure_count: number;
+  };
+  commander: { name: string; description: string };
+  /** 화면 배치 순서: 위 3개, 가운데 줄 왼쪽·오른쪽, 아래 왼쪽·오른쪽 */
+  departments: OfficeDepartment[];
+  infrastructure: { key: string; name: string; technology: string }[];
+};
+
 export function sendChat(question: string): Promise<ChatResponse> {
   return postJson<ChatResponse>("/chat", { question });
 }
@@ -322,6 +349,10 @@ export function preprocessTitanic(
 
 export function getSeoulCrimeMap(): Promise<CrimeMapResponse> {
   return request<CrimeMapResponse>("/seoul/crime-map");
+}
+
+export function getOffice(): Promise<OfficeResponse> {
+  return request<OfficeResponse>("/office");
 }
 
 export function sendSeoulSession(body: SeoulSessionRequest): Promise<SeoulSessionResponse> {
