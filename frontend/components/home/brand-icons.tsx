@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import Image from "next/image";
 
 type IconProps = { className?: string };
 
@@ -43,24 +43,8 @@ export function MagnifierIcon({ className }: IconProps) {
   );
 }
 
-/** TIDEQUUS 로고의 말 머리. 갈기 색(maneClassName)으로 프로젝트를 구분한다. */
-export function HorseIcon({ className, maneClassName }: IconProps & { maneClassName: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="250 46 254 254" className={className}>
-      <path
-        className={cn("stroke-8 [stroke-linejoin:round]", maneClassName)}
-        d="M360 92 C396 62 438 70 464 98 C448 98 440 100 434 104 C464 116 484 142 490 174 C476 164 466 162 458 164 C480 188 490 220 486 252 C476 238 466 232 458 232 C470 260 470 290 460 316 C446 296 420 270 404 240 Z"
-      />
-      <path
-        className="fill-[#0B1640] stroke-[#0B1640] stroke-8 [stroke-linejoin:round] dark:fill-white dark:stroke-white"
-        d="M362 62 C344 78 336 98 336 116 C316 134 304 164 294 196 C286 216 270 228 267 248 C264 270 280 284 299 282 C312 281 320 272 334 268 C348 265 358 270 363 282 C364 308 340 334 318 362 C302 384 296 404 296 428 L420 400 C452 350 452 262 430 196 C418 160 400 134 380 118 C380 98 374 78 362 62 Z"
-      />
-      <g className="fill-white stroke-white dark:fill-[#0B1640] dark:stroke-[#0B1640]">
-        <path d="M278 259C292 261 302 257 310 249" fill="none" strokeWidth="8" strokeLinecap="round" />
-        <circle cx="288" cy="234" r="5" stroke="none" />
-        <circle cx="340" cy="186" r="14" stroke="none" />
-      </g>
-      <circle cx="336" cy="184" r="6" className="fill-[#0B1640] dark:fill-white" />
-    </svg>
-  );
+/** 공식 2D 로고의 말 머리 그림. 갈기 색(variant)으로 메뉴를 구분한다 (public/brand/horse-head-{variant}.webp).
+ * navy: 피처작업 전용 검은말(짙은 남색 몸통·은회색 갈기). 흰말 3색은 서비스(타이타닉·CCTV·Persona)용. */
+export function HorseIcon({ className, variant }: IconProps & { variant: "orange" | "mint" | "violet" | "navy" }) {
+  return <Image src={`/brand/horse-head-${variant}.webp`} alt="" aria-hidden="true" width={256} height={256} draggable={false} className={className} />;
 }

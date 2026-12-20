@@ -1,29 +1,16 @@
 /* 관리자 사무실 2D 화면 전용 움직임.
-   패럴랙스 값(--tilt-x, --tilt-y, --shift-x, --shift-y)은 office-2d.tsx가 stage 요소에 직접 넣는다 (React 상태 없음). */
+   그림 카드와 명패는 기울이거나 확대하지 않는다 (글씨·그림이 흐려지지 않게).
+   패럴랙스 값(--shift-x, --shift-y)은 office-2d.tsx가 stage 요소에 직접 넣고, 액자 바깥 배경(구름·빛 입자)만 움직인다. */
 
 .stage {
-  --tilt-x: 0deg;
-  --tilt-y: 0deg;
   --shift-x: 0;
   --shift-y: 0;
 }
 
-/* 액자 카드: 마우스 쪽으로 살짝 기운다 (최대 ±5.5°) */
-.card {
-  transform: perspective(1200px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
-  transition: transform 0.3s ease-out;
-  will-change: transform;
-}
-
-/* 그림은 반대쪽으로 조금, 명패는 같은 쪽으로 더 크게 움직여 층이 나뉘어 보이게 한다. */
-.imageLayer {
-  transform: translate3d(calc(var(--shift-x) * -6px), calc(var(--shift-y) * -6px), 0) scale(1.03);
-  transition: transform 0.3s ease-out;
-}
-
-.plateLayer {
-  transform: translate3d(calc(var(--shift-x) * 10px), calc(var(--shift-y) * 10px), 0);
-  transition: transform 0.3s ease-out;
+/* 액자 바깥 배경: 마우스 반대쪽으로 살짝 움직여 그림 카드가 떠 보이게 한다. */
+.backdropLayer {
+  transform: translate3d(calc(var(--shift-x) * -14px), calc(var(--shift-y) * -14px), 0);
+  transition: transform 0.4s ease-out;
 }
 
 .cloud {
@@ -45,9 +32,7 @@
 }
 
 /* 동작 줄이기 (기기 설정 또는 화면 버튼): 모든 움직임을 멈춘다. */
-.still .card,
-.still .imageLayer,
-.still .plateLayer {
+.still .backdropLayer {
   transform: none;
   transition: none;
 }

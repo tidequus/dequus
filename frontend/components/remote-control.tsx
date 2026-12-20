@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Mail } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { House, Mail } from "lucide-react";
 import { MailDialog } from "@/components/mail-dialog";
 import { RemoteToolMenus } from "@/components/remote-tool-menus";
 
@@ -15,6 +17,10 @@ const MANE_PATH = "M0 8C30 2 50 12 80 7S130 2 160 8S210 13 240 7S290 2 320 8S360
 
 export function RemoteControl() {
   const [mailOpen, setMailOpen] = useState(false);
+  // 일반 페이지: 홈 · 개발 도구 · SNS · 문의 / 관리자 페이지(/admin…): AI 도구 · 개발 도구 · SNS · 문의
+  const pathname = usePathname();
+  const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isHome = pathname === "/";
 
   return (
     <>
@@ -30,7 +36,24 @@ export function RemoteControl() {
         </svg>
         <div className="bg-card px-4 pt-0.5 pb-1.5">
           <div className="mx-auto grid max-w-md grid-cols-4">
-            <RemoteToolMenus tabClass={REMOTE_TAB_CLASS} pillClass={REMOTE_PILL_CLASS} />
+            {!isAdmin && (
+              <Link
+                href="/"
+                aria-current={isHome ? "page" : undefined}
+                data-state={isHome ? "open" : "closed"}
+                className={REMOTE_TAB_CLASS}
+              >
+                <span className={REMOTE_PILL_CLASS}>
+                  <House aria-hidden="true" className="size-5" />
+                </span>
+                <span>홈</span>
+              </Link>
+            )}
+            <RemoteToolMenus
+              tabClass={REMOTE_TAB_CLASS}
+              pillClass={REMOTE_PILL_CLASS}
+              menus={isAdmin ? ["ai", "dev", "sns"] : ["dev", "sns"]}
+            />
             <button
               type="button"
               data-state={mailOpen ? "open" : "closed"}

@@ -117,8 +117,8 @@ export function TitanicHero() {
             <circle cx="50" cy="50" r="49" fill="none" strokeWidth="1.2" className="stroke-border" />
           </svg>
           <div className="absolute inset-0 flex items-center justify-center">
-            <Image src="/dequus/dequus-symbol-light.svg" alt="" width={76} height={64} className="w-[50%] dark:hidden" />
-            <Image src="/dequus/dequus-symbol-dark.svg" alt="" width={76} height={64} className="hidden w-[50%] dark:block" />
+            {/* 공식 2D 로고(TIDEQUUS_logo_2D)의 용·흰말 심볼. 라이트·다크 모두 같은 그림 */}
+            <Image src="/brand/tidequus-symbol-2d.webp" alt="" width={498} height={384} className="w-[50%] h-auto" />
           </div>
         </div>
       </div>

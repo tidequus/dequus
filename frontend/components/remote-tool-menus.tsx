@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-type MenuId = "ai" | "dev" | "sns";
+export type MenuId = "ai" | "dev" | "sns";
 
 type ToolLink = {
   name: string;
@@ -361,12 +361,13 @@ const TOOL_CATEGORIES: ToolCategory[] = [
   },
 ];
 
-export function RemoteToolMenus({ tabClass, pillClass }: { tabClass: string; pillClass: string }) {
+/** menus: 보여 줄 메뉴와 순서 (일반 페이지는 개발 도구·SNS, 관리자 페이지는 AI 도구까지) */
+export function RemoteToolMenus({ tabClass, pillClass, menus }: { tabClass: string; pillClass: string; menus: MenuId[] }) {
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
 
   return (
     <>
-      {TOOL_CATEGORIES.map((category) => {
+      {TOOL_CATEGORIES.filter((category) => menus.includes(category.id)).map((category) => {
         const isOpen = openMenu === category.id;
         return (
           <DropdownMenu

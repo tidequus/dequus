@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { DEPARTMENT_COLORS, agentIdentity, type AgentKind, type DepartmentName, type OfficeAgent } from "./agents";
@@ -19,20 +19,14 @@ type Office2DProps = {
   onClearSelection: () => void;
 };
 
-/** 명패를 얼굴(position_percent)에서 머리 위로 띄우는 높이 (그림 높이 대비 %, 꼬리 끝 기준).
- * 그림에서 얼굴 점부터 머리 끝까지가 말 약 2~3%, 용은 왕관까지 약 4%, 서버실은 랙 위쪽 기준. */
-const PLATE_LIFT: Record<AgentKind, number> = { agent: 3.6, orchestrator: 5.4, infra: 6 };
-
-/** 옆 캐릭터 머리를 가리는 명패만 몸통을 옆으로 민다 (명패 너비 대비 비율). 꼬리는 제자리에서 캐릭터를 가리킨다.
- * 데스크톱 화면 측정으로 정한 값. */
-const PLATE_NUDGE: Partial<Record<string, number>> = {
-  patent_checker: 0.3,
-  data_cleaner: -0.1,
-  saju_reader: 0.3,
+/** 캐릭터 클릭 영역 (그림 대비 %). 얼굴(position_percent) 기준으로 가로 w, 세로 h, 가운데를 오른쪽 dx·아래 dy만큼 옮긴다.
+ * 흰말은 머리~책상, 용은 왕관~꼬리, 서버실은 서버 랙을 덮는다. 그림과 같은 % 단위라 화면 크기가 바뀌어도 어긋나지 않는다.
+ * 새 사무실 그림(office-2d.webp)에서 이웃 캐릭터 영역과 겹치지 않게 재서 정한 값. */
+const HOTSPOT: Record<AgentKind, { w: number; h: number; dx: number; dy: number }> = {
+  agent: { w: 7, h: 8.8, dx: 0, dy: 0.9 },
+  orchestrator: { w: 11.5, h: 15, dx: 1.8, dy: 2.3 },
+  infra: { w: 22, h: 14, dx: 2, dy: 0 },
 };
-
-/** 카드가 마우스 쪽으로 기우는 최대 각도 */
-const MAX_TILT_DEG = 5.5;
 
 /** 떠다니는 빛 입자: [left %, top %, 지름 px, 주기 s, 지연 s] */
 const PARTICLES: readonly (readonly [number, number, number, number, number])[] = [
@@ -46,23 +40,26 @@ const PARTICLES: readonly (readonly [number, number, number, number, number])[] 
   [60, 94, 4, 7.8, 1.4],
 ];
 
-/** 빛 구슬이 지나가는 길: office-2d-clouds.jpg 바닥에 그려진 점선 길의 꺾이는 지점 (그림 기준 % 좌표).
- * 그림에서 바닥 점선(따뜻한 크림색) 픽셀만 골라 좌표를 땄다. 선은 그리지 않고 빛 구슬만 이 길을 따라 움직인다.
- * 인프라실은 바닥 점선 길이 없어 빼고, 운영실은 위에서 두 갈래(Y자)라 갈래마다 하나씩 둔다.
- * 점선 길 중 명패가 덮는 구간(용마·카피라이터·사주 풀이·프론트엔드 명패 아래)은 빼고 보이는 구간만 지나간다.
- * dur: 길이에 맞춘 한 바퀴 시간(초). */
+/** 빛 구슬이 지나가는 길: office-2d.webp 바닥에 그려진 점선 길 (그림 기준 % 좌표).
+ * 점선을 크게 확대해 점 하나하나의 중심을 따라 좌표를 땄고, 그림에 그려진 동그란 빛 점(갈림길·중간 점)도 지나가게 했다.
+ * 선은 그리지 않고 빛 구슬만 움직인다. 명패가 덮는 구간(총괄 에이전트·사주 풀이·프론트엔드 명패 아래)과
+ * 용 뿔에 닿는 구간은 뺐다. dur: 길이에 맞춘 한 바퀴 시간(초, 같은 속도로 흐르게). */
 const FLOW_ROUTES: readonly { key: string; department: DepartmentName; path: string; dur: number }[] = [
-  { key: "operations-left", department: "운영실", path: "M50 32.6 L50 24.1 L46.6 22.1", dur: 2.4 },
-  { key: "operations-right", department: "운영실", path: "M50 32.6 L50 24.1 L54.5 21.2", dur: 2.4 },
-  { key: "research", department: "리서치실", path: "M40.7 39.7 L37.3 37.9", dur: 1.6 },
-  { key: "engineering", department: "공학실", path: "M61.2 38.5 L63.4 37.5", dur: 1.2 },
-  { key: "sales", department: "영업실", path: "M42.6 60.2 L37.6 58.4", dur: 1.6 },
-  { key: "creative", department: "크리에이티브실", path: "M43.2 59.9 L40.9 61.1", dur: 1.2 },
-  { key: "data", department: "데이터실", path: "M57.3 60.2 L60.2 60.9 L63.4 59.0", dur: 1.8 },
-  { key: "development", department: "개발실", path: "M57.3 60.2 L61.5 62.5 L61.65 69.3 L78.8 78.4", dur: 4.2 },
+  { key: "operations-left", department: "운영실", path: "M50.68 28.44 L50.68 21.55 L46.24 19.22", dur: 2.5 },
+  { key: "operations-right", department: "운영실", path: "M50.68 28.44 L50.68 21.55 L54.97 19.37", dur: 2.5 },
+  { key: "west", department: "영업실", path: "M42.55 38 L36.01 34.5", dur: 1.5 },
+  { key: "east", department: "데이터실", path: "M59.74 37.06 L65.47 34.03", dur: 1.3 },
+  { key: "creative", department: "크리에이티브실", path: "M43.13 56.72 L41.16 57.73 L36.58 55.63", dur: 1.5 },
+  { key: "development", department: "개발실", path: "M57.69 56.49 L60.78 57.89 L65.71 55.17", dur: 1.9 },
+  { key: "development-low", department: "개발실", path: "M60.78 57.89 L62.41 59.18 L62.41 66.05 L81.42 76.92", dur: 6.4 },
 ];
 
-/** 3D를 띄울 수 없거나 2D 보기를 골랐을 때: 구름 사무실 그림 위 position_percent 자리에 명패를 놓는다. */
+/** 강조(마우스 올림·선택) 때 명패 둘레: 확대하지 않고 부서 색 테두리와 그림자만 더한다 (글자가 흐려지지 않게). */
+function plateHighlight(color: string): CSSProperties {
+  return { boxShadow: `0 0 0 1.5px ${color}, 0 4px 12px rgb(20 12 40 / 0.22)` };
+}
+
+/** 관리자 AI 사무실 2D 화면: 사무실 그림 위에 말풍선 자리 명패, 캐릭터 클릭 영역, 빛 구슬을 얹는다. */
 export function Office2D({
   agents,
   selectedCode,
@@ -77,18 +74,17 @@ export function Office2D({
   const frameRef = useRef(0);
   const pointerRef = useRef({ x: 0, y: 0 });
 
-  // 패럴랙스: CSS 변수만 바꾼다. React 상태를 거치지 않으므로 화면 전체가 다시 그려지지 않는다.
-  const applyTilt = (x: number, y: number) => {
+  // 패럴랙스: 액자 바깥 배경(구름·빛 입자)만 움직인다. 그림 카드와 명패는 고정해 항상 선명하게 둔다.
+  // CSS 변수만 바꾸므로 React가 다시 그리지 않는다.
+  const applyShift = (x: number, y: number) => {
     const stage = stageRef.current;
     if (!stage) return;
-    stage.style.setProperty("--tilt-x", `${(-y * MAX_TILT_DEG).toFixed(2)}deg`);
-    stage.style.setProperty("--tilt-y", `${(x * MAX_TILT_DEG).toFixed(2)}deg`);
     stage.style.setProperty("--shift-x", x.toFixed(3));
     stage.style.setProperty("--shift-y", y.toFixed(3));
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    // 터치는 탭·스크롤과 헷갈리지 않게 기울이지 않는다.
+    // 터치는 탭·스크롤과 헷갈리지 않게 움직이지 않는다.
     if (reduceMotion || event.pointerType !== "mouse") return;
     const rect = event.currentTarget.getBoundingClientRect();
     pointerRef.current = {
@@ -98,14 +94,14 @@ export function Office2D({
     if (frameRef.current) return;
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = 0;
-      applyTilt(pointerRef.current.x, pointerRef.current.y);
+      applyShift(pointerRef.current.x, pointerRef.current.y);
     });
   };
 
   const handlePointerLeave = () => {
     cancelAnimationFrame(frameRef.current);
     frameRef.current = 0;
-    applyTilt(0, 0);
+    applyShift(0, 0);
   };
 
   useEffect(() => {
@@ -113,13 +109,18 @@ export function Office2D({
       cancelAnimationFrame(frameRef.current);
       frameRef.current = 0;
       const stage = stageRef.current;
-      for (const name of ["--tilt-x", "--tilt-y", "--shift-x", "--shift-y"]) stage?.style.removeProperty(name);
+      for (const name of ["--shift-x", "--shift-y"]) stage?.style.removeProperty(name);
     }
     return () => cancelAnimationFrame(frameRef.current);
   }, [reduceMotion]);
 
   const focusCode = hoveredCode ?? selectedCode;
   const focus = focusCode ? agents.find((agent) => agent.code === focusCode)?.position_percent : null;
+
+  const select = (code: string) => (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
+    onSelect(code);
+  };
 
   return (
     <div
@@ -133,58 +134,53 @@ export function Office2D({
           "radial-gradient(ellipse at 50% 38%, var(--card) 0%, var(--background) 55%, color-mix(in oklch, var(--secondary) 85%, var(--primary)) 100%)",
       }}
     >
-      {/* 액자 바깥: 흐린 파스텔 구름 2개와 떠다니는 빛 입자 */}
-      <div
-        aria-hidden="true"
-        className={cn(
-          styles.cloud,
-          "pointer-events-none absolute -top-10 -left-16 h-48 w-72 rounded-full bg-[#f6c9de]/50 blur-3xl dark:bg-[#7bc2b8]/25",
-        )}
-      />
-      <div
-        aria-hidden="true"
-        className={cn(
-          styles.cloud,
-          styles.cloudSlow,
-          "pointer-events-none absolute -right-20 -bottom-12 h-56 w-80 rounded-full bg-[#c9e9df]/55 blur-3xl dark:bg-[#a78bfa]/20",
-        )}
-      />
-      {PARTICLES.map(([left, top, size, duration, delay]) => (
-        <span
-          key={`${left}-${top}`}
-          aria-hidden="true"
-          className={cn(styles.particle, "pointer-events-none absolute rounded-full bg-white/80 shadow-[0_0_10px_rgba(255,255,255,0.9)] dark:bg-[#d8f3ea]/60")}
-          style={{
-            left: `${left}%`,
-            top: `${top}%`,
-            width: size,
-            height: size,
-            animationDuration: `${duration}s`,
-            animationDelay: `${delay}s`,
-          }}
+      {/* 액자 바깥: 흐린 파스텔 구름 2개와 떠다니는 빛 입자. 마우스 반대쪽으로 살짝 움직여 입체감을 준다. */}
+      <div aria-hidden="true" className={cn(styles.backdropLayer, "pointer-events-none absolute inset-0")}>
+        <div
+          className={cn(
+            styles.cloud,
+            "absolute -top-10 -left-16 h-48 w-72 rounded-full bg-[#f6c9de]/50 blur-3xl dark:bg-[#7bc2b8]/25",
+          )}
         />
-      ))}
-
-      <div
-        className={cn(
-          styles.card,
-          "relative mx-auto aspect-square w-full max-w-[680px] overflow-hidden rounded-[28px] bg-[#f3eefc] shadow-xl ring-1 ring-border dark:bg-[#2d5e5c]",
-        )}
-      >
-        <div className={cn(styles.imageLayer, "absolute inset-0")}>
-          <Image
-            src="/dequus/office-2d-clouds.jpg"
-            alt="TIDEQUUS 용마 사무실 그림: 구름 위에 떠 있는 3×3 사무실, 가운데 총괄 용과 둘레 여덟 방의 말 에이전트"
-            fill
-            sizes="(min-width: 768px) 680px, 100vw"
-            className="object-cover dark:[filter:brightness(0.84)_contrast(1.06)_saturate(0.92)]"
-            priority
+        <div
+          className={cn(
+            styles.cloud,
+            styles.cloudSlow,
+            "absolute -right-20 -bottom-12 h-56 w-80 rounded-full bg-[#c9e9df]/55 blur-3xl dark:bg-[#a78bfa]/20",
+          )}
+        />
+        {PARTICLES.map(([left, top, size, duration, delay]) => (
+          <span
+            key={`${left}-${top}`}
+            className={cn(styles.particle, "absolute rounded-full bg-white/80 shadow-[0_0_10px_rgba(255,255,255,0.9)] dark:bg-[#d8f3ea]/60")}
+            style={{
+              left: `${left}%`,
+              top: `${top}%`,
+              width: size,
+              height: size,
+              animationDuration: `${duration}s`,
+              animationDelay: `${delay}s`,
+            }}
           />
-        </div>
+        ))}
+      </div>
+
+      {/* 그림 카드: 기울이거나 확대하지 않는다 (글씨·그림이 흐려지지 않게). */}
+      {/* @container: 명패 글자 크기를 그림 너비에 맞춰(cqw) 바꾸기 위해 카드를 기준 상자로 둔다. 비율은 그림(1222×1287) 그대로 */}
+      <div className="@container relative mx-auto aspect-[1222/1287] w-full max-w-[680px] overflow-hidden rounded-[28px] bg-[#f3eefc] shadow-xl ring-1 ring-border dark:bg-[#2d5e5c]">
+        <Image
+          src="/dequus/office-2d.webp"
+          alt="TIDEQUUS AI 사무실 그림: 구름 위 3×3 사무실, 가운데 원탁의 파란 용 총괄과 둘레 방의 흰말 직원들"
+          fill
+          sizes="(min-width: 768px) 680px, 100vw"
+          className="object-cover dark:[filter:brightness(0.84)_contrast(1.06)_saturate(0.92)]"
+          priority
+        />
 
         {/* 그림 바닥의 점선 길을 따라 흐르는 빛 구슬 (선 자체는 그림에 이미 있어 그리지 않는다) */}
         {!reduceMotion && (
-          <svg aria-hidden="true" viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 size-full">
+          // preserveAspectRatio="none": 그림이 정사각형이 아니므로(1222×1287) % 좌표가 그림과 정확히 겹치게 늘인다.
+          <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full">
             {FLOW_ROUTES.map((route, index) => {
               const color = DEPARTMENT_COLORS[route.department];
               return (
@@ -199,7 +195,7 @@ export function Office2D({
           </svg>
         )}
 
-        {/* 스포트라이트: 마우스를 올리거나 고른 명패 주변만 밝게 */}
+        {/* 스포트라이트: 마우스를 올리거나 고른 캐릭터 주변만 밝게 */}
         <div
           aria-hidden="true"
           className={cn("pointer-events-none absolute inset-0 transition-opacity duration-300", focus ? "opacity-100" : "opacity-0")}
@@ -212,36 +208,71 @@ export function Office2D({
           }
         />
 
+        {/* 캐릭터 클릭 영역: 캐릭터 위에 마우스를 올리면 강조되고, 누르면 명패를 누른 것과 같은 정보 창이 뜬다.
+            키보드는 명패로 고르므로 Tab 순서에서는 뺀다. */}
+        <div className="absolute inset-0">
+          {agents.map((agent) => {
+            if (!agent.position_percent) return null;
+            const box = HOTSPOT[agent.kind];
+            const isActive = hoveredCode === agent.code || selectedCode === agent.code;
+            return (
+              <button
+                key={agent.code}
+                type="button"
+                tabIndex={-1}
+                aria-hidden="true"
+                onClick={select(agent.code)}
+                onMouseEnter={() => onHover(agent.code)}
+                onMouseLeave={() => onHover(null)}
+                className={cn(
+                  "absolute cursor-pointer rounded-[45%] transition-[box-shadow,background-color] duration-200 outline-none",
+                  isActive ? "bg-white/15" : "bg-transparent",
+                )}
+                style={{
+                  left: `${agent.position_percent.x + box.dx - box.w / 2}%`,
+                  top: `${agent.position_percent.y + box.dy - box.h / 2}%`,
+                  width: `${box.w}%`,
+                  height: `${box.h}%`,
+                  boxShadow: isActive ? `0 0 0 2px ${agent.color}, 0 0 18px 2px ${agent.color}` : undefined,
+                }}
+              />
+            );
+          })}
+        </div>
+
         {showNameplates && (
-          <div className={cn(styles.plateLayer, "absolute inset-0")}>
+          // 명패 층 전체는 마우스를 통과시키고(아래 캐릭터 클릭 영역이 받도록) 명패 버튼만 받는다.
+          <div className="pointer-events-none absolute inset-0">
             {agents.map((agent) => {
-              if (!agent.position_percent) return null;
+              if (!agent.label_box) return null;
+              const box = agent.label_box;
               const isSelected = selectedCode === agent.code;
               const isHovered = hoveredCode === agent.code;
-              const nudge = PLATE_NUDGE[agent.code];
               return (
-                // 명패는 캐릭터 얼굴(position_percent)에서 머리 위로 띄우고, 꼬리(▼)가 캐릭터를 가리킨다.
+                // 그림에 그려진 말풍선 자리(label_box)에 올바른 이름의 명패를 정확히 겹친다 (그림 속 오타 가리기).
+                // 위치·크기를 그림 대비 %로 주고 가운데 맞춤도 flex로 해서 transform 없이 선명하게 그린다.
                 <div
                   key={agent.code}
-                  className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center"
+                  className="absolute flex items-center justify-center"
                   style={{
-                    left: `${agent.position_percent.x}%`,
-                    top: `${agent.position_percent.y - PLATE_LIFT[agent.kind]}%`,
+                    left: `${box.x}%`,
+                    top: `${box.y}%`,
+                    width: `${box.w}%`,
+                    height: `${box.h}%`,
                     zIndex: isSelected ? 30 : isHovered ? 20 : 10,
                   }}
                 >
                   {isHovered && (
                     // 휴대폰에서는 탭하면 명패가 펼쳐지고 아래 패널에 같은 정보가 나오므로 말풍선은 640px 이상에서만
-                    <div className="pointer-events-none absolute bottom-full mb-1 hidden animate-in rounded-lg bg-primary px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-primary-foreground shadow-md fade-in zoom-in-95 sm:block">
-                      {agentIdentity(agent)}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-full mb-1 hidden justify-center sm:flex">
+                      <div className="animate-in rounded-lg bg-primary px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-primary-foreground shadow-md fade-in">
+                        {agentIdentity(agent)}
+                      </div>
                     </div>
                   )}
                   <button
                     type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onSelect(agent.code);
-                    }}
+                    onClick={select(agent.code)}
                     onMouseEnter={() => onHover(agent.code)}
                     onMouseLeave={() => onHover(null)}
                     onFocus={() => onHover(agent.code)}
@@ -249,39 +280,25 @@ export function Office2D({
                     aria-pressed={isSelected}
                     aria-label={`${agent.role} (${agentIdentity(agent)})`}
                     className={cn(
-                      // 휴대폰에서는 작은 핀이라 보이지 않는 여백으로 누를 자리를 넓힌다.
-                      "group -m-2 flex origin-bottom flex-col items-center p-2 outline-none transition-transform sm:m-0 sm:p-0",
-                      (isHovered || isSelected) && "scale-110",
+                      // 말풍선을 완전히 덮도록 불투명 바탕 + 최소 크기 = 말풍선 크기. 글자가 더 길면 양옆으로 넓어진다.
+                      "pointer-events-auto flex h-full min-w-full items-center justify-center gap-[0.5cqw] rounded-full border-[1.5px] px-[0.8cqw] leading-none font-bold whitespace-nowrap outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "text-[10px] sm:text-[length:1.45cqw]",
+                      isSelected ? "text-[#1b1433]" : "text-[#1c2a6b] dark:text-foreground",
+                      !isSelected && (isHovered ? "bg-white dark:bg-[#2d5e5c]" : "bg-[#fdfcff] dark:bg-[#2d5e5c]"),
                     )}
+                    style={{
+                      borderColor: agent.color,
+                      backgroundColor: isSelected ? agent.color : undefined,
+                      ...(isHovered || isSelected ? plateHighlight(agent.color) : null),
+                    }}
                   >
                     <span
-                      className={cn(
-                        "flex items-center rounded-full border text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm backdrop-blur-md group-focus-visible:ring-3 group-focus-visible:ring-ring/50 sm:gap-1 sm:px-2 sm:py-0.5 sm:text-[10px]",
-                        // 640px 미만: 고른 명패만 하는 일을 펼치고, 나머지는 부서 색 점 핀
-                        isSelected ? "gap-1 px-1.5 py-px text-[#1b1433]" : "p-[2px] bg-card/90 text-foreground",
-                      )}
-                      style={{
-                        borderColor: agent.color,
-                        backgroundColor: isSelected ? agent.color : undefined,
-                        transform: nudge ? `translateX(${nudge * 100}%)` : undefined,
-                      }}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={cn("size-1.5 shrink-0 rounded-full sm:size-2", !isSelected && styles.pulse)}
-                        style={{ backgroundColor: isSelected ? "#ffffff" : agent.color }}
-                      />
-                      <span className={isSelected ? undefined : "hidden sm:inline"}>{agent.role}</span>
-                    </span>
-                    {/* 꼬리: 명패와 같은 색의 작은 마름모 아래 절반 */}
-                    <span
                       aria-hidden="true"
-                      className={cn(
-                        "-mt-[3px] size-1.5 rotate-45 border-r border-b sm:-mt-1 sm:size-2",
-                        isSelected ? "" : "bg-card/90 backdrop-blur-md",
-                      )}
-                      style={{ borderColor: agent.color, backgroundColor: isSelected ? agent.color : undefined }}
+                      className={cn("size-[5px] shrink-0 rounded-full sm:size-[1.2cqw]", !isSelected && styles.pulse)}
+                      style={{ backgroundColor: isSelected ? "#ffffff" : agent.color }}
                     />
+                    {/* 640px 미만: 고른 명패만 하는 일을 펼치고, 나머지는 부서 색 점만 (말풍선 자리는 그대로 덮는다) */}
+                    <span className={isSelected ? undefined : "hidden sm:inline"}>{agent.role}</span>
                   </button>
                 </div>
               );

@@ -105,8 +105,8 @@ export function CctvHero() {
           </g>
         </svg>
         <div className="absolute top-1/2 left-1/2 flex aspect-square w-[30%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background">
-          <Image src="/dequus/dequus-symbol-light.svg" alt="" width={76} height={64} className="w-[68%] dark:hidden" />
-          <Image src="/dequus/dequus-symbol-dark.svg" alt="" width={76} height={64} className="hidden w-[68%] dark:block" />
+          {/* 공식 2D 로고(TIDEQUUS_logo_2D)의 용·흰말 심볼. 라이트·다크 모두 같은 그림 */}
+          <Image src="/brand/tidequus-symbol-2d.webp" alt="" width={498} height={384} className="w-[68%] h-auto" />
         </div>
       </div>
     </section>
