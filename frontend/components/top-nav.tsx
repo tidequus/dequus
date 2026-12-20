@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { KeyRound, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,10 +13,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DragonIcon, HorseIcon } from "@/components/home/brand-icons";
 import { HomeLogo } from "@/components/home/home-logo";
+import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
 
+// 홈 시안처럼 둥근 흰 버튼에 은은한 그림자 (다크 모드는 반투명 흰색).
 const ICON_BUTTON_CLASS =
-  "size-9 rounded-xl border-border/80 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground";
+  "size-10 rounded-full border-white/80 bg-white/70 text-[#4a4970] shadow-[0_6px_16px_rgba(90,70,160,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] hover:bg-white hover:text-[#22203f] dark:border-white/20 dark:bg-white/10 dark:text-foreground dark:shadow-[0_6px_16px_rgba(0,20,20,0.35)] dark:hover:bg-white/15";
 
 type IconProps = { className: string };
 
@@ -89,14 +92,23 @@ export function TopNav() {
   const isLoggedIn = useAppStore((state) => Boolean(state.userEmail));
   const isDark = useAppStore((state) => state.theme !== "light");
   const toggleTheme = useAppStore((state) => state.toggleTheme);
+  // 홈 화면은 시안처럼 상단 바와 본문 배경이 이어지게 구분선과 바탕을 그리지 않는다.
+  const isHome = usePathname() === "/";
 
   return (
-    <header className="sticky top-0 z-30 w-full bg-background/95 px-4 py-4 backdrop-blur-sm sm:px-6 md:px-10">
+    <header
+      className={cn(
+        "sticky top-0 z-30 w-full px-4 py-4 sm:px-6 md:px-10",
+        isHome ? "bg-[#f3effe] dark:bg-background" : "bg-background/95 backdrop-blur-sm",
+      )}
+    >
       {/* 상단 바와 본문을 나누는 얇은 선. 양 끝은 흐려진다. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-ring/50 to-transparent"
-      />
+      {!isHome && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-ring/50 to-transparent"
+        />
+      )}
       <nav
         aria-label="상단 네비게이션"
         className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_1fr] items-center"
@@ -137,9 +149,9 @@ export function TopNav() {
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
                   <Link href="/features">
-                    <span className={`${LAUNCHER_TILE_CLASS} bg-violet-100 dark:bg-[#3b3560]`}>
+                    <span className={`${LAUNCHER_TILE_CLASS} bg-slate-100 dark:bg-[#3a4458]`}>
                       <span className="flex size-full items-end justify-center overflow-hidden rounded-xl">
-                        <HorseIcon className="size-[88%]" maneClassName="fill-violet-400 stroke-violet-400" />
+                        <HorseIcon className="size-[92%]" variant="navy" />
                       </span>
                       <span className={LAUNCHER_BADGE_CLASS}>
                         <Wrench aria-hidden="true" className="size-3 stroke-primary-foreground" />
