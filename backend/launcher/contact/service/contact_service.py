@@ -11,7 +11,7 @@ from ...mail.service.mail_service import (
 
 # 문의 메일 발송에 필요한 환경변수. 서버 시작 때 validate_contact_config()로 확인한다.
 #   RESEND_API_KEY     Resend API 키 (Sending access)
-#   CONTACT_TO_EMAIL   받는 주소 (dequus@tidequus.com, Cloudflare 이메일 라우팅이 운영자 메일함으로 전달)
+#   CONTACT_TO_EMAIL   받는 주소 (tidequus@tidequus.com, Cloudflare 이메일 라우팅이 운영자 메일함으로 전달)
 #   CONTACT_FROM_EMAIL 보내는 주소. Resend에서 인증한 도메인 주소 (예: DEQUUS <no-reply@tidequus.com>)
 REQUIRED_ENV = ("RESEND_API_KEY", "CONTACT_TO_EMAIL", "CONTACT_FROM_EMAIL")
 SUBJECT = "[TIDEQUUS] 문의 메일"
