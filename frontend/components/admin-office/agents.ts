@@ -28,7 +28,7 @@ export type OfficeAgent = {
   color: string;
   route: string;
   kind: AgentKind;
-  /** 2D 그림(office-3d.jpg) 위 명패 위치. 아직 그림에 없으면 null */
+  /** 2D 그림(office-2d-clouds.jpg) 위 명패 위치. 아직 그림에 없으면 null */
   position_percent: PositionPercent | null;
   /** 3D 장면 자리. 아직 그림에 없으면 null */
   seat: AgentSeat | null;
@@ -311,7 +311,13 @@ export function findAgent(code: string): OfficeAgent | undefined {
   return AGENTS.find((agent) => agent.code === code);
 }
 
-/** 명패·버튼에 쓰는 이름. 별명이 없으면 하는 일 */
+/** 상세 패널·들어가기 버튼에 쓰는 이름. 별명이 없으면 하는 일 */
 export function agentLabel(agent: OfficeAgent): string {
   return agent.nickname ?? agent.role;
+}
+
+/** 명패 말풍선: "별명 · 부서" (예: 나래 · 운영실). 별명이 부서 이름과 같으면(인프라실) 부서만 */
+export function agentIdentity(agent: OfficeAgent): string {
+  const name = agentLabel(agent);
+  return name === agent.department ? agent.department : `${name} · ${agent.department}`;
 }

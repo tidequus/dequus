@@ -58,7 +58,8 @@ export function AdminOffice() {
   const systemReduceMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false);
   const webgl = useSyncExternalStore(subscribeNever, detectWebgl, () => true);
 
-  const [view, setView] = useState<"3d" | "2d">("3d");
+  // 기본 보기는 2D(구름 사무실 그림). 3D는 버튼으로 전환한다.
+  const [view, setView] = useState<"3d" | "2d">("2d");
   const [sceneFailed, setSceneFailed] = useState(false);
   const [userReduceMotion, setUserReduceMotion] = useState(false);
   const [showNameplates, setShowNameplates] = useState(true);
@@ -128,7 +129,7 @@ export function AdminOffice() {
           "relative overflow-hidden rounded-3xl border border-border shadow-sm",
           mode === "3d"
             ? "h-[60svh] min-h-[360px] bg-card sm:h-[70svh] sm:min-h-[520px]"
-            : "mx-auto aspect-square w-full max-w-3xl bg-white",
+            : "w-full bg-background",
         )}
       >
         {mode === "3d" ? (
@@ -147,8 +148,12 @@ export function AdminOffice() {
           <Office2D
             agents={SEATED_AGENTS}
             selectedCode={selectedCode}
+            hoveredCode={hoveredCode}
             showNameplates={showNameplates}
+            reduceMotion={reduceMotion}
+            onHover={setHoveredCode}
             onSelect={setSelectedCode}
+            onClearSelection={closePanel}
           />
         )}
 

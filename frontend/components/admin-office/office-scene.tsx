@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { cn } from "@/lib/utils";
-import { DEPARTMENT_COLORS, ROOM_CELLS, agentLabel, type DepartmentName, type OfficeAgent } from "./agents";
+import { DEPARTMENT_COLORS, ROOM_CELLS, agentIdentity, type DepartmentName, type OfficeAgent } from "./agents";
 import {
   ModelKit,
   createDesk,
@@ -613,7 +613,7 @@ export function OfficeScene({
                 <div className="flex -translate-x-1/2 -translate-y-full flex-col items-center">
                   {isHovered && (
                     <div className="mb-1 animate-in rounded-lg bg-primary px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-primary-foreground shadow-md fade-in zoom-in-95">
-                      {agent.role}
+                      {agentIdentity(agent)}
                     </div>
                   )}
                   <button
@@ -624,23 +624,38 @@ export function OfficeScene({
                     onFocus={() => onHover(agent.code)}
                     onBlur={() => onHover(null)}
                     aria-pressed={isSelected}
-                    aria-label={`${agentLabel(agent)} (${agent.role})`}
+                    aria-label={`${agent.role} (${agentIdentity(agent)})`}
                     className={cn(
-                      "pointer-events-auto flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shadow-sm backdrop-blur-md transition-transform duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                      isSelected ? "text-[#1b1433]" : "border-border bg-card/90 text-foreground",
+                      "group pointer-events-auto flex origin-bottom flex-col items-center outline-none transition-transform duration-150",
                       isHovered && "-translate-y-0.5 scale-110",
                     )}
-                    style={{
-                      backgroundColor: isSelected ? agent.color : undefined,
-                      borderColor: isSelected || isHovered ? agent.color : undefined,
-                    }}
                   >
                     <span
+                      className={cn(
+                        "flex items-center gap-1 rounded-full border px-1.5 py-px text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm backdrop-blur-md group-focus-visible:ring-3 group-focus-visible:ring-ring/50",
+                        isSelected ? "text-[#1b1433]" : "border-border bg-card/90 text-foreground",
+                      )}
+                      style={{
+                        backgroundColor: isSelected ? agent.color : undefined,
+                        borderColor: isSelected || isHovered ? agent.color : undefined,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: isSelected ? "#ffffff" : agent.color }}
+                      />
+                      {agent.role}
+                    </span>
+                    {/* 꼬리(▼): 명패가 어느 캐릭터인지 가리킨다 */}
+                    <span
                       aria-hidden="true"
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: isSelected ? "#ffffff" : agent.color }}
+                      className={cn("-mt-[3px] size-1.5 rotate-45 border-r border-b", isSelected ? "" : "border-border bg-card/90")}
+                      style={{
+                        backgroundColor: isSelected ? agent.color : undefined,
+                        borderColor: isSelected || isHovered ? agent.color : undefined,
+                      }}
                     />
-                    {agentLabel(agent)}
                   </button>
                 </div>
               </div>
