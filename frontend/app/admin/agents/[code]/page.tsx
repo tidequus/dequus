@@ -14,6 +14,7 @@ export function generateStaticParams() {
 // 이미 만들어진 화면이 있는 에이전트는 그 화면으로 가는 링크를 함께 보여 준다.
 const EXISTING_PAGES: Record<string, { href: string; label: string }> = {
   mail_manager: { href: "/admin/mail", label: "메일 관리 열기" },
+  persona_manager: { href: "/admin/persona", label: "페르소나 관리 열기" },
 };
 
 export default async function AgentPage({ params }: { params: Promise<{ code: string }> }) {

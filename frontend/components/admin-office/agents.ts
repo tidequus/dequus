@@ -110,8 +110,8 @@ const AGENT_SOURCES: AgentSource[] = [
     seat: { x: 1.5, z: 1.2, facing: -0.2 },
   },
   {
-    code: "news_watcher",
-    role: "뉴스 감시",
+    code: "persona_manager",
+    role: "페르소나",
     nickname: "파수",
     department: "리서치실",
     kind: "agent",
@@ -331,6 +331,7 @@ const AGENT_SOURCES: AgentSource[] = [
 // 이미 만들어진 화면이 있는 에이전트는 "준비 중" 페이지를 거치지 않고 그 화면으로 바로 간다.
 const READY_ROUTES: Partial<Record<string, string>> = {
   mail_manager: "/admin/mail",
+  persona_manager: "/admin/persona",
 };
 
 export const AGENTS: OfficeAgent[] = AGENT_SOURCES.map((agent) => ({
