@@ -13,7 +13,7 @@ app.add_middleware(
 try:
     from launcher.feature.controller.feature_controller import router as feature_router
 except ImportError:
-    from backend.launcher.feature.controller.feature_controller import router as feature_router
+    from backend.spokes.launcher.feature.controller.feature_controller import router as feature_router
 
 try:
     from cctv.controller.cctv_controller import router as cctv_router
