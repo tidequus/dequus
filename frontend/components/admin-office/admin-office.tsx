@@ -1,14 +1,22 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Pause, Play } from "lucide-react";
+import { Box, Layers, MousePointer2, Move3d, Pause, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { AgentPanel } from "./agent-panel";
 import { DEPARTMENT_COLORS, SEATED_AGENTS, findAgent, type DepartmentName, type OfficeAgent } from "./agents";
 import { Office2D } from "./office-2d";
 
-// 관리자 AI 사무실은 2D 사무실 그림만 제공한다 (3D 보기·전환은 이번 범위에서 뺐다. office-scene.tsx는 복구용으로 남겨 둔다).
+// Three.js는 브라우저에서만 돌고 용량이 커서 /admin에서만 따로 불러온다.
+const OfficeScene = dynamic(() => import("./office-scene").then((module) => module.OfficeScene), {
+  ssr: false,
+  loading: () => (
+    <p className="flex size-full items-center justify-center text-sm text-muted-foreground">3D 사무실을 불러오는 중입니다…</p>
+  ),
+});
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -23,16 +31,43 @@ function getReducedMotion() {
   return window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
+let webglSupported: boolean | null = null;
+
+function detectWebgl() {
+  if (webglSupported === null) {
+    try {
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+      webglSupported = context !== null;
+      context?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {
+      webglSupported = false;
+    }
+  }
+  return webglSupported;
+}
+
+function subscribeNever() {
+  return () => {};
+}
+
 const DEPARTMENTS = Object.entries(DEPARTMENT_COLORS) as [DepartmentName, string][];
 
 export function AdminOffice() {
   const router = useRouter();
   const systemReduceMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false);
+  const webgl = useSyncExternalStore(subscribeNever, detectWebgl, () => true);
 
+  // 기본 보기는 2D(구름 사무실 그림). 3D는 버튼으로 전환한다.
+  const [view, setView] = useState<"3d" | "2d">("2d");
+  const [sceneFailed, setSceneFailed] = useState(false);
   const [userReduceMotion, setUserReduceMotion] = useState(false);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [hoveredCode, setHoveredCode] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState(0);
 
+  const can3d = webgl && !sceneFailed;
+  const mode = can3d ? view : "2d";
   const reduceMotion = systemReduceMotion || userReduceMotion;
   const selected = selectedCode ? (findAgent(selectedCode) ?? null) : null;
 
@@ -63,20 +98,77 @@ export function AdminOffice() {
             {reduceMotion ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
             {systemReduceMotion ? "기기에서 동작 줄임" : reduceMotion ? "동작 켜기" : "동작 줄이기"}
           </Button>
+          {can3d && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setView(mode === "3d" ? "2d" : "3d")}>
+              {mode === "3d" ? <Layers aria-hidden="true" /> : <Box aria-hidden="true" />}
+              {mode === "3d" ? "2D 보기" : "3D 보기"}
+            </Button>
+          )}
+          {mode === "3d" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSelectedCode(null);
+                setResetToken((value) => value + 1);
+              }}
+            >
+              <RotateCcw aria-hidden="true" />
+              처음 시점으로
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="relative w-full overflow-hidden rounded-3xl border border-border bg-background shadow-sm">
-        <Office2D
-          agents={SEATED_AGENTS}
-          selectedCode={selectedCode}
-          hoveredCode={hoveredCode}
-          showNameplates
-          reduceMotion={reduceMotion}
-          onHover={setHoveredCode}
-          onSelect={setSelectedCode}
-          onClearSelection={closePanel}
-        />
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-3xl border border-border shadow-sm",
+          mode === "3d"
+            ? "h-[60svh] min-h-[360px] bg-card sm:h-[70svh] sm:min-h-[520px]"
+            : "w-full bg-background",
+        )}
+      >
+        {mode === "3d" ? (
+          <OfficeScene
+            agents={SEATED_AGENTS}
+            selectedCode={selectedCode}
+            hoveredCode={hoveredCode}
+            showNameplates
+            reduceMotion={reduceMotion}
+            resetToken={resetToken}
+            onHover={setHoveredCode}
+            onSelect={setSelectedCode}
+            onUnavailable={() => setSceneFailed(true)}
+          />
+        ) : (
+          <Office2D
+            agents={SEATED_AGENTS}
+            selectedCode={selectedCode}
+            hoveredCode={hoveredCode}
+            showNameplates
+            reduceMotion={reduceMotion}
+            onHover={setHoveredCode}
+            onSelect={setSelectedCode}
+            onClearSelection={closePanel}
+          />
+        )}
+
+        {mode === "3d" && (
+          <p className="pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-3 rounded-2xl border border-border bg-card/85 px-3 py-2 text-[11px] text-muted-foreground backdrop-blur-md lg:flex">
+            <span className="flex items-center gap-1">
+              <Move3d aria-hidden="true" className="size-3.5" />
+              드래그 회전 · 휠 확대/축소
+            </span>
+            <span aria-hidden="true" className="opacity-40">
+              |
+            </span>
+            <span className="flex items-center gap-1">
+              <MousePointer2 aria-hidden="true" className="size-3.5" />
+              캐릭터·명패 클릭
+            </span>
+          </p>
+        )}
 
         {/* 640px 이상: 그림 오른쪽 위에 겹쳐 띄운다. */}
         {panel && <div className="absolute top-4 right-4 z-40 hidden w-80 sm:block">{panel}</div>}
@@ -84,6 +176,10 @@ export function AdminOffice() {
 
       {/* 휴대폰: 그림 아래에 띄운다. */}
       {panel && <div className="sm:hidden">{panel}</div>}
+
+      {mode === "3d" && (
+        <p className="text-xs text-muted-foreground lg:hidden">한 손가락으로 돌리고, 두 손가락으로 확대하고, 캐릭터나 명패를 탭해 고릅니다.</p>
+      )}
 
       <ul aria-label="부서 색" className="flex flex-wrap gap-x-3 gap-y-1.5">
         {DEPARTMENTS.map(([name, color]) => (
