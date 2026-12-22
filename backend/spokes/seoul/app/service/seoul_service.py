@@ -7,15 +7,15 @@ import numpy as np
 from ...domain.builder.allocation_builder import AllocationBuilder
 from ...domain.model.seoul_model import SeoulModel
 from ...domain.model.seoul_session_model import SeoulSessionRequest
-from ...domain.strategy.allocation_strategy import AllocationStrategy
-from ...domain.strategy.equal_strategy import EqualStrategy
-from ...domain.strategy.genetic_strategy import GeneticStrategy
-from ...domain.strategy.greedy_strategy import GreedyStrategy
-from ...domain.strategy.integer_programming_strategy import IntegerProgrammingError, IntegerProgrammingStrategy
-from ...domain.strategy.proportional_strategy import ProportionalStrategy
-from ...domain.strategy.weighted_strategy import WeightedStrategy
+from ...domain.strategies.allocation_strategy import AllocationStrategy
+from ...domain.strategies.equal_strategy import EqualStrategy
+from ...domain.strategies.genetic_strategy import GeneticStrategy
+from ...domain.strategies.greedy_strategy import GreedyStrategy
+from ...domain.strategies.integer_programming_strategy import IntegerProgrammingError, IntegerProgrammingStrategy
+from ...domain.strategies.proportional_strategy import ProportionalStrategy
+from ...domain.strategies.weighted_strategy import WeightedStrategy
 
-MERGE_PATH = Path(__file__).resolve().parent.parent / "data" / "derived_data" / "_merge.csv"
+MERGE_PATH = Path(__file__).resolve().parents[2] / "data" / "derived_data" / "_merge.csv"
 
 # 화면의 배분 전략 선택 상자와 같은 순서
 STRATEGIES: dict[str, AllocationStrategy] = {

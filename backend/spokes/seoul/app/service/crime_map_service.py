@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 MERGE_PATH = DATA_DIR / "derived_data" / "_merge.csv"
 GEO_PATH = DATA_DIR / "geo_data" / "seoul.json"
 
