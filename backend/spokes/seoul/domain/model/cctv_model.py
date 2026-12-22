@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "cctv.xlsx"
+DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "cctv.xlsx"
 
 # 엑셀 3번째 줄(0부터 2)이 헤더: 순번, 구분, 2015년 ~ 2025년
 HEADER_ROW = 2

@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from backend.spokes.seoul.app.service import gmap_service
 from backend.spokes.seoul.app.service.gmap_service import API_KEY_ENV, POLICE_STATIONS, GMapError, GMapService
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
 def fake_response(body: dict):

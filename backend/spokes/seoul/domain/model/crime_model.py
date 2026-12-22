@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "crime.csv"
+DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "crime.csv"
 
 # 1번째 줄이 한글 헤더, 2번째 줄(0부터 1)은 영문 코드 헤더(yr, signgu, ...)라 건너뛴다
 CODE_HEADER_ROW = 1

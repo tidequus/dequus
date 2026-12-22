@@ -91,5 +91,5 @@ if __name__ == "__main__":
     from dotenv import load_dotenv
 
     # backend/.env의 GOOGLE_MAPS_API_KEY를 읽는다 (FastAPI 실행 시에는 main.py가 읽는다)
-    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+    load_dotenv(Path(__file__).resolve().parents[4] / ".env")
     sys.exit(main())
