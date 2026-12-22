@@ -33,8 +33,8 @@ LAYOUT: dict[str, tuple[str, ...]] = {
     "use_cases/ports": ("{name}_input_port.py", "{name}_output_port.py", "{name}_repository_port.py"),
     "use_cases/ports/input": ("{name}_use_case.py",),
     "use_cases/ports/output": (),
-    "tests": (),
 }
+TESTS_DIR = "tests"  # created only with --tests, when the feature has something to test
 
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 DATA_DIRS = {"data", "derived_data", "geo_data"}
@@ -81,8 +81,9 @@ def resolve_target(root: Path, target: str) -> Path:
     return resolved
 
 
-def scaffold(backend: Path, target: Path) -> tuple[list[Path], list[Path]]:
+def scaffold(backend: Path, target: Path, with_tests: bool = False) -> tuple[list[Path], list[Path]]:
     name = target.name
+    layout = {**LAYOUT, TESTS_DIR: ()} if with_tests else LAYOUT
 
     # Every folder from backend/ (exclusive) down to each leaf becomes a package, parents first.
     directories: list[Path] = []
@@ -90,7 +91,7 @@ def scaffold(backend: Path, target: Path) -> tuple[list[Path], list[Path]]:
         if parent != Path("."):
             directories.append(backend / parent)
     directories.append(target)
-    for relative in LAYOUT:
+    for relative in layout:
         current = target
         for part in Path(relative).parts:
             current = current / part
@@ -98,7 +99,7 @@ def scaffold(backend: Path, target: Path) -> tuple[list[Path], list[Path]]:
                 directories.append(current)
 
     plan: dict[Path, str] = {directory / "__init__.py": "" for directory in directories}
-    for relative, templates in LAYOUT.items():
+    for relative, templates in layout.items():
         for template in templates:
             file_name = template.format(name=name)
             plan[target / relative / file_name] = class_source(file_name)
@@ -133,12 +134,13 @@ def scaffold(backend: Path, target: Path) -> tuple[list[Path], list[Path]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, help="Existing project-relative folder under backend/, e.g. backend/spokes/abc")
+    parser.add_argument("--tests", action="store_true", help="Also create tests/ (only when there is something to test)")
     parser.add_argument("--root", type=Path, help="Explicit project root (optional, for testing)")
     args = parser.parse_args()
     try:
         root = (args.root if args.root is not None else project_root()).resolve(strict=True)
         target = resolve_target(root, args.target.strip().strip("/\\"))
-        created, skipped = scaffold((root / "backend").resolve(strict=True), target)
+        created, skipped = scaffold((root / "backend").resolve(strict=True), target, args.tests)
         print(f"Target: {target.relative_to(root).as_posix()}")
         for path in created:
             print(f"CREATED  {path.relative_to(root).as_posix()}")

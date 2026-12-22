@@ -27,7 +27,8 @@ MOVES: dict[str, str] = {
     "service": "use_cases/service",
 }
 KEPT = {"data", "__pycache__"}  # data stays at the feature root, as in titanic and seoul.
-LAYOUT_ROOTS = {"adapter", "domain", "use_cases", "tests"}  # created by dequus-clean
+LAYOUT_ROOTS = {"adapter", "domain", "use_cases"}  # created by dequus-clean
+TESTS_DIR = "tests"  # created here only when test_*.py files are moved into it
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 REVIEW_PATTERN = re.compile(r"^\s*from \.|Path\(__file__\)|parents\[")
 
@@ -66,10 +67,10 @@ def build_plan(target: Path) -> tuple[list[tuple[Path, Path]], list[Path], list[
     folders: list[Path] = []
     unmapped: list[Path] = []
     for item in sorted(target.iterdir()):
-        if item.name in KEPT or item.name in LAYOUT_ROOTS or item.name == "__init__.py":
+        if item.name in KEPT or item.name in LAYOUT_ROOTS or item.name in (TESTS_DIR, "__init__.py"):
             continue
         if item.is_file() and item.suffix == ".py" and item.name.startswith("test_"):
-            moves.append((item, target / "tests" / item.name))
+            moves.append((item, target / TESTS_DIR / item.name))
         elif item.is_dir() and item.name in MOVES:
             destination = target / MOVES[item.name]
             folders.append(destination)

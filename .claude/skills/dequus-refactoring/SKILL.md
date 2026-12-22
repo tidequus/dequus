@@ -28,7 +28,7 @@ disable-model-invocation: true
 | `builder/`, `handler/` | `domain/builder/`, `domain/handler/` |
 | `strategy/`, `strategies/` | `domain/strategies/` |
 | `service/` | `use_cases/service/` |
-| 기능 폴더 바로 아래 `test_*.py` | `tests/` |
+| 기능 폴더 바로 아래 `test_*.py` | `tests/` (옮길 파일이 있을 때만 만든다) |
 | `data/` | 그대로 둔다 (titanic·seoul과 같다) |
 
 - 표에 없는 폴더·파일은 `UNMAPPED`로 보고하고 옮기지 않는다. 위치는 사용자에게 묻는다.
@@ -41,6 +41,7 @@ disable-model-invocation: true
 1. **상태 확인**: `git status --short <경로>`로 대상 파일이 커밋되지 않았는지(`??`, ` M`) 확인한다.
    커밋되지 않은 파일은 옮긴 뒤 git으로 되돌릴 수 없으므로 보고에 적는다.
 2. **뼈대 생성**: `dequus-clean` 스크립트를 실행한다. 이미 있는 파일은 건드리지 않는다.
+   `--tests`는 붙이지 않는다. `tests/`는 4단계에서 옮길 `test_*.py`가 있을 때만 `refactor.py`가 만든다.
    ```
    python .claude/skills/dequus-clean/scripts/scaffold.py --target <경로>
    ```
@@ -63,12 +64,14 @@ disable-model-invocation: true
 - 데이터 파일을 옮기거나 지우지 않는다. `.gitignore`는 건드리지 않는다. 데이터 경로가 바뀌어 `.gitignore` 예외가 필요하면 보고에 적는다.
 - `ERROR`가 나오면 스크립트나 폴더를 고쳐서 우회하지 않는다. 원인을 알리고 멈춘다.
 - 새로 만드는 `.py` 파일은 `dequus-clean`과 같이 파일 이름의 PascalCase 클래스와 빈 생성자만 둔다.
+- **`data/`, `tests/`는 필요할 때만 만든다.** 데이터셋이 없으면 `data/`를 만들지 않고, 테스트할 것(`test_*.py`)이 없으면 `tests/`를 만들지 않는다.
+  이미 있는 `data/`, `tests/`는 지우지 않는다.
 
 ### 검증
 1. `REVIEW`에 나온 줄을 모두 처리했는지 확인한다. `refactor.py`를 다시 실행하면 옮길 파일이 0개여야 한다.
 2. 옮긴 모든 `.py` 모듈이 import되는지 `backend/` 기준으로 확인한다 (`python -c "import <패키지 경로>"`).
 3. 데이터 경로가 가리키는 파일이 실제로 있는지 확인한다.
-4. `tests/`의 테스트를 실행한다. 네트워크나 API 키가 필요한 테스트(`live` 등)는 제외하고, 제외했다고 보고한다.
+4. `tests/`가 있으면 테스트를 실행한다 (없으면 테스트할 것이 없어 실행하지 않았다고 보고한다). 네트워크나 API 키가 필요한 테스트(`live` 등)는 제외하고, 제외했다고 보고한다.
 5. 기능이 `backend/main.py`에 등록되어 있으면 `dequus-backend` 스킬 규칙으로 서버를 띄워 해당 API를 호출한다.
    등록되어 있지 않으면 서버 검증은 하지 않았다고 보고한다.
 6. 옮긴 파일, 고친 줄, 검증 결과, 확인하지 못한 항목을 사유와 함께 보고한다.

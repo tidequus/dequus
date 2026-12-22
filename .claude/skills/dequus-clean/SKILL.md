@@ -22,6 +22,7 @@ disable-model-invocation: true
 ```
 python .claude/skills/dequus-clean/scripts/scaffold.py --target <경로>
 ```
+- `tests/`는 기본으로 만들지 않는다. 테스트할 것이 있을 때만 `--tests`를 붙여 만든다.
 - 출력의 `CREATED`(새로 만든 파일)와 `SKIPPED`(이미 있어서 건드리지 않은 파일)를 그대로 보고한다.
 - `ERROR`가 나오면 아무것도 만들지 않은 상태다. 오류 내용을 알리고 멈춘다. 스크립트나 폴더를 고쳐서 우회하지 않는다.
 
@@ -53,7 +54,7 @@ backend/spokes/abc/
 │   └── ports/             abc_input_port.py, abc_output_port.py, abc_repository_port.py
 │       ├── input/         abc_use_case.py
 │       └── output/
-└── tests/
+└── tests/                 (--tests를 붙였을 때만)
 ```
 - **`__init__.py`**: 위의 모든 폴더에 빈 파일로 만든다. 대상 폴더 자신과, `backend/`와 대상 사이의 상위 폴더(예: `backend/spokes/`)에도 없으면 만든다. `backend/` 자체와 `data` 폴더에는 만들지 않는다.
 - **기본 클래스**: `__init__.py`가 아닌 파일에는 파일 이름을 PascalCase로 바꾼 클래스와 빈 생성자만 둔다.
@@ -63,12 +64,14 @@ backend/spokes/abc/
       def __init__(self):
           pass
   ```
-- 빈 폴더(`grpc`, `websocket`, `constants`, `strategies`, `vos`, `ports/output`, `tests`)는 기능마다 내용이 달라서 `__init__.py`만 둔다.
+- 빈 폴더(`grpc`, `websocket`, `constants`, `strategies`, `vos`, `ports/output`, 만든 경우의 `tests`)는 기능마다 내용이 달라서 `__init__.py`만 둔다.
 
 ## 필수 규칙 (MUST)
 - 이미 있는 파일은 덮어쓰지 않는다. 스크립트는 없는 파일만 만든다.
 - `backend/main.py` 라우터 등록, 데이터 폴더, `.gitignore`는 건드리지 않는다. 필요하면 따로 요청받는다.
 - 생성된 클래스에 요청받지 않은 메서드나 로직을 추가하지 않는다.
+- **`data/`, `tests/`는 필요할 때만 만든다.** 데이터셋이 없으면 `data/`를 만들지 않고, 테스트할 것이 없으면 `tests/`를 만들지 않는다 (`--tests`를 붙이지 않는다).
+  필요한지 판단이 서지 않으면 만들기 전에 사용자에게 묻는다. 이미 있는 `data/`, `tests/`는 지우지 않는다.
 
 ### 검증
 1. 같은 명령을 한 번 더 실행해 모두 `SKIPPED`인지 확인한다 (두 번 실행해도 안전한지).
