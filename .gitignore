@@ -25,8 +25,11 @@ vault/
 # 데이터 폴더
 data/
 # 타이타닉 원본 CSV(약 92KB)는 백엔드 API가 읽으므로 배포에 포함한다.
-!backend/spokes/titanic/data/
-!backend/spokes/seoul/data/
+!backend/spokes/workspace/titanic/data/
+!backend/spokes/workspace/seoul/data/
+!backend/seoul/data/
+!backend/spokes/guest/persona/data/
+!backend/titanic/data/
 
 # 운영체제 / 에디터
 .DS_Store
@@ -78,4 +81,4 @@ ios/Pods/
 cdk.out/
 
 # 머신러닝 결과물
-backend/spokes/titanic/submission.csv
+backend/spokes/workspace/titanic/tests/submission.csv
