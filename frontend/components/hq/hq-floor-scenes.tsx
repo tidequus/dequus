@@ -173,10 +173,10 @@ export function AgentRoom({ me }: { me: HqMe }) {
   const personaManager = findAgent("persona_manager");
   const spots: WalkSpot[] = [
     ...(mailManager
-      ? [{ key: "mail", point: { x: 20, y: 81 }, name: mailManager.nickname ?? mailManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front" } }, href: mailManager.route, note: "메일 화면 열기" } satisfies WalkSpot]
+      ? [{ key: "mail", point: { x: 20, y: 81 }, name: mailManager.nickname ?? mailManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front" } }, href: mailManager.route, note: "메일 화면 열기", wander: true } satisfies WalkSpot]
       : []),
     ...(personaManager
-      ? [{ key: "persona", point: { x: 55, y: 89 }, name: personaManager.nickname ?? personaManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front34" } }, href: personaManager.route, note: "페르소나 화면 열기" } satisfies WalkSpot]
+      ? [{ key: "persona", point: { x: 55, y: 89 }, name: personaManager.nickname ?? personaManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front34" } }, href: personaManager.route, note: "페르소나 화면 열기", wander: true } satisfies WalkSpot]
       : []),
     { key: "agents", point: { x: 70, y: 82.5 }, name: "에이전트들", tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "side" } }, href: "/admin", note: "기존 사무실 열기" },
     { key: "address_book", point: { x: 36, y: 85 }, name: "주소록", tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "address_book" }, href: "/admin/mail/address-book", note: "주소록 열기" },

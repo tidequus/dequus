@@ -13,6 +13,16 @@ export type FloorArt = {
   walkArea: readonly (readonly [number, number])[];
   /** 내 캐릭터가 처음 서는 곳 (다각형 안) */
   start: WalkPoint;
+  /** 층 조명: 캐릭터 색감을 아주 약하게 맞춘다 */
+  tint: FloorTint;
+};
+
+export type FloorTint = "warm" | "cool";
+
+/** 조명 색 (캐릭터 위에 그림 모양대로 아주 옅게 겹친다). 바꾸려면 여기만 고친다. */
+export const TINT_COLORS: Record<FloorTint, string> = {
+  warm: "rgb(255 168 84 / 0.12)",
+  cool: "rgb(96 150 255 / 0.12)",
 };
 
 /** 1F 공용 로비: 배경만 쓰고 걷지 않는다 */
@@ -25,6 +35,7 @@ export const FLOOR_ARTS: Record<2 | 3 | 4 | 5, FloorArt> = {
     height: 336,
     walkArea: [[70.8, 62.5], [77.5, 62.5], [77.5, 72.6], [91.9, 74.4], [91.9, 82.1], [76.9, 86.3], [70.8, 83.3]],
     start: { x: 82, y: 79 },
+    tint: "warm",
   },
   3: {
     src: "/hq/v1/floors/floor-3.webp",
@@ -35,6 +46,7 @@ export const FLOOR_ARTS: Record<2 | 3 | 4 | 5, FloorArt> = {
       [71, 81], [77.5, 80.7], [77.5, 84], [59.4, 91.5], [46.9, 98], [29.4, 97], [7.5, 86.7],
     ],
     start: { x: 38, y: 95 },
+    tint: "warm",
   },
   4: {
     src: "/hq/v1/floors/floor-4.webp",
@@ -45,6 +57,7 @@ export const FLOOR_ARTS: Record<2 | 3 | 4 | 5, FloorArt> = {
       [76.9, 79.2], [64.4, 89.6], [46.9, 94.2], [29.4, 90.9], [7.5, 83.8],
     ],
     start: { x: 50, y: 89 },
+    tint: "cool",
   },
   5: {
     src: "/hq/v1/floors/floor-5.webp",
@@ -55,5 +68,6 @@ export const FLOOR_ARTS: Record<2 | 3 | 4 | 5, FloorArt> = {
       [77.5, 88], [64.4, 90], [51.9, 96], [34.4, 95.3], [19.4, 88], [8.1, 86],
     ],
     start: { x: 42, y: 91.5 },
+    tint: "cool",
   },
 };
