@@ -93,6 +93,21 @@ export function findWalkRoute(art: FloorArt, from: WalkPoint, to: WalkPoint): Wa
   return route;
 }
 
+/** 돌아다니는 에이전트의 다음 목적지: 지금 위치에서 너무 멀지 않은 영역 안의 임의의 점. 못 찾으면 null */
+export function randomNearbyPoint(art: FloorArt, from: WalkPoint, maxPx: number): WalkPoint | null {
+  const xs = art.walkArea.map(([x]) => x);
+  const ys = art.walkArea.map(([, y]) => y);
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const candidate = {
+      x: Math.min(...xs) + Math.random() * (Math.max(...xs) - Math.min(...xs)),
+      y: Math.min(...ys) + Math.random() * (Math.max(...ys) - Math.min(...ys)),
+    };
+    const distance = distancePx(art, from, candidate);
+    if (distance >= 30 && distance <= maxPx && isInsideWalkArea(art, candidate)) return candidate;
+  }
+  return null;
+}
+
 /** 방향키 한 번에 가는 거리 (그림 픽셀) */
 export const KEY_STEP_PX = 14;
 

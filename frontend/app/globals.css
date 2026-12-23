@@ -127,3 +127,21 @@
     @apply font-sans;
     }
 }
+/* 본사 걷는 방 캐릭터 움직임 (components/hq/walk/hq-walk-room.tsx). 동작 줄이기 설정에서는 motion-safe로 쓰지 않는다. */
+@keyframes hq-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.015, 0.975); }
+}
+@keyframes hq-hop {
+  0%, 50%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-6%) rotate(-3deg); }
+  75% { transform: translateY(-6%) rotate(3deg); }
+}
+@keyframes hq-shadow-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes hq-shadow-hop {
+  0%, 50%, 100% { transform: scale(1); opacity: 1; }
+  25%, 75% { transform: scale(0.72); opacity: 0.6; }
+}
