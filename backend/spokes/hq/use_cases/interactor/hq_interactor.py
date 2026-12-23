@@ -119,8 +119,8 @@ class HqInteractor:
             raise AuthzNotFoundError(NOT_FOUND)
         return row
 
-    def _members(self, office_ids: list[str], now: datetime) -> dict[str, list[dict]]:
-        """사무실별 공개 구성원 정보 (유효한 배정만, 활성 프로필·에이전트만)."""
+    def _members(self, office_ids: list[str], now: datetime, viewer_id: str | None = None) -> dict[str, list[dict]]:
+        """사무실별 공개 구성원 정보 (유효한 배정만, 활성 프로필·에이전트만). is_me는 보는 사람 본인인지 (걷는 방에서 내 자리를 빼려고)."""
         rows = self.repository.list_office_assignments(office_ids)
         active = [row for row in rows if self.mapper.to_assignment(row).is_active(now)]
         user_ids = sorted({row["principal_id"] for row in active if row["principal_type"] == "user"})
@@ -150,6 +150,7 @@ class HqInteractor:
             else:
                 continue
             member["character"] = characters.get((row["principal_type"], row["principal_id"]))
+            member["is_me"] = row["principal_type"] == "user" and row["principal_id"] == viewer_id
             result[row["scope_office_id"]].append(member)
         return result
 
@@ -241,7 +242,7 @@ class HqInteractor:
         can_manage = self.authz.can_manage_floor(principal, floor_number, now)
         rows = [row for row in self.repository.list_offices(floor_number) if row["is_active"] or can_manage]
         viewable = {str(row["id"]) for row in rows if self.authz.can_act(principal, "view", office_ref(row), now)}
-        members = self._members(sorted(viewable), now)
+        members = self._members(sorted(viewable), now, principal.principal_id)
         items = [
             self._office_item(row, is_locked=str(row["id"]) not in viewable, members=members.get(str(row["id"])))
             for row in rows
@@ -257,7 +258,7 @@ class HqInteractor:
             raise AuthzNotFoundError(NOT_FOUND)
         if not self.authz.can_act(principal, "view", ref, now):
             raise AuthzForbiddenError("이 사무실에 들어갈 권한이 없습니다.")
-        members = self._members([ref.id], now)[ref.id]
+        members = self._members([ref.id], now, principal.principal_id)[ref.id]
         return {"office": self._office_item(row, is_locked=False, members=members), "members": members}
 
     def create_office(self, access_token: str, request: dict) -> dict:

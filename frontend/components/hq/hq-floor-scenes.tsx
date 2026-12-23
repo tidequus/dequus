@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { ArrowRight, BookUser, Check, Database, Lock, ShieldCheck, X } from "lucide-react";
-import type { HqMe, HqOffice, HqOfficeDetail, HqOfficeList } from "@/lib/hq-api";
+import type { HqMe, HqMember, HqOffice, HqOfficeDetail, HqOfficeList } from "@/lib/hq-api";
 import { findAgent } from "@/components/admin-office/agents";
 import { HqCharacterView, HqMessage, HqNameTag, nameTagColor } from "./hq-common";
 import { NAME_TAG_COLORS, type OfficeType } from "./hq-types";
 import { OfficialCharacter, type OfficialArt } from "./official-character";
 import { useHqData } from "./use-hq-data";
-import { FLOOR4_PLAN } from "./walk/floor-plan";
+import { FLOOR2_PLAN, FLOOR3_PLAN, FLOOR4_PLAN, FLOOR5_PLAN, type FloorPlan } from "./walk/floor-plan";
 import { HqWalkRoom, type WalkSpot } from "./walk/hq-walk-room";
 
 // 2~5층 장면. 구성원·자리 정보는 서버(/hq/offices/{key})가 허락한 공개 필드만 그린다 (이메일 없음).
@@ -17,11 +17,9 @@ const SEAT_OFFICE: Record<number, { office_type: OfficeType; name: string }> = {
   2: { office_type: "collaboration_room", name: "회원 라운지" },
   3: { office_type: "project", name: "팀 작업장" },
 };
-// 그림이 겹치지 않게 한 화면에 그리는 빈자리 최대 수 (2F 정원 30)
-const MAX_DRAWN_SEATS = 30;
 
 /** 2F 회원 라운지 · 3F 팀 작업장: 사무실 구성원을 자리 격자에 앉힌다. 작은 화면에서는 목록으로 바꾼다. */
-export function MemberSeats({ floorNumber, list }: { floorNumber: 2 | 3; list: HqOfficeList }) {
+export function MemberSeats({ floorNumber, list, me }: { floorNumber: 2 | 3; list: HqOfficeList; me: HqMe }) {
   const target = SEAT_OFFICE[floorNumber];
   const office = list.items.find((item) => item.office_type === target.office_type && item.is_active) ?? null;
 
@@ -36,18 +34,38 @@ export function MemberSeats({ floorNumber, list }: { floorNumber: 2 | 3; list: H
       </HqMessage>
     );
   }
-  return <SeatGrid office={office} withOwnerSeat={floorNumber === 3} />;
+  return <SeatGrid office={office} floorNumber={floorNumber} me={me} />;
 }
 
-function SeatGrid({ office, withOwnerSeat }: { office: HqOffice; withOwnerSeat: boolean }) {
+/** 걷는 방에 구성원을 자리 순서대로 앉힌다. 나는 걸어 다니므로 자리에서 뺀다. 자리보다 많은 회원은 목록에만 보인다. */
+function seatSpots(plan: FloorPlan, members: HqMember[], withOwnerSeat: boolean): WalkSpot[] {
+  const spots: WalkSpot[] = members
+    .filter((member) => !member.is_me)
+    .slice(0, plan.seats?.length ?? 0)
+    .map((member, index) => ({
+      key: `seat-${index}`,
+      cell: (plan.seats ?? [])[index],
+      name: member.character_name,
+      tagColor: nameTagColor(member.character),
+      figure: { kind: "member", character: member.character },
+    }));
+  if (withOwnerSeat && plan.ownerSeat) {
+    spots.push({ key: "owner", cell: plan.ownerSeat, name: "용이", tagColor: NAME_TAG_COLORS.sky, figure: { kind: "official", art: { which: "yongi", pose: "front" } } });
+  }
+  return spots;
+}
+
+function SeatGrid({ office, floorNumber, me }: { office: HqOffice; floorNumber: 2 | 3; me: HqMe }) {
+  const withOwnerSeat = floorNumber === 3;
+  const isOwner = me.roles.some((role) => role.role_key === "owner");
+  const plan = floorNumber === 2 ? FLOOR2_PLAN : FLOOR3_PLAN;
   const detail = useHqData<HqOfficeDetail>(`/offices/${encodeURIComponent(office.office_key)}`);
   if (detail.error) return <HqMessage tone="error">{detail.error}</HqMessage>;
   if (!detail.data) return <HqMessage>구성원을 불러오는 중입니다…</HqMessage>;
 
   const members = detail.data.members;
-  // 3F 정원 5명 = 오너 1명(사무실 배정 없음) + 팀원 4명
-  const seated = members.length + (withOwnerSeat ? 1 : 0);
-  const emptySeats = office.capacity === null ? 0 : Math.max(0, Math.min(office.capacity, MAX_DRAWN_SEATS) - seated);
+  // 3F 정원 5명 = 오너 1명(사무실 배정 없음) + 팀원 4명. 오너 본인이 보고 있으면 용이는 걸어 다닌다.
+  const spots = seatSpots(plan, members, withOwnerSeat && !isOwner);
 
   return (
     <section aria-label={`${office.name} 자리`} className="space-y-3 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
@@ -58,37 +76,25 @@ function SeatGrid({ office, withOwnerSeat }: { office: HqOffice; withOwnerSeat: 
         </p>
       </div>
 
-      {/* 넓은 화면: 겹치지 않는 자리 격자 */}
-      <ul aria-label="구성원 자리" className="hidden grid-cols-5 gap-3 sm:grid lg:grid-cols-6">
-        {withOwnerSeat && (
-          <li className="flex flex-col items-center gap-1.5">
-            <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="w-full max-w-24" />
-            <HqNameTag name="용이" color={NAME_TAG_COLORS.sky} />
-          </li>
-        )}
-        {members.map((member, index) => (
-          <li key={`${member.character_name}-${index}`} className="flex flex-col items-center gap-1.5">
-            <HqCharacterView character={member.character} label={`${member.character_name}의 캐릭터`} className="aspect-square w-full max-w-24" />
-            <HqNameTag name={member.character_name} color={nameTagColor(member.character)} />
-          </li>
-        ))}
-        {Array.from({ length: emptySeats }, (_, index) => (
-          <li key={`empty-${index}`} aria-hidden="true" className="flex flex-col items-center gap-1.5">
-            <span className="aspect-square w-full max-w-24 rounded-full border-2 border-dashed border-border" />
-            <span className="text-[11px] text-muted-foreground">빈자리</span>
-          </li>
-        ))}
-      </ul>
+      <HqWalkRoom
+        label={`${floorNumber}층 ${office.name}`}
+        plan={plan}
+        character={me.character}
+        isOwner={isOwner}
+        nameTag={isOwner ? "용이" : (me.character_name ?? "나")}
+        tagColor={isOwner ? NAME_TAG_COLORS.sky : nameTagColor(me.character)}
+        spots={spots}
+      />
 
       {/* 작은 화면: 목록 */}
-      <ul aria-label="구성원 목록" className="space-y-2 sm:hidden">
+      <ul aria-label="구성원 목록" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {withOwnerSeat && (
           <SeatRow name="용이" detail="오너" color={NAME_TAG_COLORS.sky}>
             <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="size-12 shrink-0" />
           </SeatRow>
         )}
         {members.map((member, index) => (
-          <SeatRow key={`${member.character_name}-${index}`} name={member.character_name} color={nameTagColor(member.character)} detail={member.job_title}>
+          <SeatRow key={`${member.character_name}-${index}`} name={member.is_me ? `${member.character_name} (나)` : member.character_name} color={nameTagColor(member.character)} detail={member.job_title}>
             <HqCharacterView character={member.character} label={`${member.character_name}의 캐릭터`} className="size-12 shrink-0" />
           </SeatRow>
         ))}
@@ -231,24 +237,22 @@ export function AgentRoom({ me }: { me: HqMe }) {
 /** 5F 총괄 · 데이터 보안실: 오너(나)와 총괄 에이전트는 공식 캐릭터 용이. 데이터·보안 자료는 권한 확인 후 API로만 내려준다. */
 export function OwnerSuite({ me }: { me: HqMe }) {
   const orchestrator = findAgent("orchestrator");
+  const isOwner = me.roles.some((role) => role.role_key === "owner");
+  const spots: WalkSpot[] =
+    orchestrator && me.can_access_admin
+      ? [{ key: "orchestrator", cell: { x: 7, y: 2 }, name: orchestrator.nickname ?? orchestrator.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "yongi", pose: "front34" } }, href: orchestrator.route, note: "총괄 화면 열기" }]
+      : [];
   return (
     <section aria-label="총괄 · 데이터 보안실" className="space-y-4 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
-      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
-        <figure className="flex flex-col items-center gap-2 rounded-3xl border border-border bg-card p-4 text-center">
-          <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="w-full max-w-32" />
-          <HqNameTag name="용이" color={NAME_TAG_COLORS.sky} />
-          <figcaption className="text-sm font-bold">오너 (나)</figcaption>
-        </figure>
-        {orchestrator && me.can_access_admin && (
-          <AgentSeat
-            href={orchestrator.route}
-            art={{ which: "yongi", pose: "front34" }}
-            name={orchestrator.nickname ?? orchestrator.role}
-            role={orchestrator.role}
-            note="총괄 화면 열기"
-          />
-        )}
-      </div>
+      <HqWalkRoom
+        label="5층 총괄 · 데이터 보안실"
+        plan={FLOOR5_PLAN}
+        character={me.character}
+        isOwner={isOwner}
+        nameTag={isOwner ? "용이" : (me.character_name ?? "나")}
+        tagColor={isOwner ? NAME_TAG_COLORS.sky : nameTagColor(me.character)}
+        spots={spots}
+      />
       <div className="flex items-start gap-3 rounded-2xl border border-border bg-background/60 p-4">
         <Database aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
         <p className="text-sm break-keep">
