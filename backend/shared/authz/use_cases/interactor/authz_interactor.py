@@ -47,6 +47,13 @@ class AuthzInteractor:
             assignments=tuple(self.mapper.to_assignment(row) for row in rows),
         )
 
+    def require_owner(self, access_token: str, now: datetime) -> AuthzEntity:
+        """오너만 쓰는 화면·API(/admin 등). 토큰이 없거나 무효면 401, 오너가 아니면 403."""
+        principal = self.authenticate(access_token)
+        if not self.is_owner(principal, now):
+            raise AuthzForbiddenError("오너만 사용할 수 있습니다.")
+        return principal
+
     def require_active(self, principal: AuthzEntity) -> None:
         if principal.status in ("suspended", "left"):
             raise AuthzForbiddenError("접근이 중지된 계정입니다.")
@@ -92,6 +99,11 @@ class AuthzInteractor:
 
     def can_enter_floor(self, principal: AuthzEntity, floor_number: int, now: datetime) -> bool:
         return floor_number in self.accessible_floors(principal, now)
+
+    def can_access_admin(self, principal: AuthzEntity, now: datetime) -> bool:
+        """기존 관리자 화면(/admin과 모든 하위 화면)에 들어갈 수 있는가: 오너만.
+        관리자·부서 책임자는 4F 관리 화면을 쓴다. 로그인만으로는 열리지 않는다."""
+        return self.is_owner(principal, now)
 
     def can_manage_floor(self, principal: AuthzEntity, floor_number: int, now: datetime) -> bool:
         """층에 사무실을 만들거나 고칠 수 있는가 (오너 전체, 관리자는 자기 범위의 1~4F)."""
@@ -142,7 +154,7 @@ class AuthzInteractor:
             if role == "department_manager" and office.floor_number == C.MANAGEMENT_FLOOR and action in C.MANAGEMENT_VIEW_ACTIONS:
                 return True
 
-        # 라운지 공개 기능: 사람이고 유효한 배정이 하나라도 있으면
+        # 라운지 공개 기능: 사람이고 유효한 배정이 하나라도 있으면 (배정이 없는 로그인 계정은 모든 층이 잠긴다)
         if office.office_type == "lounge" and action in C.LOUNGE_ACTIONS and is_user:
             return any(assignment.role_key != "ai_agent" for assignment in active)
         return False

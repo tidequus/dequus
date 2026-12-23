@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import json
 import secrets
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
@@ -11,6 +13,7 @@ try:
     from shared.authz.domain.constants.authz_constants import AuthzConstants as C
     from shared.authz.domain.entities.authz_entity import AuthzEntity, OfficeRef, RoleAssignment
     from shared.authz.domain.entities.authz_error import (
+        AuthzAuthError,
         AuthzConflictError,
         AuthzForbiddenError,
         AuthzNotFoundError,
@@ -23,6 +26,7 @@ except ImportError:
     from backend.shared.authz.domain.constants.authz_constants import AuthzConstants as C
     from backend.shared.authz.domain.entities.authz_entity import AuthzEntity, OfficeRef, RoleAssignment
     from backend.shared.authz.domain.entities.authz_error import (
+        AuthzAuthError,
         AuthzConflictError,
         AuthzForbiddenError,
         AuthzNotFoundError,
@@ -45,6 +49,19 @@ def iso(value: datetime | None) -> str | None:
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def token_expires_at(access_token: str) -> int | None:
+    """JWT 본문의 exp(만료 시각, 초). 서명 확인은 Supabase가 이미 했으므로 만료 시각만 읽는다."""
+    parts = access_token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    exp = payload.get("exp") if isinstance(payload, dict) else None
+    return exp if isinstance(exp, int) else None
 
 
 def office_ref(row: dict) -> OfficeRef:
@@ -149,6 +166,18 @@ class HqInteractor:
             "member_preview": [] if members is None else members[: H.MEMBER_PREVIEW_COUNT],
         }
 
+    # ================================================================ 로그인 세션
+    def start_session(self, access_token: str) -> dict:
+        """토큰을 Supabase로 확인한 뒤 세션 쿠키 유지 시간(토큰 만료까지, 초)을 돌려준다."""
+        principal = self.authz.authenticate(access_token)
+        self.authz.require_active(principal)
+        now = int(self.clock().timestamp())
+        exp = token_expires_at(access_token)
+        expires_in = (exp - now) if exp else H.SESSION_DEFAULT_SECONDS
+        if expires_in <= 0:
+            raise AuthzAuthError("로그인이 만료되었습니다. 다시 로그인해 주세요.")
+        return {"ok": True, "expires_in": min(expires_in, H.SESSION_MAX_SECONDS)}
+
     # ================================================================ 나·층·사무실
     def get_me(self, access_token: str) -> dict:
         principal = self._principal(access_token, require_profile=False)
@@ -180,6 +209,7 @@ class HqInteractor:
             ],
             "accessible_floors": floors,
             "current_floor": current_floor,
+            "can_access_admin": self.authz.can_access_admin(principal, now),
             "character": self._character(character),
         }
 
@@ -189,7 +219,7 @@ class HqInteractor:
         return {"items": [{**floor, "is_locked": floor["floor_number"] not in floors} for floor in H.FLOORS]}
 
     def list_offices(self, access_token: str, floor_number: int) -> dict:
-        principal = self._principal(access_token)
+        principal = self._principal(access_token, require_profile=False)
         now = self.clock()
         if not self.authz.can_enter_floor(principal, floor_number, now):
             raise AuthzNotFoundError(NOT_FOUND)  # 들어갈 수 없는 층은 존재도 알리지 않는다
@@ -204,7 +234,7 @@ class HqInteractor:
         return {"floor_number": floor_number, "can_manage": can_manage, "items": items}
 
     def get_office(self, access_token: str, office_key: str) -> dict:
-        principal = self._principal(access_token)
+        principal = self._principal(access_token, require_profile=False)
         now = self.clock()
         row = self._office_or_404(office_key)
         ref = office_ref(row)

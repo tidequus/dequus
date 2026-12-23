@@ -72,11 +72,33 @@ OWNER_AGENT = agent(floor_assignment("ai_agent", 5, allowed_actions=("enter", "v
         (GUEST, {1}),
         (DATA_AGENT, {3}),
         (OWNER_AGENT, {5}),
-        (user(), set()),
+        (user(), set()),  # 배정이 없는 로그인 사용자(신규 가입자)는 모든 층이 잠긴다
     ],
 )
 def test_accessible_floors_match_policy_table(principal, floors):
     assert authz.accessible_floors(principal, NOW) == floors
+
+
+@pytest.mark.parametrize(
+    ("principal", "expected"),
+    [
+        (OWNER, True),
+        (ADMIN, False),  # 관리자·부서 책임자는 /admin 대신 4F 관리 화면을 쓴다
+        (ADMIN_F2, False),
+        (DEPT_MANAGER, False),
+        (TEAM_LEADER, False),
+        (TEAM_MEMBER, False),
+        (EDU_MEMBER, False),
+        (GUEST, False),
+        (user(), False),  # 로그인만 하고 배정이 없는 사람
+        (user(RoleAssignment("adm-s", "administrator", "global"), status="suspended"), False),
+        (user(RoleAssignment("own-s", "owner", "global"), status="suspended"), False),  # 정지된 오너도 못 들어간다
+        (user(RoleAssignment("own-r", "owner", "global", revoked_at=NOW - timedelta(hours=1))), False),
+        (agent(RoleAssignment("adm-a", "administrator", "global")), False),  # 에이전트는 사람 관리자 화면에 못 들어간다
+    ],
+)
+def test_admin_screen_is_owner_only(principal, expected):
+    assert authz.can_access_admin(principal, NOW) is expected
 
 
 def test_human_never_enters_owner_floor_without_owner_role():
@@ -94,14 +116,30 @@ def test_human_never_enters_owner_floor_without_owner_role():
     ],
 )
 def test_expired_revoked_or_future_assignments_are_ignored(assignment):
+    # 효력 없는 배정은 무시되어 배정 없는 로그인 사용자와 같다 (모든 층 잠김)
     assert authz.accessible_floors(user(assignment), NOW) == set()
+    assert not authz.can_act(user(assignment), "view", DEV, NOW)
 
 
-@pytest.mark.parametrize("status", ["suspended", "left", "none"])
+@pytest.mark.parametrize("status", ["suspended", "left"])
 def test_inactive_accounts_have_no_access(status):
     principal = user(office_assignment("team_member", DEV), status=status)
     assert authz.accessible_floors(principal, NOW) == set()
     assert not authz.can_act(principal, "view", DEV, NOW)
+    assert not authz.can_act(principal, "view", LOUNGE, NOW)
+
+
+@pytest.mark.parametrize("principal", [
+    user(office_assignment("team_member", DEV), status="none"),  # 프로필 없음: 배정이 남아 있어도 효력이 없다
+    user(),  # 프로필은 있지만 배정이 없음
+])
+def test_account_without_role_is_locked_everywhere(principal):
+    assert authz.accessible_floors(principal, NOW) == set()
+    assert not authz.can_act(principal, "view", DEV, NOW)
+    for action in ("enter", "view", "create", "update", "delete", "invite", "delegate", "download"):
+        assert not authz.can_act(principal, action, LOUNGE, NOW)
+    assert not authz.can_manage_floor(principal, 1, NOW)
+    assert not authz.can_access_admin(principal, NOW)
 
 
 # ---------------------------------------------------------------- 사무실 행동 (4.3)
@@ -309,6 +347,7 @@ def test_agent_does_not_inherit_human_permissions():
     for action in ("enter", "update", "delete", "invite", "delegate", "download"):
         assert not authz.can_act(agent_in_dev, action, DEV, NOW)
     assert not authz.can_act(agent_in_dev, "view", LOUNGE, NOW)  # 라운지 공개 기능도 사람만
-    # 사람 주체에 ai_agent 배정이 섞여 있어도 효력이 없다
+    # 사람 주체에 ai_agent 배정이 섞여 있어도 효력이 없다 (배정 없는 로그인 사용자처럼 모든 층 잠김)
     assert authz.accessible_floors(user(office_assignment("ai_agent", DEV, allowed_actions=("view",))), NOW) == set()
+    assert not authz.can_act(user(office_assignment("ai_agent", DEV, allowed_actions=("view",))), "view", DEV, NOW)
 

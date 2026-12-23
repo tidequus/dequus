@@ -6,7 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
@@ -29,12 +29,14 @@ except ImportError:
     from backend.spokes.launcher.contact.use_cases.service.contact_service import validate_contact_config
 
 try:
-    from spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, bearer_token, raise_mail_http_error
+    from shared.authz.adapter.inbound.api.v1.router.authz_router import request_token
+    from spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, raise_mail_http_error
     from spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import router as mail_router
     from spokes.admin.mail.domain.model.mail_model import MailSendRequest, MailSendResponse
     from spokes.admin.mail.use_cases.service.mail_service import MailService
 except ImportError:
-    from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, bearer_token, raise_mail_http_error
+    from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import request_token
+    from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, raise_mail_http_error
     from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import router as mail_router
     from backend.spokes.admin.mail.domain.model.mail_model import MailSendRequest, MailSendResponse
     from backend.spokes.admin.mail.use_cases.service.mail_service import MailService
@@ -93,8 +95,10 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "https://tidequus.com", "https://www.tidequus.com"],
-    allow_methods=["GET", "POST", "PATCH", "PUT"],
-    # Authorization: 관리자 API(/mails)에 로그인 토큰을 보낸다.
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+    # 공통 로그인 세션 쿠키(hq_session)를 주고받는다. 허용 출처를 위처럼 명시했을 때만 켤 수 있다.
+    allow_credentials=True,
+    # Authorization: 관리자 API(/mails)에 로그인 토큰을 보낸다. (공통 세션 쿠키로도 보낼 수 있다)
     allow_headers=["Content-Type", "Authorization"],
 )
 app.include_router(titanic_router)
@@ -260,12 +264,13 @@ def chat(data: Question):
     return {"answer": "해당 정보가 없습니다."}
 
 @app.post("/send-email", response_model=MailSendResponse)
-def send_email(request: MailSendRequest, authorization: str | None = Header(default=None)):
+def send_email(request: MailSendRequest, access_token: str = Depends(request_token)):
     """관리자 메일 쓰기: 메일 관리 화면에서 작성한 메일을 보낸다.
 
     관리자 확인, Resend 발송, Supabase 기록은 MailService.send_mail()이 맡는다.
+    로그인 토큰은 Authorization 헤더 또는 공통 세션 쿠키에서 받는다 (쿠키일 때는 신뢰 출처만 허용).
     """
     try:
-        return MailService().send_mail(bearer_token(authorization), request.to_email, request.subject, request.body)
+        return MailService().send_mail(access_token, request.to_email, request.subject, request.body)
     except MAIL_ERRORS as error:
         raise_mail_http_error(error)

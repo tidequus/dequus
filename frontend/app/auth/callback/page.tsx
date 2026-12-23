@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ApiError, verifyGoogleSession } from "@/lib/api";
+import { startHqSession, takeLoginNext } from "@/lib/hq-api";
 import { useAppStore } from "@/store/app-store";
 
 // Supabase가 #access_token=... 또는 (취소·실패 시) error=... 를 붙여 돌려보낸다.
@@ -45,6 +46,8 @@ export default function AuthCallbackPage() {
       if (!data.ok || !data.user.email) {
         throw new Error("Google 로그인 확인에 실패했습니다.");
       }
+      // 가상 본사 세션 쿠키. 실패해도 기존 관리자 로그인은 그대로 진행하고, /hq 화면이 다시 로그인을 안내한다.
+      await startHqSession(accessToken).catch(() => undefined);
       return { email: data.user.email, accessToken };
     }
 
@@ -52,7 +55,7 @@ export default function AuthCallbackPage() {
       .then(({ email, accessToken: token }) => {
         setUserEmail(email);
         setAccessToken(token);
-        router.replace("/admin");
+        router.replace(takeLoginNext() ?? "/admin");
       })
       .catch((caught: unknown) => {
         if (caught instanceof ApiError) {

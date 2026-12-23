@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  BookUser,
   Inbox,
   Mail,
   PenLine,
@@ -51,7 +52,7 @@ function LoginNotice({ message }: { message: string }) {
     <div className="rounded-xl border border-border p-6 text-center">
       <p className="text-sm text-muted-foreground">{message}</p>
       <Button asChild className="mt-4">
-        <Link href="/login">로그인</Link>
+        <Link href="/login?next=/admin/mail">로그인</Link>
       </Button>
     </div>
   );
@@ -393,6 +394,12 @@ export function MailManager() {
               <PenLine aria-hidden="true" />
               메일 쓰기
             </Button>
+            <Button asChild variant="outline">
+              <Link href="/admin/mail/address-book">
+                <BookUser aria-hidden="true" />
+                주소록
+              </Link>
+            </Button>
           </div>
         </div>
         <Button asChild variant="outline">
@@ -411,9 +418,7 @@ export function MailManager() {
         </p>
       )}
 
-      {!accessToken ? (
-        <LoginNotice message="메일 관리는 관리자 로그인 후 사용할 수 있습니다." />
-      ) : view === "list" ? (
+      {view === "list" ? (
         <MailList accessToken={accessToken} refreshKey={refreshKey} />
       ) : (
         <MailCompose accessToken={accessToken} onSent={handleSent} />

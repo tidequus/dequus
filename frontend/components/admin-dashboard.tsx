@@ -1,4 +1,5 @@
-import { LogOut, MessageSquare } from "lucide-react";
+import Link from "next/link";
+import { Building2, LogOut, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { AdminOffice } from "@/components/admin-office/admin-office";
@@ -33,6 +34,12 @@ export function AdminDashboard({
             <Button type="button" variant="outline" onClick={onOpenChat}>
               <MessageSquare />
               챗봇 열기
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/admin/hq">
+                <Building2 />
+                가상 본사 관리
+              </Link>
             </Button>
             <Button type="button" variant="destructive" onClick={onLogout}>
               <LogOut />

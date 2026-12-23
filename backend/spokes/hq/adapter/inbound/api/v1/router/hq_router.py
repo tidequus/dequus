@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ..schema.hq_schema import (
     AuditLogListResponse,
@@ -21,15 +21,29 @@ from ..schema.hq_schema import (
     RoleAssignmentCreateRequest,
     RoleAssignmentItem,
     RoleAssignmentListResponse,
+    SessionCreateRequest,
+    SessionResponse,
 )
 from ......adapter.outbound.repositories.supabase_hq_repository import SupabaseHqRepository
 from ......use_cases.interactor.hq_interactor import HqInteractor
 
 try:
     from shared.authz.adapter.outbound.repositories.supabase_authz_repository import SupabaseAuthzRepository
+    from shared.authz.adapter.inbound.api.v1.router.authz_router import (
+        clear_session_cookie,
+        request_token,
+        require_trusted_origin,
+        set_session_cookie,
+    )
     from shared.authz.domain.entities.authz_error import AuthzError
 except ImportError:
     from backend.shared.authz.adapter.outbound.repositories.supabase_authz_repository import SupabaseAuthzRepository
+    from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import (
+        clear_session_cookie,
+        request_token,
+        require_trusted_origin,
+        set_session_cookie,
+    )
     from backend.shared.authz.domain.entities.authz_error import AuthzError
 
 # 라우터는 요청 검증, 유스케이스 호출, 예외 → HTTP 상태 변환만 한다.
@@ -41,148 +55,161 @@ def interactor() -> HqInteractor:
     return HqInteractor(SupabaseHqRepository(), SupabaseAuthzRepository())
 
 
-def bearer_token(authorization: str | None) -> str:
-    scheme, _, token = (authorization or "").partition(" ")
-    return token.strip() if scheme.lower() == "bearer" else ""
-
-
 def http_error(error: AuthzError) -> HTTPException:
     return HTTPException(status_code=error.status_code, detail=str(error))
 
 
-@router.get("/me", response_model=MeResponse)
-def get_me(authorization: str | None = Header(default=None)):
+@router.post("/session", response_model=SessionResponse)
+def create_session(request: SessionCreateRequest, http_request: Request, response: Response):
+    require_trusted_origin(http_request)
     try:
-        return interactor().get_me(bearer_token(authorization))
+        result = interactor().start_session(request.access_token)
+    except AuthzError as error:
+        raise http_error(error) from error
+    set_session_cookie(response, http_request, request.access_token, result["expires_in"])
+    return result
+
+
+@router.delete("/session", response_model=OkResponse)
+def delete_session(http_request: Request, response: Response):
+    require_trusted_origin(http_request)
+    clear_session_cookie(response, http_request)
+    return {"ok": True}
+
+
+@router.get("/me", response_model=MeResponse)
+def get_me(access_token: str = Depends(request_token)):
+    try:
+        return interactor().get_me(access_token)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.get("/floors", response_model=FloorListResponse)
-def list_floors(authorization: str | None = Header(default=None)):
+def list_floors(access_token: str = Depends(request_token)):
     try:
-        return interactor().list_floors(bearer_token(authorization))
+        return interactor().list_floors(access_token)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.get("/floors/{floor_number}/offices", response_model=OfficeListResponse)
-def list_offices(floor_number: int, authorization: str | None = Header(default=None)):
+def list_offices(floor_number: int, access_token: str = Depends(request_token)):
     if floor_number not in (1, 2, 3, 4, 5):
         raise HTTPException(status_code=404, detail="요청한 공간을 찾을 수 없습니다.")
     try:
-        return interactor().list_offices(bearer_token(authorization), floor_number)
+        return interactor().list_offices(access_token, floor_number)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.get("/offices/{office_key}", response_model=OfficeDetailResponse)
-def get_office(office_key: str, authorization: str | None = Header(default=None)):
+def get_office(office_key: str, access_token: str = Depends(request_token)):
     try:
-        return interactor().get_office(bearer_token(authorization), office_key)
+        return interactor().get_office(access_token, office_key)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/offices", response_model=OfficeItem, status_code=201)
-def create_office(request: OfficeCreateRequest, authorization: str | None = Header(default=None)):
+def create_office(request: OfficeCreateRequest, access_token: str = Depends(request_token)):
     try:
-        return interactor().create_office(bearer_token(authorization), request.model_dump())
+        return interactor().create_office(access_token, request.model_dump())
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.patch("/offices/{office_key}", response_model=OfficeItem)
-def update_office(office_key: str, request: OfficeUpdateRequest, authorization: str | None = Header(default=None)):
+def update_office(office_key: str, request: OfficeUpdateRequest, access_token: str = Depends(request_token)):
     try:
-        return interactor().update_office(bearer_token(authorization), office_key, request.model_dump())
+        return interactor().update_office(access_token, office_key, request.model_dump())
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.get("/invitations", response_model=InvitationListResponse)
-def list_invitations(authorization: str | None = Header(default=None)):
+def list_invitations(access_token: str = Depends(request_token)):
     try:
-        return interactor().list_invitations(bearer_token(authorization))
+        return interactor().list_invitations(access_token)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/invitations", response_model=InvitationCreateResponse, status_code=201)
-def create_invitation(request: InvitationCreateRequest, authorization: str | None = Header(default=None)):
+def create_invitation(request: InvitationCreateRequest, access_token: str = Depends(request_token)):
     try:
-        return interactor().create_invitation(bearer_token(authorization), request.model_dump())
+        return interactor().create_invitation(access_token, request.model_dump())
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/invitations/accept", response_model=InvitationAcceptResponse)
-def accept_invitation(request: InvitationAcceptRequest, authorization: str | None = Header(default=None)):
+def accept_invitation(request: InvitationAcceptRequest, access_token: str = Depends(request_token)):
     try:
-        return interactor().accept_invitation(bearer_token(authorization), request.invite_token, request.display_name)
+        return interactor().accept_invitation(access_token, request.invite_token, request.display_name)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/invitations/{invitation_id}/approve", response_model=OkResponse)
-def approve_invitation(invitation_id: str, authorization: str | None = Header(default=None)):
+def approve_invitation(invitation_id: str, access_token: str = Depends(request_token)):
     try:
-        return interactor().approve_invitation(bearer_token(authorization), invitation_id)
+        return interactor().approve_invitation(access_token, invitation_id)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/invitations/{invitation_id}/revoke", response_model=OkResponse)
-def revoke_invitation(invitation_id: str, authorization: str | None = Header(default=None)):
+def revoke_invitation(invitation_id: str, access_token: str = Depends(request_token)):
     try:
-        return interactor().revoke_invitation(bearer_token(authorization), invitation_id)
+        return interactor().revoke_invitation(access_token, invitation_id)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.get("/role-assignments", response_model=RoleAssignmentListResponse)
-def list_role_assignments(office_key: str = Query(pattern=OFFICE_KEY), authorization: str | None = Header(default=None)):
+def list_role_assignments(office_key: str = Query(pattern=OFFICE_KEY), access_token: str = Depends(request_token)):
     try:
-        return interactor().list_role_assignments(bearer_token(authorization), office_key)
+        return interactor().list_role_assignments(access_token, office_key)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/role-assignments", response_model=RoleAssignmentItem, status_code=201)
-def create_role_assignment(request: RoleAssignmentCreateRequest, authorization: str | None = Header(default=None)):
+def create_role_assignment(request: RoleAssignmentCreateRequest, access_token: str = Depends(request_token)):
     try:
-        return interactor().create_role_assignment(bearer_token(authorization), request.model_dump())
+        return interactor().create_role_assignment(access_token, request.model_dump())
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/role-assignments/{assignment_id}/revoke", response_model=OkResponse)
-def revoke_role_assignment(assignment_id: str, authorization: str | None = Header(default=None)):
+def revoke_role_assignment(assignment_id: str, access_token: str = Depends(request_token)):
     try:
-        return interactor().revoke_role_assignment(bearer_token(authorization), assignment_id)
+        return interactor().revoke_role_assignment(access_token, assignment_id)
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.put("/me/character", response_model=CharacterSpec)
-def update_my_character(request: MyCharacterUpdateRequest, authorization: str | None = Header(default=None)):
+def update_my_character(request: MyCharacterUpdateRequest, access_token: str = Depends(request_token)):
     try:
-        return interactor().update_my_character(bearer_token(authorization), request.base_key, request.layers.model_dump())
+        return interactor().update_my_character(access_token, request.base_key, request.layers.model_dump())
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.post("/characters/assign", response_model=CharacterSpec)
-def assign_character(request: CharacterAssignRequest, authorization: str | None = Header(default=None)):
+def assign_character(request: CharacterAssignRequest, access_token: str = Depends(request_token)):
     try:
-        return interactor().assign_character(bearer_token(authorization), request.model_dump())
+        return interactor().assign_character(access_token, request.model_dump())
     except AuthzError as error:
         raise http_error(error) from error
 
 
 @router.get("/audit-logs", response_model=AuditLogListResponse)
-def list_audit_logs(limit: int = Query(default=50, ge=1, le=200), authorization: str | None = Header(default=None)):
+def list_audit_logs(limit: int = Query(default=50, ge=1, le=200), access_token: str = Depends(request_token)):
     try:
-        return interactor().list_audit_logs(bearer_token(authorization), limit)
+        return interactor().list_audit_logs(access_token, limit)
     except AuthzError as error:
         raise http_error(error) from error

@@ -276,3 +276,30 @@ AI 에이전트는 사람 계정의 권한을 상속하지 않는다. 에이전�
 - 새 파일: `frontend/app/hq/page.tsx`, `frontend/app/hq/[floor]/page.tsx`, `frontend/components/hq/*` (목업 데이터 포함)
 - 기존 파일 수정: `frontend/components/top-nav.tsx`에 `/hq` 진입 링크 1개 (승인 시)
 - DB·백엔드 변경 없음. 목업 데이터는 3단계에서 실제 API로 바꾸면서 지운다.
+
+## 10. 변경 기록 (2026-12-23, 외관·라운지 통합)
+
+- **로그인 유지**: 로그인 직후 프런트가 `POST /hq/session`으로 토큰을 넘기면, 백엔드가 Supabase로 확인한 뒤
+  `hq_session` 쿠키(httpOnly, SameSite=Lax, https에서 Secure, Path=/hq, 토큰 만료까지·최대 1일)를 만든다.
+  `/hq` API는 Authorization 헤더 또는 이 쿠키로 인증한다. 쿠키로 인증하는 변경 요청(POST·PATCH·PUT·DELETE)과
+  세션 생성·삭제는 신뢰 출처(Origin) 목록(main.py CORS와 같은 값)에서 온 요청만 받는다. 로그아웃은 `DELETE /hq/session`.
+  37행의 "토큰은 Zustand 메모리에만" 방식은 /hq 화면에서는 이 쿠키로 바뀌었다 (기존 관리자·메일 화면은 그대로).
+- **정책 변경 (4장 보완)**: 배정이 없는 로그인 사용자(프로필 없음, status `none`)도 1F 웰컴 라운지에는 들어가
+  **보기만** 할 수 있다 (`enter`, `view`). 라운지 글쓰기·다른 층·관리 기능은 여전히 거부된다. 정지·탈퇴 계정은 라운지도 거부.
+  사람 계정의 5F 차단, AI 에이전트 분리 원칙은 바뀌지 않는다.
+- **비로그인 방문자**: 본사 외관, 층 이름, 회사 소개만 보인다 (프런트 고정 문구). 층 내부 데이터는 401.
+- **공식 캐릭터**: 승인된 시트에서 정면 그림만 무손실로 잘라 `frontend/public/characters/official/v1/`에 둔다.
+  출처·자르기 좌표는 `design/characters/official/README.md`.
+
+## 11. 변경 기록 (2026-12-23, 통합 로그인)
+
+- **공통 세션**: `hq_session` 쿠키 경로를 `/hq` → `/`로 넓혀 가상 본사·관리자·메일 관리 API가 함께 쓴다.
+  쿠키 처리(`request_token`, 신뢰 출처 검사, 쿠키 발급·삭제)는 `backend/shared/authz/adapter/inbound/api/v1/router/authz_router.py`에 모았다.
+  로그아웃(`DELETE /hq/session`)은 `/`와 예전 `/hq` 경로 쿠키를 모두 지운다.
+- **메일 API**(`GET /mails`, `GET /mails/users`, `POST /send-email`): Authorization 헤더 또는 공통 세션 쿠키로 토큰을 받는다.
+  관리자 판정(ADMIN_EMAIL 일치)과 DB RLS는 `MailService` 그대로다. 쿠키로 보내는 발송 요청은 신뢰 출처만 허용한다.
+- **관리자 화면 권한**: `/hq/me`에 서버 판정 `can_access_admin`(오너 또는 유효한 관리자 배정, 정지·탈퇴·에이전트 제외)을 추가했다.
+  `/admin`, `/admin/mail`(주소록 포함)은 이 값이 참일 때만 열린다. `/admin/hq`는 로그인만 확인하고 층·사무실 권한은 서버가 판정한다.
+  로그인했다는 사실만으로는 관리자 화면이 열리지 않는다.
+- **로컬 개발 주의**: Google 로그인은 `FRONTEND_URL`(기본 `http://localhost:5173`)로 돌아온다. 페이지와 API가 각각 localhost / 127.0.0.1이면
+  브라우저가 다른 사이트로 보아 쿠키를 싣지 않으므로, 프런트는 루프백 주소끼리만 API 호스트 이름을 페이지와 맞춘다(`sessionApiBase`).

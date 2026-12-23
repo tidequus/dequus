@@ -2,30 +2,37 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Bot, Lock, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bot, Lock, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { hqApi, hqErrorMessage, type HqFloor, type HqMe, type HqMember, type HqOffice, type HqOfficeDetail, type HqOfficeList } from "@/lib/hq-api";
-import { useAppStore } from "@/store/app-store";
 import { HqCharacterView, HqLoginRequired, HqMessage } from "./hq-common";
 import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
-import { HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS } from "./hq-types";
-import { OfficialCharacterSlot } from "./official-character-slot";
+import { HqLounge } from "./hq-lounge";
+import { FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS } from "./hq-types";
+import { OfficialCharacter } from "./official-character";
 import { useHqData } from "./use-hq-data";
 
 type HqFloorViewProps = { floorNumber: number };
 
 // /hq/[floor]: 층 이동, 사무실 목록, 잠금 화면, 구성원 캐릭터. 잠금·구성원은 백엔드 응답 그대로 그린다.
 export function HqFloorView({ floorNumber }: HqFloorViewProps) {
-  const token = useAppStore((state) => state.accessToken);
-  const me = useHqData<HqMe>(token, "/me");
-  const floors = useHqData<{ items: HqFloor[] }>(token, "/floors");
+  const me = useHqData<HqMe>("/me");
+  const floors = useHqData<{ items: HqFloor[] }>(me.data ? "/floors" : null);
   const floor = floors.data?.items.find((item) => item.floor_number === floorNumber) ?? null;
   const isOpen = floor !== null && !floor.is_locked;
-  const offices = useHqData<HqOfficeList>(token, isOpen ? `/floors/${floorNumber}/offices` : null);
+  const offices = useHqData<HqOfficeList>(isOpen ? `/floors/${floorNumber}/offices` : null);
 
-  if (!token) return <HqLoginRequired />;
+  // 비로그인: 공개 정보(층 이름)만 보여 주고 로그인을 안내한다
+  if (me.unauthorized || floors.unauthorized) {
+    return (
+      <div className="space-y-5">
+        <FloorHeader floorNumber={floorNumber} name={FLOOR_TITLES[floorNumber]} floors={null} />
+        <HqLoginRequired next={`/hq/${floorNumber}`} />
+      </div>
+    );
+  }
   const loadError = me.error ?? floors.error;
   if (loadError) return <HqMessage tone="error">{loadError}</HqMessage>;
   if (!me.data || !floors.data) return <HqMessage>층 정보를 불러오는 중입니다…</HqMessage>;
@@ -36,23 +43,7 @@ export function HqFloorView({ floorNumber }: HqFloorViewProps) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-2">
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/hq">
-              <ArrowLeft aria-hidden="true" />
-              본사 전체 보기
-            </Link>
-          </Button>
-          <h1 className="flex items-center gap-3 text-2xl font-black sm:text-3xl">
-            <span className="rounded-2xl px-3 py-1 text-xl" style={{ backgroundColor: `color-mix(in oklch, ${accent} 28%, transparent)` }}>
-              {floor.floor_number}F
-            </span>
-            {floor.name}
-          </h1>
-        </div>
-        <FloorSwitcher current={floor.floor_number} floors={floors.data.items} />
-      </div>
+      <FloorHeader floorNumber={floor.floor_number} name={floor.name} floors={floors.data.items} />
 
       {!isOpen ? (
         <LockedFloor floorName={floor.name} />
@@ -66,17 +57,30 @@ export function HqFloorView({ floorNumber }: HqFloorViewProps) {
           floorNumber={floor.floor_number}
           accent={accent}
           list={offices.data}
+          me={me.data}
           isOwner={isOwner}
           onChanged={offices.reload}
+          onMeChanged={() => {
+            me.reload();
+            floors.reload();
+          }}
         />
       )}
     </div>
   );
 }
 
-type FloorContentProps = { floorNumber: number; accent: string; list: HqOfficeList; isOwner: boolean; onChanged: () => void };
+type FloorContentProps = {
+  floorNumber: number;
+  accent: string;
+  list: HqOfficeList;
+  me: HqMe;
+  isOwner: boolean;
+  onChanged: () => void;
+  onMeChanged: () => void;
+};
 
-function FloorContent({ floorNumber, accent, list, isOwner, onChanged }: FloorContentProps) {
+function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged, onMeChanged }: FloorContentProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const selected = list.items.find((office) => office.office_key === selectedKey) ?? null;
@@ -84,11 +88,11 @@ function FloorContent({ floorNumber, accent, list, isOwner, onChanged }: FloorCo
 
   return (
     <>
-      {floorNumber === 1 && lounge && <LoungeDesk office={lounge} />}
+      {floorNumber === 1 && lounge && <HqLounge office={lounge} me={me} onMeChanged={onMeChanged} />}
       {floorNumber === 5 && (
-        <section aria-label="브랜드 공간" className="flex flex-wrap gap-3">
-          <OfficialCharacterSlot name="용이" role="오너 공간 연출" />
-          <OfficialCharacterSlot name="마리" role="오너 공간 연출" />
+        <section aria-label="브랜드 공간" className="grid w-full max-w-xs grid-cols-2 gap-3">
+          <OfficialCharacter which="yongi" caption="오너 공간" />
+          <OfficialCharacter which="mari" caption="오너 공간" />
         </section>
       )}
 
@@ -156,11 +160,35 @@ function FloorContent({ floorNumber, accent, list, isOwner, onChanged }: FloorCo
   );
 }
 
-function FloorSwitcher({ current, floors }: { current: number; floors: HqFloor[] }) {
+function FloorHeader({ floorNumber, name, floors }: { floorNumber: number; name: string; floors: HqFloor[] | null }) {
+  const accent = FLOOR_ACCENTS[floorNumber];
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="space-y-2">
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/hq">
+            <ArrowLeft aria-hidden="true" />
+            본사 외관으로
+          </Link>
+        </Button>
+        <h1 className="flex items-center gap-3 text-2xl font-black sm:text-3xl">
+          <span className="rounded-2xl px-3 py-1 text-xl" style={{ backgroundColor: `color-mix(in oklch, ${accent} 28%, transparent)` }}>
+            {floorNumber}F
+          </span>
+          {name}
+        </h1>
+      </div>
+      <FloorSwitcher current={floorNumber} floors={floors} />
+    </div>
+  );
+}
+
+/** floors가 null이면(비로그인) 층 이름은 공개 값으로, 모든 층을 잠김으로 표시한다. */
+function FloorSwitcher({ current, floors }: { current: number; floors: HqFloor[] | null }) {
   return (
     <nav aria-label="층 이동" className="flex gap-1.5 rounded-full border border-border bg-card/80 p-1.5">
       {[...HQ_FLOOR_NUMBERS].reverse().map((floorNumber) => {
-        const floor = floors.find((item) => item.floor_number === floorNumber);
+        const floor = floors?.find((item) => item.floor_number === floorNumber);
         const isCurrent = floorNumber === current;
         const isLocked = floor?.is_locked ?? true;
         return (
@@ -168,7 +196,7 @@ function FloorSwitcher({ current, floors }: { current: number; floors: HqFloor[]
             key={floorNumber}
             href={`/hq/${floorNumber}`}
             aria-current={isCurrent ? "page" : undefined}
-            aria-label={`${floorNumber}층 ${floor?.name ?? ""}${isLocked ? " (잠김)" : ""}`}
+            aria-label={`${floorNumber}층 ${floor?.name ?? FLOOR_TITLES[floorNumber]}${isLocked ? " (잠김)" : ""}`}
             className={cn(
               "relative flex size-10 items-center justify-center rounded-full text-sm font-black transition-colors focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none",
               isCurrent ? "bg-primary text-primary-foreground" : "hover:bg-secondary",
@@ -194,25 +222,6 @@ function LockedFloor({ floorName }: { floorName: string }) {
       <p className="max-w-sm text-sm text-muted-foreground">
         이 층에 들어갈 권한이 없습니다. 층 안의 사무실과 구성원 정보는 표시하지 않습니다. 권한이 필요하면 관리자에게 초대를 요청해 주세요.
       </p>
-    </section>
-  );
-}
-
-function LoungeDesk({ office }: { office: HqOffice }) {
-  return (
-    <section aria-label="라운지 안내 데스크" className="flex flex-col gap-4 rounded-3xl border border-border bg-card/80 p-4 sm:flex-row sm:items-center sm:p-5">
-      <div className="flex gap-3">
-        <OfficialCharacterSlot name="용이" role="안내 데스크" />
-        <OfficialCharacterSlot name="마리" role="환영 인사" />
-      </div>
-      <div className="min-w-0 flex-1 space-y-2">
-        <h2 className="text-lg font-black">TIDEQUUS에 오신 것을 환영합니다</h2>
-        <p className="text-sm text-muted-foreground">라운지에서 다른 구성원을 만나고, 권한이 있는 층으로 이동할 수 있습니다.</p>
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-          <Users aria-hidden="true" className="size-3.5" />
-          배정 {office.member_count ?? "-"}명 · 정원 {office.capacity ?? "-"}명 (외부인 {office.guest_capacity ?? "-"}명)
-        </p>
-      </div>
     </section>
   );
 }
@@ -272,8 +281,7 @@ function OfficeTile({ office, accent, isSelected, onSelect }: OfficeTileProps) {
 type OfficePanelProps = { office: HqOffice; canManage: boolean; onClose: () => void; onChanged: () => void };
 
 function OfficePanel({ office, canManage, onClose, onChanged }: OfficePanelProps) {
-  const token = useAppStore((state) => state.accessToken);
-  const detail = useHqData<HqOfficeDetail>(token, office.is_locked ? null : `/offices/${encodeURIComponent(office.office_key)}`);
+  const detail = useHqData<HqOfficeDetail>(office.is_locked ? null : `/offices/${encodeURIComponent(office.office_key)}`);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -281,7 +289,7 @@ function OfficePanel({ office, canManage, onClose, onChanged }: OfficePanelProps
     setSaving(true);
     setError(null);
     try {
-      await hqApi.updateOffice(token, office.office_key, { is_active: !office.is_active });
+      await hqApi.updateOffice(office.office_key, { is_active: !office.is_active });
       onChanged();
     } catch (caught) {
       setError(hqErrorMessage(caught, "사무실 상태를 바꾸지 못했습니다."));

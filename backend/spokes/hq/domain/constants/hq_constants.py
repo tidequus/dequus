@@ -27,6 +27,10 @@ class HqConstants:
         "prop": ("none", "laptop", "book", "coffee"),
     }
 
+    # 가상 본사 세션 쿠키 유지 시간 (토큰에 만료 시각이 없을 때 기본값, 최대값)
+    SESSION_DEFAULT_SECONDS = 3600
+    SESSION_MAX_SECONDS = 86400
+
     MEMBER_PREVIEW_COUNT = 4
     AUDIT_LOG_LIMIT_MAX = 200
 

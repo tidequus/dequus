@@ -65,3 +65,20 @@ class MailSendRequest(BaseModel):
 class MailSendResponse(BaseModel):
     ok: bool
     message_id: str
+
+
+class UserItem(BaseModel):
+    """주소록: users 테이블에 등록된 회원 한 명."""
+
+    id: int
+    name: str | None
+    email: str | None
+    team: str | None
+    role: str | None
+    last_login_at: str | None
+    created_at: str
+
+
+class UserListResponse(BaseModel):
+    items: list[UserItem]
+    total_count: int
