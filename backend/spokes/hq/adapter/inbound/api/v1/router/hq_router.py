@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from ..schema.hq_schema import (
     AuditLogListResponse,
     CharacterAssignRequest,
+    CharacterNameResponse,
+    CharacterNameUpdateRequest,
     CharacterSpec,
     FloorListResponse,
     InvitationAcceptRequest,
@@ -195,6 +197,14 @@ def revoke_role_assignment(assignment_id: str, access_token: str = Depends(reque
 def update_my_character(request: MyCharacterUpdateRequest, access_token: str = Depends(request_token)):
     try:
         return interactor().update_my_character(access_token, request.base_key, request.layers.model_dump())
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
+@router.put("/me/character-name", response_model=CharacterNameResponse)
+def set_my_character_name(request: CharacterNameUpdateRequest, access_token: str = Depends(request_token)):
+    try:
+        return interactor().set_my_character_name(access_token, request.character_name)
     except AuthzError as error:
         raise http_error(error) from error
 

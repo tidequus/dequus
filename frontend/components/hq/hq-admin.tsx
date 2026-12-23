@@ -313,7 +313,7 @@ function AssignmentRow({ item, busy, onRevoke }: { item: HqRoleAssignment; busy:
   return (
     <li className="space-y-2 rounded-2xl border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-bold">{item.display_name ?? "이름 없음"}</span>
+        <span className="font-bold">{item.character_name ?? "이름 없음"}</span>
         <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold">{ROLE_LABELS[item.role_key]}</span>
         {item.principal_type === "agent" && <span className="text-[11px] text-muted-foreground">AI · {item.allowed_actions.join(", ")}</span>}
         {item.expires_at && <span className="text-[11px] text-muted-foreground">만료 {new Date(item.expires_at).toLocaleDateString("ko-KR")}</span>}

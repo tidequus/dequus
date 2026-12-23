@@ -212,6 +212,18 @@ class FakeStore(AuthzRepositoryPort, HqRepositoryPort):
             return row
         return self._commit(audit, apply)
 
+    def set_character_name(self, user_id, character_name, audit):
+        def apply():
+            taken = any(
+                uid != user_id and (p.get("character_name") or "").casefold() == character_name.casefold()
+                for uid, p in self.profiles.items()
+            )
+            if taken:
+                raise AuthzConflictError("이미 다른 회원이 쓰는 이름입니다.")
+            self.profiles[user_id]["character_name"] = character_name
+            return {"character_name": character_name}
+        return self._commit(audit, apply)
+
     def replace_character(self, principal_type, principal_id, character, assigned_by, audit):
         def apply():
             for c in self.characters:
@@ -311,8 +323,9 @@ def test_admin_sees_inactive_offices(hq):
 
 def test_office_detail_permissions(hq):
     detail = hq.get_office("token-tl", "dev_team")
-    assert {m["display_name"] for m in detail["members"]} == {"dm", "tl", "tm"}
-    assert all("email" not in m for m in detail["members"])
+    # 이름을 짓지 않은 회원은 "회원 N"으로만 보이고, 실명(display_name)·이메일은 내려가지 않는다
+    assert sorted(m["character_name"] for m in detail["members"]) == ["회원 1", "회원 2", "회원 3"]
+    assert all("email" not in m and "display_name" not in m for m in detail["members"])
     with pytest.raises(AuthzForbiddenError):
         hq.get_office("token-tm", "sales_team")
 
@@ -533,6 +546,48 @@ def test_owner_simplified_save_is_403_over_http(monkeypatch, store):
     assert client.post("/hq/characters/assign", headers=owner, json=yongi).status_code == 200
     # 일반 회원은 지금처럼 자기 캐릭터를 저장한다
     assert client.put("/hq/me/character", headers={"Authorization": "Bearer token-edu"}, json=body).status_code == 200
+
+
+def test_member_names_character(hq, store):
+    assert hq.set_my_character_name("token-tm", " 바다별 ") == {"character_name": "바다별"}
+    assert hq.get_me("token-tm")["character_name"] == "바다별"
+    names = {m["character_name"] for m in hq.get_office("token-tl", "dev_team")["members"]}
+    assert "바다별" in names and all("display_name" not in m for m in hq.get_office("token-tl", "dev_team")["members"])
+    assert store.audits[-1]["action"] == "character.rename_self" and store.audits[-1]["result"] == "allowed"
+    # 이름은 언제든 다시 바꿀 수 있다 (하루 제한 없음)
+    assert hq.set_my_character_name("token-tm", "Star7")["character_name"] == "Star7"
+
+
+@pytest.mark.parametrize("bad", ["가", "가나다라마바사아자차카타파", "바다 별", "별@바다", "관리자짱", "nara용이", "회원1", "Admin2", "a1234567", "시발롬", "x_y"])
+def test_character_name_rules(hq, store, bad):
+    with pytest.raises(AuthzValidationError):
+        hq.set_my_character_name("token-tm", bad)
+    assert "character_name" not in store.profiles[UUIDS["tm"]]
+
+
+def test_character_name_must_be_unique(hq):
+    hq.set_my_character_name("token-tm", "Blue")
+    with pytest.raises(AuthzConflictError):
+        hq.set_my_character_name("token-tl", "blue")
+
+
+def test_owner_name_tag_is_fixed(hq, store):
+    with pytest.raises(AuthzForbiddenError):
+        hq.set_my_character_name("token-owner", "바다별")
+    assert store.audits[-1]["result"] == "denied" and store.audits[-1]["detail"]["reason"] == "owner_name_fixed"
+
+
+def test_character_name_over_http(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    client = TestClient(app)
+    tm = {"Authorization": "Bearer token-tm"}
+    assert client.put("/hq/me/character-name", headers=tm, json={"character_name": "바다별"}).json() == {"character_name": "바다별"}
+    assert client.get("/hq/me", headers=tm).json()["character_name"] == "바다별"
+    assert client.put("/hq/me/character-name", headers=tm, json={"character_name": "관리자"}).status_code == 400
+    assert client.put("/hq/me/character-name", headers={"Authorization": "Bearer token-owner"}, json={"character_name": "바다별"}).status_code == 403
 
 
 def test_audit_logs_owner_only(hq):

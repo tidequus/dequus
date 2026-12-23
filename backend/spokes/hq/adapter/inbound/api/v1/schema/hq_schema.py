@@ -54,6 +54,14 @@ class MyCharacterUpdateRequest(BaseModel):
     layers: SimplifiedLayers
 
 
+class CharacterNameUpdateRequest(BaseModel):
+    character_name: str = Field(min_length=1, max_length=40)
+
+
+class CharacterNameResponse(BaseModel):
+    character_name: str
+
+
 class CharacterAssignRequest(BaseModel):
     principal_type: Literal["user", "agent"]
     principal_id: str = Field(pattern=UUID_PATTERN)
@@ -78,6 +86,7 @@ class MeResponse(BaseModel):
     has_profile: bool
     status: Literal["active", "suspended", "left", "none"]
     display_name: str | None
+    character_name: str | None
     roles: list[RoleSummary]
     accessible_floors: list[int]
     current_floor: int | None
@@ -100,7 +109,7 @@ class MemberPublic(BaseModel):
     """다른 사람에게 보여도 되는 필드만. 이메일은 넣지 않는다."""
 
     principal_type: Literal["user", "agent"]
-    display_name: str
+    character_name: str
     job_title: str | None
     character: CharacterSpec | None
 
@@ -215,7 +224,7 @@ class RoleAssignmentItem(BaseModel):
     assignment_id: str
     principal_type: Literal["user", "agent"]
     principal_id: str
-    display_name: str | None
+    character_name: str | None
     role_key: RoleKey
     scope_type: Literal["global", "floor", "office"]
     scope_floor: int | None
