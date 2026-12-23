@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Bot, Lock, Plus, X } from "lucide-react";
+import { ArrowLeft, Bot, Lock, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { hqApi, hqErrorMessage, type HqFloor, type HqMe, type HqMember, type HqOffice, type HqOfficeDetail, type HqOfficeList } from "@/lib/hq-api";
 import { HqCharacterView, HqLoginRequired, HqMessage } from "./hq-common";
+import { AgentRoom, MemberSeats, OwnerSuite } from "./hq-floor-scenes";
 import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
 import { HqLounge } from "./hq-lounge";
 import { FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS } from "./hq-types";
-import { OfficialCharacter } from "./official-character";
 import { useHqData } from "./use-hq-data";
 
 type HqFloorViewProps = { floorNumber: number };
@@ -43,10 +43,10 @@ export function HqFloorView({ floorNumber }: HqFloorViewProps) {
 
   return (
     <div className="space-y-5">
-      <FloorHeader floorNumber={floor.floor_number} name={floor.name} floors={floors.data.items} />
+      <FloorHeader floorNumber={floor.floor_number} name={FLOOR_TITLES[floor.floor_number]} floors={floors.data.items} />
 
       {!isOpen ? (
-        <LockedFloor floorName={floor.name} />
+        <LockedFloor floorName={FLOOR_TITLES[floor.floor_number]} />
       ) : offices.error ? (
         <HqMessage tone="error">{offices.error}</HqMessage>
       ) : !offices.data ? (
@@ -60,10 +60,6 @@ export function HqFloorView({ floorNumber }: HqFloorViewProps) {
           me={me.data}
           isOwner={isOwner}
           onChanged={offices.reload}
-          onMeChanged={() => {
-            me.reload();
-            floors.reload();
-          }}
         />
       )}
     </div>
@@ -77,10 +73,9 @@ type FloorContentProps = {
   me: HqMe;
   isOwner: boolean;
   onChanged: () => void;
-  onMeChanged: () => void;
 };
 
-function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged, onMeChanged }: FloorContentProps) {
+function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged }: FloorContentProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const selected = list.items.find((office) => office.office_key === selectedKey) ?? null;
@@ -88,13 +83,10 @@ function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged, onMeC
 
   return (
     <>
-      {floorNumber === 1 && lounge && <HqLounge office={lounge} me={me} onMeChanged={onMeChanged} />}
-      {floorNumber === 5 && (
-        <section aria-label="브랜드 공간" className="grid w-full max-w-xs grid-cols-2 gap-3">
-          <OfficialCharacter which="yongi" caption="오너 공간" />
-          <OfficialCharacter which="mari" caption="오너 공간" />
-        </section>
-      )}
+      {floorNumber === 1 && lounge && <HqLounge office={lounge} me={me} />}
+      {(floorNumber === 2 || floorNumber === 3) && <MemberSeats floorNumber={floorNumber} list={list} />}
+      {floorNumber === 4 && <AgentRoom me={me} />}
+      {floorNumber === 5 && <OwnerSuite me={me} />}
 
       {list.can_manage && (
         <div className="space-y-3">
@@ -127,21 +119,6 @@ function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged, onMeC
               />
             </li>
           ))}
-          {floorNumber === 4 && (
-            <li>
-              <Link
-                href="/admin"
-                className="flex h-full min-h-32 flex-col justify-between rounded-3xl border border-dashed border-ring/60 bg-card/70 p-4 transition-colors hover:bg-card focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
-              >
-                <span className="text-xs font-bold text-muted-foreground">기존 관리자 화면</span>
-                <span className="text-lg font-black">AI 에이전트 사무실</span>
-                <span className="flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                  /admin 으로 이동 (기존 관리자 확인 그대로)
-                  <ArrowRight aria-hidden="true" className="size-3.5" />
-                </span>
-              </Link>
-            </li>
-          )}
         </ul>
 
         {selected && (
@@ -166,9 +143,9 @@ function FloorHeader({ floorNumber, name, floors }: { floorNumber: number; name:
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="space-y-2">
         <Button asChild variant="ghost" size="sm">
-          <Link href="/hq">
+          <Link href="/hq/map">
             <ArrowLeft aria-hidden="true" />
-            본사 외관으로
+            건물로 돌아가기
           </Link>
         </Button>
         <h1 className="flex items-center gap-3 text-2xl font-black sm:text-3xl">
@@ -196,7 +173,7 @@ function FloorSwitcher({ current, floors }: { current: number; floors: HqFloor[]
             key={floorNumber}
             href={`/hq/${floorNumber}`}
             aria-current={isCurrent ? "page" : undefined}
-            aria-label={`${floorNumber}층 ${floor?.name ?? FLOOR_TITLES[floorNumber]}${isLocked ? " (잠김)" : ""}`}
+            aria-label={`${floorNumber}층 ${FLOOR_TITLES[floorNumber]}${isLocked ? " (잠김)" : ""}`}
             className={cn(
               "relative flex size-10 items-center justify-center rounded-full text-sm font-black transition-colors focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none",
               isCurrent ? "bg-primary text-primary-foreground" : "hover:bg-secondary",

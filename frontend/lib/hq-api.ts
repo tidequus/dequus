@@ -228,7 +228,7 @@ export const hqApi = {
 export function hqErrorMessage(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError) {
     if (caught.status === 401) return "로그인이 필요하거나 만료되었습니다. 다시 로그인해 주세요.";
-    if (caught.status === 503) return "가상 본사 서버 설정이 아직 준비되지 않았습니다.";
+    if (caught.status === 503) return "본사 서버 설정이 아직 준비되지 않았습니다.";
     return caught.detail ?? fallback;
   }
   if (caught instanceof TypeError) return "백엔드에 연결할 수 없습니다.";

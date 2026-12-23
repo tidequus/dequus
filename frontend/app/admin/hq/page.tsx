@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { HqAdmin, HqAdminBackLink } from "@/components/hq/hq-admin";
 import { SessionGate } from "@/components/session-gate";
 
-export const metadata: Metadata = { title: "가상 본사 관리 · TIDEQUUS" };
+export const metadata: Metadata = { title: "본사 관리 · TIDEQUUS" };
 
 // 가상 본사 관리 화면. 데이터와 권한 판정은 모두 백엔드 /hq API가 한다.
 export default function AdminHqPage() {
@@ -11,7 +11,7 @@ export default function AdminHqPage() {
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="space-y-2">
           <HqAdminBackLink />
-          <h1 className="text-3xl font-black">가상 본사 관리</h1>
+          <h1 className="text-3xl font-black">본사 관리</h1>
           <p className="text-sm text-muted-foreground">
             층별 사무실·부서·팀, 구성원 배정, 캐릭터, 초대를 관리합니다. 모든 변경은 서버가 권한을 확인하고 감사 로그에 남깁니다.
           </p>

@@ -38,22 +38,39 @@ export type SimplifiedCharacterSpec = {
 
 export const HQ_FLOOR_NUMBERS = [1, 2, 3, 4, 5] as const;
 
-// 층 설명 문구 (화면 표시용). 층 이름은 백엔드 응답을 쓴다.
+// 층 설명 문구 (화면 표시용)
 export const FLOOR_SUMMARIES: Record<number, string> = {
-  1: "공지·공용 채팅·자기소개·Q&A",
-  2: "과정별 강의실·프로젝트실·자료실",
-  3: "부서·프로젝트 사무실, 게시판과 업무",
-  4: "부서·팀원 관리, 업무 승인, 감사 로그",
-  5: "핵심 사업 데이터·전략·AI 에이전트 관리",
+  1: "안내와 공지",
+  2: "회원 캐릭터 · 일반회원 정원 30명",
+  3: "팀원 자리 · 오너 포함 정원 5명",
+  4: "메일 관리자 · AI 에이전트",
+  5: "총괄 에이전트 · 데이터 · 보안 자료",
 };
 
-// 페이지 제목용 층 이름 (서버 컴포넌트 메타데이터에서만 쓴다)
+// 화면에 보이는 층 이름. DB의 층 이름은 4단계에서 같은 이름으로 바꾼다 (내부 문서 층 구성).
 export const FLOOR_TITLES: Record<number, string> = {
-  1: "웰컴 라운지",
-  2: "교육 및 협업",
-  3: "부서 및 프로젝트",
-  4: "경영 및 관리자",
-  5: "오너 프라이빗룸",
+  1: "공용 로비",
+  2: "회원 라운지",
+  3: "팀 작업장",
+  4: "메일 · AI 에이전트실",
+  5: "총괄 · 데이터 보안실",
+};
+
+// 건물 그림의 층 이름표 아랫줄: 들어갈 수 있는 사람 (판정은 서버가 한다)
+export const FLOOR_ACCESS_NOTES: Record<number, string> = {
+  1: "모든 구성원",
+  2: "일반회원 · 관리자 · 오너",
+  3: "팀원 · 관리자 · 오너",
+  4: "관리자 · 오너",
+  5: "오너 전용",
+};
+
+// 건물 그림 오른쪽 표지판 문구 (1F는 표지판이 없다)
+export const FLOOR_SIGNS: Record<number, string> = {
+  2: "회원 전용 · 30명",
+  3: "팀 전용 · 5명",
+  4: "관리자 이상",
+  5: "오너 전용",
 };
 
 export const OFFICE_TYPE_LABELS: Record<OfficeType, string> = {
@@ -105,6 +122,12 @@ export const CHARACTER_OPTIONS = {
     { value: "wink", label: "윙크" },
     { value: "calm", label: "차분" },
   ],
+  // 캐릭터 고르기 화면에 보이는 표정. calm은 저장값으로만 남기고 smile 그림으로 보여 준다.
+  expression_choices: [
+    { value: "smile", label: "미소" },
+    { value: "joy", label: "기쁨" },
+    { value: "wink", label: "윙크" },
+  ],
   accessory: [
     { value: "none", label: "없음" },
     { value: "glasses", label: "안경" },
@@ -119,6 +142,15 @@ export const CHARACTER_OPTIONS = {
     { value: "coffee", label: "커피" },
   ],
 } as const;
+
+// 색 선택은 그림 색이 아니라 이름표 색으로 쓴다 (그림은 원본 그대로)
+export const NAME_TAG_COLORS: Record<CharacterColor, string> = {
+  sky: "#7fb2ff",
+  mint: "#5fc6a8",
+  lavender: "#a78bfa",
+  peach: "#ff9f7f",
+  cream: "#e3b54f",
+};
 
 export const DEFAULT_CHARACTER: SimplifiedCharacterSpec = {
   base_key: "dragon",

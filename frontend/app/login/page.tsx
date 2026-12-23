@@ -34,7 +34,7 @@ export default function LoginPage() {
             setUserEmail(user.email ?? "");
             setAccessToken(accessToken);
             await startHqSession(accessToken).catch(() => undefined);
-            router.push(takeLoginNext() ?? "/admin");
+            router.push(takeLoginNext() ?? "/hq");
           }}
         />
       </div>

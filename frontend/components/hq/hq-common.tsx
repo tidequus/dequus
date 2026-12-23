@@ -8,18 +8,18 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { HqCharacter } from "@/lib/hq-api";
-import { CHARACTER_OPTIONS, type SimplifiedCharacterSpec } from "./hq-types";
-import { OFFICIAL_CHARACTERS } from "./official-character";
+import { CHARACTER_OPTIONS, NAME_TAG_COLORS, type SimplifiedCharacterSpec } from "./hq-types";
+import { CHARACTER_IMAGE_SIZE, officialCharacterSrc } from "./official-character";
 import { SimplifiedCharacter } from "./simplified-character";
 
 /** 로그인하지 않았거나 세션이 만료됐을 때. 로그인 후 next 경로(/hq…)로 돌아온다. */
-export function HqLoginRequired({ next = "/hq/1" }: { next?: string }) {
+export function HqLoginRequired({ next = "/hq/map" }: { next?: string }) {
   return (
     <section className="flex flex-col items-center gap-3 rounded-3xl border border-border bg-card/80 px-6 py-14 text-center">
       <LogIn aria-hidden="true" className="size-8 text-muted-foreground" />
       <h2 className="text-xl font-black">로그인이 필요합니다</h2>
       <p className="max-w-sm text-sm text-muted-foreground break-keep">
-        층 이름과 본사 외관은 누구나 볼 수 있지만, 층 안의 사무실·구성원 정보는 로그인한 뒤 권한에 따라 보입니다.
+        본사 건물과 층 이름은 누구나 볼 수 있지만, 층 안의 사무실·구성원 정보는 로그인한 뒤 권한에 따라 보입니다.
       </p>
       <Button asChild>
         <Link href={`/login?next=${encodeURIComponent(next)}`}>로그인하기</Link>
@@ -58,7 +58,7 @@ export function toSimplifiedSpec(character: HqCharacter | null): SimplifiedChara
   return { base_key, color_variant, expression, accessory, prop };
 }
 
-/** 캐릭터 한 명. 공식 캐릭터(용이·마리)는 승인된 원본 파생 에셋을, 사용자 캐릭터는 단순화 캐릭터를 그린다. */
+/** 캐릭터 한 명. 공식 캐릭터(용이·마리)와 단순화 용·말 모두 준비된 512×512 그림을 비율 그대로 그린다. */
 export function HqCharacterView({
   character,
   label,
@@ -73,14 +73,31 @@ export function HqCharacterView({
   const official = character?.line === "official" && (character.base_key === "yongi" || character.base_key === "mari") ? character.base_key : null;
   if (official) {
     return (
-      <span role="img" aria-label={label} className={cn("overflow-hidden bg-white", className)}>
-        <Image src={OFFICIAL_CHARACTERS[official].src} alt="" width={350} height={426} className="size-full object-cover object-top" />
+      <span role="img" aria-label={label} className={cn("block overflow-hidden", className)}>
+        <Image src={officialCharacterSrc({ which: official, pose: "front" })} alt="" width={CHARACTER_IMAGE_SIZE} height={CHARACTER_IMAGE_SIZE} className="size-full object-contain" />
       </span>
     );
   }
   return (
     <span role="img" aria-label={label} className={cn("flex items-center justify-center bg-secondary text-muted-foreground", className)}>
       <UserRound aria-hidden="true" className="size-1/2" />
+    </span>
+  );
+}
+
+/** 캐릭터 이름표 색: 회원이 고른 색 (공식 캐릭터·미지정은 기본 라일락) */
+export function nameTagColor(character: HqCharacter | null): string {
+  return NAME_TAG_COLORS[toSimplifiedSpec(character)?.color_variant ?? "lavender"];
+}
+
+/** 캐릭터 아래 HTML 이름표. 이메일은 쓰지 않는다 (서버도 내려주지 않는다). */
+export function HqNameTag({ name, color, className }: { name: string; color: string; className?: string }) {
+  return (
+    <span
+      className={cn("block max-w-full truncate rounded-full border-2 bg-card px-2 py-0.5 text-center text-xs font-black text-foreground", className)}
+      style={{ borderColor: color }}
+    >
+      {name}
     </span>
   );
 }

@@ -15,7 +15,7 @@ type FloorPageProps = { params: Promise<{ floor: string }> };
 export async function generateMetadata({ params }: FloorPageProps): Promise<Metadata> {
   const { floor } = await params;
   const title = FLOOR_TITLES[Number(floor)];
-  return { title: title ? `${floor}F ${title} · TIDEQUUS` : "가상 본사 · TIDEQUUS" };
+  return { title: title ? `${floor}F ${title} · TIDEQUUS` : "TIDEQUUS 본사" };
 }
 
 export default async function HqFloorPage({ params }: FloorPageProps) {

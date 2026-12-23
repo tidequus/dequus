@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { hqApi, hqErrorMessage, type HqMe } from "@/lib/hq-api";
-import { HqCharacterView, OptionSelect, toSimplifiedSpec } from "./hq-common";
-import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
+import { HqCharacterView, HqNameTag, OptionSelect, toSimplifiedSpec } from "./hq-common";
+import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, NAME_TAG_COLORS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
 import { SimplifiedCharacter } from "./simplified-character";
 
-// 내 정보 카드(캐릭터 꾸미기 포함)와 초대 수락 양식. 1F 웰컴 라운지(hq-lounge.tsx)에서 쓴다.
+// 내 정보 카드(캐릭터 고르기 포함)와 초대 수락 양식. 건물 화면(/hq/map, hq-map.tsx)에서 쓴다.
 function roleText(role: HqMe["roles"][number]): string {
   const where =
     role.scope_type === "global"
@@ -22,6 +24,10 @@ function roleText(role: HqMe["roles"][number]): string {
 
 export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
   const [editing, setEditing] = useState(false);
+  const isOfficial = me.character?.line === "official";
+  // 오너는 공식 캐릭터 용이를 쓴다. 회원용 고르기는 숨기고 본사 관리에서 용이를 지정하도록 안내한다.
+  const isOwner = me.roles.some((role) => role.role_key === "owner");
+  const canPickSimplified = !isOfficial && !isOwner;
   return (
     <section aria-label="내 정보" className="space-y-4 rounded-3xl border border-border bg-card/80 p-4 sm:p-5">
       <div className="flex items-center gap-4">
@@ -41,13 +47,26 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
             )}
           </ul>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => setEditing((value) => !value)}>
-          {editing ? "닫기" : "캐릭터 꾸미기"}
-        </Button>
+        {/* 공식 캐릭터(오너·AI 에이전트)는 오너가 배정한 그림을 그대로 쓴다. 회원용 고르기 화면은 보이지 않는다. */}
+        {canPickSimplified && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setEditing((value) => !value)}>
+            {editing ? "닫기" : "캐릭터 고르기"}
+          </Button>
+        )}
       </div>
-      {editing && (
+      {isOwner && !isOfficial && (
+        <Link
+          href="/admin/hq"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-ring/60 bg-secondary/50 px-3 py-2 text-sm font-bold transition-colors hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+        >
+          <span className="break-keep">본사 관리(/admin/hq)에서 용이를 지정하세요</span>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+        </Link>
+      )}
+      {editing && canPickSimplified && (
         <CharacterEditor
           initial={toSimplifiedSpec(me.character) ?? DEFAULT_CHARACTER}
+          displayName={me.display_name ?? "이름 없음"}
           onSaved={() => {
             setEditing(false);
             onSaved();
@@ -58,8 +77,12 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
   );
 }
 
-function CharacterEditor({ initial, onSaved }: { initial: SimplifiedCharacterSpec; onSaved: () => void }) {
+// 회원은 용·말과 표정(미소·기쁨·윙크)만 고르고, 색은 이름표 색으로 쓴다.
+// 모자·안경·소품은 분리된 원화가 없어 선택을 숨기고, 저장된 값은 그대로 다시 보낸다 (API 형식 유지).
+function CharacterEditor({ initial, displayName, onSaved }: { initial: SimplifiedCharacterSpec; displayName: string; onSaved: () => void }) {
   const [spec, setSpec] = useState(initial);
+  // 예전 저장값 calm은 smile 그림과 같으므로 선택 상자에서는 미소로 보여 준다
+  const shownExpression = spec.expression === "calm" ? "smile" : spec.expression;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -81,13 +104,14 @@ function CharacterEditor({ initial, onSaved }: { initial: SimplifiedCharacterSpe
 
   return (
     <div className="grid gap-4 rounded-2xl border border-border p-4 sm:grid-cols-[8rem_1fr]">
-      <SimplifiedCharacter spec={spec} label="캐릭터 미리보기" className="mx-auto size-32 rounded-2xl bg-secondary" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="mx-auto flex w-32 flex-col items-center gap-1.5">
+        <SimplifiedCharacter spec={spec} label="캐릭터 미리보기" className="size-32 rounded-2xl bg-secondary" />
+        <HqNameTag name={displayName} color={NAME_TAG_COLORS[spec.color_variant]} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <OptionSelect id="char-base" label="캐릭터" value={spec.base_key} options={CHARACTER_OPTIONS.base_key} onChange={(base_key) => setSpec({ ...spec, base_key })} />
-        <OptionSelect id="char-color" label="색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
-        <OptionSelect id="char-face" label="표정" value={spec.expression} options={CHARACTER_OPTIONS.expression} onChange={(expression) => setSpec({ ...spec, expression })} />
-        <OptionSelect id="char-acc" label="소품" value={spec.accessory} options={CHARACTER_OPTIONS.accessory} onChange={(accessory) => setSpec({ ...spec, accessory })} />
-        <OptionSelect id="char-prop" label="손에 든 것" value={spec.prop} options={CHARACTER_OPTIONS.prop} onChange={(prop) => setSpec({ ...spec, prop })} />
+        <OptionSelect id="char-face" label="표정" value={shownExpression} options={CHARACTER_OPTIONS.expression_choices} onChange={(expression) => setSpec({ ...spec, expression })} />
+        <OptionSelect id="char-color" label="이름표 색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
         <div className="flex items-end">
           <Button type="button" className="w-full" onClick={save} disabled={saving}>
             {saving ? "저장 중…" : "저장"}

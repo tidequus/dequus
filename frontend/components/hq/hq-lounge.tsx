@@ -3,15 +3,13 @@
 import { Armchair, Compass, Hand, HelpCircle, MessagesSquare, Pin, Users } from "lucide-react";
 import type { HqMe, HqOffice, HqOfficeDetail } from "@/lib/hq-api";
 import { cn } from "@/lib/utils";
-import { AcceptInvitation, MyCard } from "./hq-building";
-import { HqCharacterView, HqMessage } from "./hq-common";
-import { OfficialCharacter } from "./official-character";
+import { HqCharacterView, HqMessage, HqNameTag, nameTagColor } from "./hq-common";
 import { useHqData } from "./use-hq-data";
 
-// 1F 웰컴 라운지. 디자인 기준(외관 시안)의 크림·하늘색·나무 가구·구름 카펫·아치 창을 CSS/SVG로 옮겼다.
+// 1F 공용 로비. 크림·하늘색·구름 카펫·아치 창을 CSS/SVG로 그렸다. 안내 데스크에는 공식 캐릭터를 두지 않는다.
 // 구성원 목록은 서버(/hq/offices/{key})가 허락한 공개 필드만 그린다. 아직 서버 기능이 없는 게시판·채팅·Q&A는
-// 가짜 글을 만들지 않고 "준비 중"으로 표시한다.
-export function HqLounge({ office, me, onMeChanged }: { office: HqOffice; me: HqMe; onMeChanged: () => void }) {
+// 가짜 글을 만들지 않고 "준비 중"으로 표시한다. 내 정보·초대 코드·캐릭터 고르기는 건물 화면(/hq/map)에 있다.
+export function HqLounge({ office, me }: { office: HqOffice; me: HqMe }) {
   const detail = useHqData<HqOfficeDetail>(`/offices/${encodeURIComponent(office.office_key)}`);
 
   return (
@@ -21,8 +19,8 @@ export function HqLounge({ office, me, onMeChanged }: { office: HqOffice; me: Hq
         className="relative overflow-hidden rounded-[2rem] border border-white/80 bg-[#fffaf1] shadow-[0_18px_40px_rgba(90,70,160,0.12)] dark:border-white/10 dark:bg-card"
       >
         <LoungeBackdrop className="pointer-events-none absolute inset-0 size-full" />
-        <div className="relative grid gap-5 p-5 sm:p-7 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] md:items-end">
-          <div className="space-y-3 md:pb-6">
+        <div className="relative p-5 sm:p-7">
+          <div className="space-y-3">
             <p className="inline-flex items-center gap-1.5 rounded-full bg-white/85 px-3 py-1 text-xs font-bold text-[#5b6fb3] shadow-sm">
               <Hand aria-hidden="true" className="size-3.5" />
               WELCOME DESK
@@ -31,22 +29,12 @@ export function HqLounge({ office, me, onMeChanged }: { office: HqOffice; me: Hq
               {me.display_name ? `${me.display_name}님, 어서 오세요!` : "TIDEQUUS 본사에 오신 것을 환영합니다!"}
             </h2>
             <p className="max-w-md text-sm break-keep text-[#56608a] dark:text-muted-foreground">
-              용이와 마리가 안내를 도와드려요. 라운지에서 둘러보고 쉬어 가세요. 권한이 있는 층은 위쪽 층 버튼으로 이동할 수 있습니다.
+              공용 로비에서 안내와 공지를 확인하세요. 권한이 있는 층은 위쪽 층 버튼이나 건물 화면에서 이동할 수 있습니다.
             </p>
             <p className="flex items-center gap-1.5 text-xs font-semibold text-[#56608a] dark:text-muted-foreground">
               <Users aria-hidden="true" className="size-3.5" />
               배정 {office.member_count ?? "-"}명 · 정원 {office.capacity ?? "제한 없음"} (외부인 {office.guest_capacity ?? "제한 없음"})
             </p>
-          </div>
-          <div className="relative">
-            <div className="grid grid-cols-2 items-end gap-3 px-2">
-              <OfficialCharacter which="yongi" caption="안내 데스크" priority />
-              <OfficialCharacter which="mari" caption="환영 인사" priority />
-            </div>
-            {/* 나무 안내 데스크 */}
-            <div aria-hidden="true" className="relative -mt-4 h-12 rounded-t-2xl rounded-b-lg bg-linear-to-b from-[#d9a877] to-[#b07c4f] shadow-[inset_0_3px_0_rgba(255,255,255,0.35)]">
-              <div className="absolute inset-x-3 top-2 h-2 rounded-full bg-[#f4d8b4]/70" />
-            </div>
           </div>
         </div>
       </section>
@@ -62,19 +50,19 @@ export function HqLounge({ office, me, onMeChanged }: { office: HqOffice; me: Hq
               {detail.error ? (
                 <HqMessage tone="error">{detail.error}</HqMessage>
               ) : !detail.data ? (
-                <p className="text-sm text-muted-foreground">라운지 구성원을 불러오는 중입니다…</p>
+                <p className="text-sm text-muted-foreground">로비 구성원을 불러오는 중입니다…</p>
               ) : detail.data.members.length === 0 ? (
-                <p className="text-sm text-[#56608a]">아직 라운지에 배정된 구성원이 없습니다.</p>
+                <p className="text-sm text-[#56608a]">아직 로비에 배정된 구성원이 없습니다.</p>
               ) : (
-                <ul aria-label="라운지 구성원" className="flex flex-wrap justify-center gap-4">
+                <ul aria-label="로비 구성원" className="flex flex-wrap justify-center gap-4">
                   {detail.data.members.map((member, index) => (
                     <li key={`${member.display_name}-${index}`} className="flex w-20 flex-col items-center gap-1 text-center">
                       <HqCharacterView
                         character={member.character}
                         label={`${member.display_name}의 캐릭터`}
-                        className="size-16 rounded-2xl border-2 border-white shadow-sm"
+                        className="size-16"
                       />
-                      <span className="w-full truncate text-xs font-bold">{member.display_name}</span>
+                      <HqNameTag name={member.display_name} color={nameTagColor(member.character)} className="w-full" />
                       {member.job_title && <span className="w-full truncate text-[10px] text-muted-foreground">{member.job_title}</span>}
                     </li>
                   ))}
@@ -82,20 +70,19 @@ export function HqLounge({ office, me, onMeChanged }: { office: HqOffice; me: Hq
               )}
             </CloudCarpet>
             <p className="text-xs text-muted-foreground break-keep">
-              구성원 캐릭터는 공식 캐릭터에서 파생한 단순화 드래곤·말이며, 모양은 권한과 관계가 없습니다.
+              구성원 캐릭터는 단순화 용·말이며, 모양과 이름표 색은 권한과 관계가 없습니다.
             </p>
           </section>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <ComingSoon icon={Pin} title="공지 게시판" text="본사 소식과 일정 안내가 올라올 자리입니다." />
             <ComingSoon icon={Users} title="자기소개·네트워킹" text="구성원이 자기소개를 남기고 서로 알아가는 공간입니다." />
-            <ComingSoon icon={MessagesSquare} title="공개 채팅" text="라운지에 있는 사람들과 이야기를 나누는 공간입니다." />
+            <ComingSoon icon={MessagesSquare} title="공개 채팅" text="로비에 있는 사람들과 이야기를 나누는 공간입니다." />
             <ComingSoon icon={HelpCircle} title="Q&A" text="본사 이용에 대한 질문과 답변을 모으는 공간입니다." />
           </div>
         </div>
 
         <div className="space-y-5">
-          {me.has_profile ? <MyCard me={me} onSaved={onMeChanged} /> : <AcceptInvitation onAccepted={onMeChanged} />}
           <VisitorGuide hasProfile={me.has_profile} />
         </div>
       </div>
@@ -119,7 +106,7 @@ function ComingSoon({ icon: Icon, title, text }: { icon: typeof Pin; title: stri
 function VisitorGuide({ hasProfile }: { hasProfile: boolean }) {
   const steps = hasProfile
     ? ["위쪽 층 버튼에서 열린 층으로 이동합니다.", "자물쇠가 있는 층은 권한이 생기면 열립니다.", "권한이 필요하면 소속 관리자에게 요청해 주세요."]
-    : ["지금은 라운지를 둘러볼 수 있습니다.", "초대 코드를 받으면 위 양식으로 구성원이 됩니다.", "구성원이 되면 배정된 층과 사무실이 열립니다."];
+    : ["지금은 공용 로비를 둘러볼 수 있습니다.", "초대 코드를 받으면 건물 화면의 내 정보에서 입력해 구성원이 됩니다.", "구성원이 되면 배정된 층과 사무실이 열립니다."];
   return (
     <section aria-label="방문 안내" className="space-y-3 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
       <h3 className="flex items-center gap-2 text-lg font-black">
@@ -153,7 +140,7 @@ function CloudCarpet({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 라운지 벽: 아치 창 세 개와 하늘, 바닥 */
+/** 로비 벽: 아치 창 세 개와 하늘, 바닥 */
 function LoungeBackdrop({ className }: { className?: string }) {
   const arches = [120, 400, 680];
   return (
