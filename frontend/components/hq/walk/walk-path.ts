@@ -1,13 +1,9 @@
-import { TILE_KINDS, type FloorPlan, type WalkCell, type WalkDirection } from "./floor-plan";
+import type { FloorArt, WalkDirection, WalkPoint } from "./floor-plan";
 
-// 걷는 방의 길찾기. 칸 수가 적어(16×10 정도) 너비 우선 탐색으로 충분하다.
+// 걷는 영역(다각형) 안에서만 움직이는 길찾기. 계산은 그림 픽셀 단위로 해서 가로·세로 비율이 달라도 거리가 맞게 한다.
+// 다각형이 오목할 수 있어, 곧장 못 가면 다각형 꼭짓점을 거쳐 가는 가장 짧은 길을 찾는다 (꼭짓점 20개 미만이라 충분히 빠르다).
 
-export const DIRECTION_STEPS: Record<WalkDirection, WalkCell> = {
-  down: { x: 0, y: 1 },
-  up: { x: 0, y: -1 },
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-};
+const EDGE_TOLERANCE_PX = 2;
 
 export const ARROW_KEYS: Record<string, WalkDirection> = {
   ArrowDown: "down",
@@ -16,53 +12,104 @@ export const ARROW_KEYS: Record<string, WalkDirection> = {
   ArrowRight: "right",
 };
 
-export function cellKey(cell: WalkCell): string {
-  return `${cell.x},${cell.y}`;
+type Px = { x: number; y: number };
+
+const toPx = (art: FloorArt, point: WalkPoint): Px => ({ x: (point.x / 100) * art.width, y: (point.y / 100) * art.height });
+const toPercent = (art: FloorArt, px: Px): WalkPoint => ({ x: (px.x / art.width) * 100, y: (px.y / art.height) * 100 });
+const polygonPx = (art: FloorArt): Px[] => art.walkArea.map(([x, y]) => toPx(art, { x, y }));
+
+/** 두 점 사이 거리 (그림 픽셀) */
+export function distancePx(art: FloorArt, a: WalkPoint, b: WalkPoint): number {
+  const pa = toPx(art, a);
+  const pb = toPx(art, b);
+  return Math.hypot(pa.x - pb.x, pa.y - pb.y);
 }
 
-/** 지나갈 수 없는 칸: 바닥이 아닌 칸 + 자리(에이전트·구성원)가 놓인 칸 */
-export function blockedCells(plan: FloorPlan, occupied: readonly WalkCell[]): Set<string> {
-  const blocked = new Set(occupied.map(cellKey));
-  plan.tiles.forEach((row, y) => {
-    [...row].forEach((tile, x) => {
-      if (tile in TILE_KINDS) blocked.add(cellKey({ x, y }));
-    });
-  });
-  return blocked;
+function distanceToSegment(p: Px, a: Px, b: Px): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
-export function isWalkable(plan: FloorPlan, blocked: Set<string>, cell: WalkCell): boolean {
-  return cell.x >= 0 && cell.y >= 0 && cell.x < plan.cols && cell.y < plan.rows && !blocked.has(cellKey(cell));
-}
-
-/** from에서 to까지 막힌 칸을 피해 가는 가장 짧은 길 (출발 칸 제외). 갈 수 없으면 null */
-export function findPath(plan: FloorPlan, blocked: Set<string>, from: WalkCell, to: WalkCell): WalkCell[] | null {
-  if (!isWalkable(plan, blocked, to)) return null;
-  const previous = new Map<string, WalkCell | null>([[cellKey(from), null]]);
-  const queue: WalkCell[] = [from];
-  while (queue.length > 0) {
-    const current = queue.shift() as WalkCell;
-    if (current.x === to.x && current.y === to.y) {
-      const path: WalkCell[] = [];
-      for (let cell: WalkCell | null = current; cell && cellKey(cell) !== cellKey(from); cell = previous.get(cellKey(cell)) ?? null) {
-        path.unshift(cell);
-      }
-      return path;
-    }
-    for (const step of Object.values(DIRECTION_STEPS)) {
-      const next = { x: current.x + step.x, y: current.y + step.y };
-      if (!previous.has(cellKey(next)) && isWalkable(plan, blocked, next)) {
-        previous.set(cellKey(next), current);
-        queue.push(next);
-      }
-    }
+/** 다각형 안이거나 테두리 위인가 */
+function insidePx(polygon: Px[], p: Px): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (distanceToSegment(p, a, b) <= EDGE_TOLERANCE_PX) return true;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
-  return null;
+  return inside;
 }
 
-/** 한 칸 이동의 방향 */
-export function stepDirection(from: WalkCell, to: WalkCell): WalkDirection {
-  if (to.x > from.x) return "right";
-  if (to.x < from.x) return "left";
-  return to.y < from.y ? "up" : "down";
+export function isInsideWalkArea(art: FloorArt, point: WalkPoint): boolean {
+  return insidePx(polygonPx(art), toPx(art, point));
+}
+
+function segmentInside(polygon: Px[], a: Px, b: Px): boolean {
+  const samples = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+  for (let i = 0; i <= samples; i += 1) {
+    const t = i / samples;
+    if (!insidePx(polygon, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) return false;
+  }
+  return true;
+}
+
+/** from에서 to까지 영역 안으로만 가는 꺾은선 (출발점 제외). to가 영역 밖이거나 갈 수 없으면 null */
+export function findWalkRoute(art: FloorArt, from: WalkPoint, to: WalkPoint): WalkPoint[] | null {
+  const polygon = polygonPx(art);
+  const start = toPx(art, from);
+  const goal = toPx(art, to);
+  if (!insidePx(polygon, goal)) return null;
+  if (segmentInside(polygon, start, goal)) return [to];
+
+  // 노드: 0 = 출발, 1 = 도착, 2.. = 다각형 꼭짓점. 다익스트라.
+  const nodes = [start, goal, ...polygon];
+  const cost = nodes.map(() => Infinity);
+  const previous = nodes.map(() => -1);
+  const done = nodes.map(() => false);
+  cost[0] = 0;
+  for (;;) {
+    let current = -1;
+    nodes.forEach((_, i) => {
+      if (!done[i] && cost[i] < Infinity && (current === -1 || cost[i] < cost[current])) current = i;
+    });
+    if (current === -1) return null;
+    if (current === 1) break;
+    done[current] = true;
+    nodes.forEach((node, i) => {
+      if (done[i] || i === current) return;
+      const length = Math.hypot(node.x - nodes[current].x, node.y - nodes[current].y);
+      if (cost[current] + length < cost[i] && segmentInside(polygon, nodes[current], node)) {
+        cost[i] = cost[current] + length;
+        previous[i] = current;
+      }
+    });
+  }
+  const route: WalkPoint[] = [];
+  for (let i = 1; i > 0; i = previous[i]) route.unshift(i === 1 ? to : toPercent(art, nodes[i]));
+  return route;
+}
+
+/** 방향키 한 번에 가는 거리 (그림 픽셀) */
+export const KEY_STEP_PX = 14;
+
+/** 방향키 한 걸음 뒤의 위치. 영역 밖이면 null */
+export function keyStep(art: FloorArt, from: WalkPoint, direction: WalkDirection): WalkPoint | null {
+  const px = toPx(art, from);
+  const next = {
+    x: px.x + (direction === "left" ? -KEY_STEP_PX : direction === "right" ? KEY_STEP_PX : 0),
+    y: px.y + (direction === "up" ? -KEY_STEP_PX : direction === "down" ? KEY_STEP_PX : 0),
+  };
+  return insidePx(polygonPx(art), next) ? toPercent(art, next) : null;
+}
+
+/** 이동 방향 (그림 픽셀 기준으로 가로·세로 중 더 크게 움직인 쪽) */
+export function moveDirection(art: FloorArt, from: WalkPoint, to: WalkPoint): WalkDirection {
+  const a = toPx(art, from);
+  const b = toPx(art, to);
+  if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) return b.x >= a.x ? "right" : "left";
+  return b.y < a.y ? "up" : "down";
 }

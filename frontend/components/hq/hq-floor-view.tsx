@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { hqApi, hqErrorMessage, type HqFloor, type HqMe, type HqMember, type HqOffice, type HqOfficeDetail, type HqOfficeList } from "@/lib/hq-api";
 import { HqCharacterView, HqLoginRequired, HqMessage } from "./hq-common";
-import { AgentRoom, MemberSeats, OwnerSuite } from "./hq-floor-scenes";
+import { AgentRoom, LobbyBackdrop, MemberSeats, OwnerSuite } from "./hq-floor-scenes";
 import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
 import { HqLounge } from "./hq-lounge";
@@ -83,6 +83,7 @@ function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged }: Flo
 
   return (
     <>
+      {floorNumber === 1 && <LobbyBackdrop />}
       {floorNumber === 1 && lounge && <HqLounge office={lounge} me={me} />}
       {(floorNumber === 2 || floorNumber === 3) && <MemberSeats floorNumber={floorNumber} list={list} me={me} />}
       {floorNumber === 4 && <AgentRoom me={me} />}

@@ -1,102 +1,59 @@
-// 층별 걷는 방 배치. 한 글자 = 한 칸. 화면 표시용 정보만 담는다 (권한·업무 데이터 없음).
-// '.' 바닥, '#' 벽, 'd' 책상, 'p' 화분, 'b' 책장, 's' 소파. 바닥이 아닌 칸은 지나갈 수 없다.
+// 층별 배경 그림과 걸을 수 있는 영역. 화면 표시용 정보만 담는다 (권한·업무 데이터 없음).
+// 좌표는 모두 "그림 크기 기준 %", 캐릭터 발 위치. 걷는 영역 다각형은 hq-floors.zip의 walk-areas.json 값을 그대로 옮겼다.
 
-export type WalkCell = { x: number; y: number };
+export type WalkPoint = { x: number; y: number };
 export type WalkDirection = "down" | "up" | "left" | "right";
-export type TileKind = "wall" | "desk" | "plant" | "shelf" | "sofa";
 
-export type FloorPlan = {
-  cols: number;
-  rows: number;
-  tiles: readonly string[];
-  /** 내 캐릭터가 처음 서는 칸 (바닥이어야 한다) */
-  start: WalkCell;
-  /** 구성원이 앉는 바닥 칸 (앞에서부터 채운다) */
-  seats?: readonly WalkCell[];
-  /** 오너(용이) 자리 (3F) */
-  ownerSeat?: WalkCell;
+export type FloorArt = {
+  src: string;
+  /** 그림 원본 크기 (px). 비율 유지와 이동 거리 계산에 쓴다 */
+  width: number;
+  height: number;
+  /** 걸을 수 있는 다각형 (발 위치, %) */
+  walkArea: readonly (readonly [number, number])[];
+  /** 내 캐릭터가 처음 서는 곳 (다각형 안) */
+  start: WalkPoint;
 };
 
-export const TILE_KINDS: Record<string, TileKind> = { "#": "wall", d: "desk", p: "plant", b: "shelf", s: "sofa" };
+/** 1F 공용 로비: 배경만 쓰고 걷지 않는다 */
+export const FLOOR1_ART = { src: "/hq/v1/floors/floor-1.webp", width: 1600, height: 660 } as const;
 
-/** 4F 메일 · AI 에이전트실: 위쪽 책상 줄에 에이전트 자리, 가운데 회의 책상, 아래 문 */
-export const FLOOR4_PLAN: FloorPlan = {
-  cols: 16,
-  rows: 10,
-  tiles: [
-    "################",
-    "#..dd....dd..bb#",
-    "#..............#",
-    "#.p..........p.#",
-    "#....dddd......#",
-    "#....dddd......#",
-    "#..............#",
-    "#.ss........p..#",
-    "#..............#",
-    "#######..#######",
-  ],
-  start: { x: 7, y: 8 },
-};
-
-const row = (y: number, xs: number[]): WalkCell[] => xs.map((x) => ({ x, y }));
-
-/** 2F 회원 라운지: 책상 섬 6개, 자리 24개 (정원 30명 중 자리 밖 회원은 아래 목록에만 보인다) */
-export const FLOOR2_PLAN: FloorPlan = {
-  cols: 18,
-  rows: 11,
-  tiles: [
-    "##################",
-    "#................#",
-    "#..dd..dd..dd..p.#",
-    "#................#",
-    "#................#",
-    "#..dd..dd..dd....#",
-    "#................#",
-    "#p...........sss.#",
-    "#................#",
-    "#................#",
-    "########..########",
-  ],
-  start: { x: 8, y: 9 },
-  seats: [...row(3, [3, 4, 7, 8, 11, 12]), ...row(1, [3, 4, 7, 8, 11, 12]), ...row(6, [3, 4, 7, 8, 11, 12]), ...row(4, [3, 4, 7, 8, 11, 12])],
-};
-
-/** 3F 팀 작업장: 팀원 책상 두 줄과 가운데 큰 책상, 오너(용이) 자리 */
-export const FLOOR3_PLAN: FloorPlan = {
-  cols: 16,
-  rows: 10,
-  tiles: [
-    "################",
-    "#..............#",
-    "#..dddd..dddd..#",
-    "#..............#",
-    "#.p..........b.#",
-    "#....dddddd....#",
-    "#..............#",
-    "#..............#",
-    "#p...........p.#",
-    "#######..#######",
-  ],
-  start: { x: 7, y: 8 },
-  seats: [...row(3, [3, 5, 10, 12]), ...row(6, [5, 10])],
-  ownerSeat: { x: 7, y: 6 },
-};
-
-/** 5F 총괄 · 데이터 보안실: 큰 책상과 서버 책장 */
-export const FLOOR5_PLAN: FloorPlan = {
-  cols: 16,
-  rows: 10,
-  tiles: [
-    "################",
-    "#bb..........bb#",
-    "#..............#",
-    "#....dddddd....#",
-    "#..............#",
-    "#p............p#",
-    "#..ss......ss..#",
-    "#..............#",
-    "#..............#",
-    "#######..#######",
-  ],
-  start: { x: 7, y: 8 },
+export const FLOOR_ARTS: Record<2 | 3 | 4 | 5, FloorArt> = {
+  2: {
+    src: "/hq/v1/floors/floor-2.webp",
+    width: 1600,
+    height: 336,
+    walkArea: [[70.8, 62.5], [77.5, 62.5], [77.5, 72.6], [91.9, 74.4], [91.9, 82.1], [76.9, 86.3], [70.8, 83.3]],
+    start: { x: 82, y: 79 },
+  },
+  3: {
+    src: "/hq/v1/floors/floor-3.webp",
+    width: 1600,
+    height: 300,
+    walkArea: [
+      [7.5, 80.7], [19.4, 84], [30, 91.5], [45.6, 93], [48.8, 79.3], [56.9, 77.3], [61, 85.8], [68, 85.8],
+      [71, 81], [77.5, 80.7], [77.5, 84], [59.4, 91.5], [46.9, 98], [29.4, 97], [7.5, 86.7],
+    ],
+    start: { x: 38, y: 95 },
+  },
+  4: {
+    src: "/hq/v1/floors/floor-4.webp",
+    width: 1600,
+    height: 308,
+    walkArea: [
+      [7.5, 78.5], [31.9, 78.5], [40.6, 68.8], [41.2, 84.5], [65.6, 83.8], [76.9, 74],
+      [76.9, 79.2], [64.4, 89.6], [46.9, 94.2], [29.4, 90.9], [7.5, 83.8],
+    ],
+    start: { x: 50, y: 89 },
+  },
+  5: {
+    src: "/hq/v1/floors/floor-5.webp",
+    width: 1600,
+    height: 300,
+    walkArea: [
+      [8.1, 79.3], [19.4, 79.3], [29.4, 88], [55.6, 88], [68.1, 80], [77.5, 80],
+      [77.5, 88], [64.4, 90], [51.9, 96], [34.4, 95.3], [19.4, 88], [8.1, 86],
+    ],
+    start: { x: 42, y: 91.5 },
+  },
 };
