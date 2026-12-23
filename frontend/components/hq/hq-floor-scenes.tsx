@@ -1,16 +1,17 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, BookUser, Check, Database, Lock, ShieldCheck, X } from "lucide-react";
 import type { HqMe, HqOffice, HqOfficeDetail, HqOfficeList } from "@/lib/hq-api";
 import { findAgent } from "@/components/admin-office/agents";
-import { HqCharacterView, HqMessage, HqNameTag, nameTagColor } from "./hq-common";
-import { NAME_TAG_COLORS, type OfficeType } from "./hq-types";
+import { HqCharacterView, HqMessage, HqNameTag, nameTagColor, toSimplifiedSpec } from "./hq-common";
+import { DEFAULT_CHARACTER, NAME_TAG_COLORS, type OfficeType } from "./hq-types";
 import { OfficialCharacter, type OfficialArt } from "./official-character";
 import { useHqData } from "./use-hq-data";
-import { FLOOR1_ART, FLOOR_ARTS } from "./walk/floor-plan";
-import { HqWalkRoom, type WalkSpot } from "./walk/hq-walk-room";
+import { HqOfficeRoom } from "./office/hq-office-room";
+import type { OfficePerson } from "./office/office-engine";
+import type { FloorNumber } from "./office/office-floors";
 
 // 2~5층 장면. 구성원·자리 정보는 서버(/hq/offices/{key})가 허락한 공개 필드만 그린다 (이메일 없음).
 
@@ -19,46 +20,36 @@ const SEAT_OFFICE: Record<number, { office_type: OfficeType; name: string }> = {
   3: { office_type: "project", name: "팀 작업장" },
 };
 
-/** 1F 공용 로비 배경 그림 (걷기 없음). 휴대폰에서는 비율을 유지하고 좌우로 넘겨 본다. */
-export function LobbyBackdrop() {
-  return (
-    <div className="overflow-x-auto rounded-2xl">
-      <Image
-        src={FLOOR1_ART.src}
-        alt="1층 공용 로비"
-        width={FLOOR1_ART.width}
-        height={FLOOR1_ART.height}
-        priority
-        className="h-auto w-full min-w-[40rem] rounded-2xl border border-border"
-      />
-    </div>
-  );
+const OFFICE_ASSET_BASE = "/hq/v1/office";
+
+/** 1F 공용 로비: 내 캐릭터와 안내 캐릭터 마리 */
+export function LobbyBackdrop({ me }: { me: HqMe }) {
+  return <MyWalkRoom floorNumber={1} me={me} npcs={[{ id: "mari", name: "마리", sprite: { kind: "mari" } }]} />;
 }
 
 /** 2F 회원 라운지 · 3F 팀 작업장: 위에는 내 캐릭터가 걷는 방, 아래에는 사무실 구성원 목록. */
 export function MemberSeats({ floorNumber, list, me }: { floorNumber: 2 | 3; list: HqOfficeList; me: HqMe }) {
   return (
     <div className="space-y-4">
-      <MyWalkRoom floorNumber={floorNumber} me={me} label={`${floorNumber}층 ${SEAT_OFFICE[floorNumber].name}`} />
+      <MyWalkRoom floorNumber={floorNumber} me={me} />
       <OfficeMembers floorNumber={floorNumber} list={list} />
     </div>
   );
 }
 
-/** 오너·회원 모두 내 캐릭터로 걷는다. 오너는 용이, 회원은 자기가 고른 캐릭터와 캐릭터 이름. */
-function MyWalkRoom({ floorNumber, me, label, spots }: { floorNumber: 2 | 3 | 4 | 5; me: HqMe; label: string; spots?: WalkSpot[] }) {
-  const isOwner = me.roles.some((role) => role.role_key === "owner");
-  return (
-    <HqWalkRoom
-      label={label}
-      art={FLOOR_ARTS[floorNumber]}
-      character={me.character}
-      isOwner={isOwner}
-      nameTag={isOwner ? "용이" : (me.character_name ?? "나")}
-      tagColor={isOwner ? NAME_TAG_COLORS.sky : nameTagColor(me.character)}
-      spots={spots}
-    />
-  );
+/** 내 캐릭터. 오너는 용이, 회원은 자기가 고른 캐릭터의 앞·뒤 그림과 캐릭터 이름, 비로그인은 null. */
+function officePlayer(me: HqMe | null): OfficePerson | null {
+  if (!me) return null;
+  if (me.roles.some((role) => role.role_key === "owner")) return { id: "me", name: "용이", sprite: { kind: "yongi" } };
+  const spec = toSimplifiedSpec(me.character) ?? DEFAULT_CHARACTER;
+  const front = spec.expression === "calm" ? "smile" : spec.expression;
+  const folder = `/characters/simplified/${spec.base_key}/v1`;
+  return { id: "me", name: me.character_name ?? "나", sprite: { kind: "simple", front: `${folder}/${front}.webp`, back: `${folder}/back.webp` } };
+}
+
+/** 오너·회원 모두 내 캐릭터로 걷는다. */
+function MyWalkRoom({ floorNumber, me, npcs = [], onSelect }: { floorNumber: FloorNumber; me: HqMe | null; npcs?: OfficePerson[]; onSelect?: (npcId: string) => void }) {
+  return <HqOfficeRoom floor={floorNumber} assetBase={OFFICE_ASSET_BASE} player={officePlayer(me)} npcs={npcs} onSelect={onSelect} />;
 }
 
 function OfficeMembers({ floorNumber, list }: { floorNumber: 2 | 3; list: HqOfficeList }) {
@@ -155,10 +146,11 @@ const MAIL_AI_DESIGN: { action: string; allowed: boolean; note: string }[] = [
 
 /** 4F 메일 · AI 에이전트실. 메일·주소록·페르소나·에이전트 화면은 오너 전용이라 오너에게만 자리를 보여 준다. */
 export function AgentRoom({ me }: { me: HqMe }) {
+  const router = useRouter();
   if (!me.can_access_admin) {
     return (
       <div className="space-y-4">
-        <MyWalkRoom floorNumber={4} me={me} label="4층 메일 · AI 에이전트실" />
+        <MyWalkRoom floorNumber={4} me={me} />
         <section className="flex items-center gap-3 rounded-3xl border border-border bg-card/80 p-5">
           <Lock aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
           <p className="text-sm break-keep">
@@ -171,21 +163,20 @@ export function AgentRoom({ me }: { me: HqMe }) {
 
   const mailManager = findAgent("mail_manager");
   const personaManager = findAgent("persona_manager");
-  const spots: WalkSpot[] = [
-    ...(mailManager
-      ? [{ key: "mail", point: { x: 20, y: 81 }, name: mailManager.nickname ?? mailManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front" } }, href: mailManager.route, note: "메일 화면 열기", wander: true } satisfies WalkSpot]
-      : []),
-    ...(personaManager
-      ? [{ key: "persona", point: { x: 55, y: 89 }, name: personaManager.nickname ?? personaManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front34" } }, href: personaManager.route, note: "페르소나 화면 열기", wander: true } satisfies WalkSpot]
-      : []),
-    { key: "agents", point: { x: 70, y: 82.5 }, name: "에이전트들", tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "side" } }, href: "/admin", note: "기존 사무실 열기" },
-    { key: "address_book", point: { x: 36, y: 85 }, name: "주소록", tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "address_book" }, href: "/admin/mail/address-book", note: "주소록 열기" },
+  const npcRoutes: { person: OfficePerson; href: string }[] = [
+    ...(mailManager ? [{ person: { id: "mail", name: mailManager.nickname ?? mailManager.role, sprite: { kind: "mari" } }, href: mailManager.route } satisfies { person: OfficePerson; href: string }] : []),
+    ...(personaManager ? [{ person: { id: "persona", name: personaManager.nickname ?? personaManager.role, sprite: { kind: "mari" } }, href: personaManager.route } satisfies { person: OfficePerson; href: string }] : []),
+    { person: { id: "agents", name: "에이전트들", sprite: { kind: "mari" } }, href: "/admin" },
   ];
+  const openNpc = (npcId: string) => {
+    const target = npcRoutes.find((item) => item.person.id === npcId);
+    if (target) router.push(target.href);
+  };
 
   return (
     <section aria-label="AI 에이전트실" className="space-y-4 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
       <h2 className="text-lg font-black">AI 에이전트실</h2>
-      <MyWalkRoom floorNumber={4} me={me} label="4층 메일 · AI 에이전트실" spots={spots} />
+      <MyWalkRoom floorNumber={4} me={me} npcs={npcRoutes.map((item) => item.person)} onSelect={openNpc} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {mailManager && (
           <AgentSeat href={mailManager.route} art={{ which: "mari", pose: "front" }} name={mailManager.nickname ?? mailManager.role} role={mailManager.role} note="메일 화면 열기" />
@@ -242,14 +233,9 @@ export function AgentRoom({ me }: { me: HqMe }) {
 
 /** 5F 총괄 · 데이터 보안실: 오너(나)와 총괄 에이전트는 공식 캐릭터 용이. 데이터·보안 자료는 권한 확인 후 API로만 내려준다. */
 export function OwnerSuite({ me }: { me: HqMe }) {
-  const orchestrator = findAgent("orchestrator");
-  const spots: WalkSpot[] =
-    orchestrator && me.can_access_admin
-      ? [{ key: "orchestrator", point: { x: 70, y: 84 }, name: orchestrator.nickname ?? orchestrator.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "yongi", pose: "front34" } }, href: orchestrator.route, note: "총괄 화면 열기" }]
-      : [];
   return (
     <section aria-label="총괄 · 데이터 보안실" className="space-y-4 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
-      <MyWalkRoom floorNumber={5} me={me} label="5층 총괄 · 데이터 보안실" spots={spots} />
+      <MyWalkRoom floorNumber={5} me={me} />
       <div className="flex items-start gap-3 rounded-2xl border border-border bg-background/60 p-4">
         <Database aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
         <p className="text-sm break-keep">
