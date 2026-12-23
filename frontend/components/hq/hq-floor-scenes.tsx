@@ -63,13 +63,13 @@ function SeatGrid({ office, withOwnerSeat }: { office: HqOffice; withOwnerSeat: 
         {withOwnerSeat && (
           <li className="flex flex-col items-center gap-1.5">
             <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="w-full max-w-24" />
-            <HqNameTag name="오너" color={NAME_TAG_COLORS.sky} />
+            <HqNameTag name="용이" color={NAME_TAG_COLORS.sky} />
           </li>
         )}
         {members.map((member, index) => (
-          <li key={`${member.display_name}-${index}`} className="flex flex-col items-center gap-1.5">
-            <HqCharacterView character={member.character} label={`${member.display_name}의 캐릭터`} className="aspect-square w-full max-w-24" />
-            <HqNameTag name={member.display_name} color={nameTagColor(member.character)} />
+          <li key={`${member.character_name}-${index}`} className="flex flex-col items-center gap-1.5">
+            <HqCharacterView character={member.character} label={`${member.character_name}의 캐릭터`} className="aspect-square w-full max-w-24" />
+            <HqNameTag name={member.character_name} color={nameTagColor(member.character)} />
           </li>
         ))}
         {Array.from({ length: emptySeats }, (_, index) => (
@@ -83,13 +83,13 @@ function SeatGrid({ office, withOwnerSeat }: { office: HqOffice; withOwnerSeat: 
       {/* 작은 화면: 목록 */}
       <ul aria-label="구성원 목록" className="space-y-2 sm:hidden">
         {withOwnerSeat && (
-          <SeatRow name="오너" color={NAME_TAG_COLORS.sky}>
+          <SeatRow name="용이" detail="오너" color={NAME_TAG_COLORS.sky}>
             <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="size-12 shrink-0" />
           </SeatRow>
         )}
         {members.map((member, index) => (
-          <SeatRow key={`${member.display_name}-${index}`} name={member.display_name} color={nameTagColor(member.character)} detail={member.job_title}>
-            <HqCharacterView character={member.character} label={`${member.display_name}의 캐릭터`} className="size-12 shrink-0" />
+          <SeatRow key={`${member.character_name}-${index}`} name={member.character_name} color={nameTagColor(member.character)} detail={member.job_title}>
+            <HqCharacterView character={member.character} label={`${member.character_name}의 캐릭터`} className="size-12 shrink-0" />
           </SeatRow>
         ))}
         {members.length === 0 && !withOwnerSeat && <li className="text-sm text-muted-foreground">아직 배정된 구성원이 없습니다.</li>}
@@ -140,7 +140,7 @@ const MAIL_AI_DESIGN: { action: string; allowed: boolean; note: string }[] = [
 /** 4F 메일 · AI 에이전트실. 메일·주소록·페르소나·에이전트 화면은 오너 전용이라 오너에게만 자리를 보여 준다. */
 export function AgentRoom({ me }: { me: HqMe }) {
   const isOwner = me.roles.some((role) => role.role_key === "owner");
-  const myTag = isOwner ? "용이" : "나";
+  const myTag = isOwner ? "용이" : (me.character_name ?? "나");
   const myTagColor = isOwner ? NAME_TAG_COLORS.sky : nameTagColor(me.character);
 
   if (!me.can_access_admin) {
@@ -236,7 +236,7 @@ export function OwnerSuite({ me }: { me: HqMe }) {
       <div className="grid grid-cols-2 gap-3 sm:max-w-md">
         <figure className="flex flex-col items-center gap-2 rounded-3xl border border-border bg-card p-4 text-center">
           <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="w-full max-w-32" />
-          <HqNameTag name={me.display_name ?? "오너"} color={NAME_TAG_COLORS.sky} />
+          <HqNameTag name="용이" color={NAME_TAG_COLORS.sky} />
           <figcaption className="text-sm font-bold">오너 (나)</figcaption>
         </figure>
         {orchestrator && me.can_access_admin && (

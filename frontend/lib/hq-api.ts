@@ -22,7 +22,10 @@ export type HqMe = {
   principal_id: string;
   has_profile: boolean;
   status: "active" | "suspended" | "left" | "none";
+  /** 본인에게만 내려오는 실명(초대 수락 때 적은 이름). 다른 사람에게는 보이지 않는다 */
   display_name: string | null;
+  /** 내 캐릭터 이름(이름표). 비어 있으면 다른 사람에게는 "회원 N"으로 보인다 */
+  character_name: string | null;
   roles: HqRoleSummary[];
   accessible_floors: number[];
   current_floor: number | null;
@@ -35,7 +38,8 @@ export type HqFloor = { floor_number: number; floor_key: string; name: string; i
 
 export type HqMember = {
   principal_type: "user" | "agent";
-  display_name: string;
+  /** 이름표: 캐릭터 이름, 없으면 "회원 N" (에이전트는 에이전트 이름). 실명·이메일은 오지 않는다 */
+  character_name: string;
   job_title: string | null;
   character: HqCharacter | null;
 };
@@ -128,7 +132,7 @@ export type HqRoleAssignment = {
   assignment_id: string;
   principal_type: "user" | "agent";
   principal_id: string;
-  display_name: string | null;
+  character_name: string | null;
   role_key: HqRoleKey;
   scope_type: "global" | "floor" | "office";
   scope_floor: number | null;
@@ -222,6 +226,7 @@ export const hqApi = {
     hqRequest<{ ok: boolean }>(`/role-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: "POST" }),
   updateMyCharacter: (body: HqCharacterUpdate) => hqRequest<HqCharacter>("/me/character", { method: "PUT", body }),
   assignCharacter: (body: HqCharacterAssign) => hqRequest<HqCharacter>("/characters/assign", { method: "POST", body }),
+  setMyCharacterName: (body: { character_name: string }) => hqRequest<{ character_name: string }>("/me/character-name", { method: "PUT", body }),
 };
 
 /** 실패를 화면 문장으로. */

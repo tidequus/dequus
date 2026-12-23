@@ -34,5 +34,21 @@ class HqConstants:
     MEMBER_PREVIEW_COUNT = 4
     AUDIT_LOG_LIMIT_MAX = 200
 
+    # 캐릭터 이름(이름표): 다른 회원에게 실명·이메일 대신 보이는 이름
+    CHARACTER_NAME_MIN = 2
+    CHARACTER_NAME_MAX = 12
+    CHARACTER_NAME_PATTERN = r"[가-힣A-Za-z0-9]+"
+    CHARACTER_NAME_MAX_DIGIT_RUN = 6
+    # 운영자·공식 캐릭터 사칭 방지 (이름 어디에 들어 있어도 거부). "회원"은 이름이 없을 때 보이는 "회원 1"과 헷갈리지 않게 막는다.
+    CHARACTER_NAME_RESERVED = (
+        "오너", "관리자", "운영자", "운영진", "매니저", "회원", "공식",
+        "용이", "마리", "나래", "파수", "용마",
+        "owner", "admin", "manager", "official", "tidequus",
+    )
+    CHARACTER_NAME_BANNED = (
+        "시발", "씨발", "씨빨", "ㅅㅂ", "병신", "븅신", "개새", "새끼", "좆", "존나", "지랄", "닥쳐", "꺼져", "미친", "섹스",
+        "fuck", "shit", "bitch", "sex",
+    )
+
     def __init__(self):
         pass

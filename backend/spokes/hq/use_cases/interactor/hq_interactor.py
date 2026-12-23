@@ -6,6 +6,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 from ...domain.constants.hq_constants import HqConstants as H
+from ...domain.vos.character_name import CharacterName
 from ..ports.hq_repository_port import HqRepositoryPort
 
 try:
@@ -37,6 +38,7 @@ except ImportError:
 
 NOT_FOUND = "요청한 공간을 찾을 수 없습니다."
 INVALID_INVITATION = "유효하지 않은 초대입니다."
+OWNER_NAME_FIXED = "오너의 이름표는 용이로 고정되어 있습니다."
 OWNER_OFFICIAL_ONLY = "오너는 공식 캐릭터 용이를 씁니다. 본사 관리(/admin/hq)에서 용이를 지정해 주세요."
 
 
@@ -130,6 +132,7 @@ class HqInteractor:
             for row in self.repository.list_active_characters(user_ids + agent_ids)
         }
         result: dict[str, list[dict]] = {office_id: [] for office_id in office_ids}
+        unnamed: dict[str, int] = {office_id: 0 for office_id in office_ids}
         seen: set[tuple[str, str, str]] = set()
         for row in active:
             key = (row["scope_office_id"], row["principal_type"], row["principal_id"])
@@ -138,14 +141,24 @@ class HqInteractor:
             seen.add(key)
             if row["principal_type"] == "user" and row["principal_id"] in profiles:
                 profile = profiles[row["principal_id"]]
-                member = {"principal_type": "user", "display_name": profile["display_name"], "job_title": profile.get("job_title")}
+                if not profile.get("character_name"):
+                    unnamed[row["scope_office_id"]] += 1
+                name = self._public_name(profile, unnamed[row["scope_office_id"]])
+                member = {"principal_type": "user", "character_name": name, "job_title": profile.get("job_title")}
             elif row["principal_type"] == "agent" and row["principal_id"] in agents:
-                member = {"principal_type": "agent", "display_name": agents[row["principal_id"]]["display_name"], "job_title": None}
+                member = {"principal_type": "agent", "character_name": agents[row["principal_id"]]["display_name"], "job_title": None}
             else:
                 continue
             member["character"] = characters.get((row["principal_type"], row["principal_id"]))
             result[row["scope_office_id"]].append(member)
         return result
+
+    @staticmethod
+    def _public_name(profile: dict | None, number: int | None = None) -> str:
+        """다른 사람에게 보여 줄 회원 이름: 캐릭터 이름, 없으면 "회원 N". 실명(display_name)·이메일은 쓰지 않는다."""
+        if profile and profile.get("character_name"):
+            return profile["character_name"]
+        return f"회원 {number}" if number else "회원"
 
     @staticmethod
     def _character(row: dict | None) -> dict | None:
@@ -196,6 +209,7 @@ class HqInteractor:
             "has_profile": profile is not None,
             "status": principal.status,
             "display_name": profile["display_name"] if profile else None,
+            "character_name": profile.get("character_name") if profile else None,
             "roles": [
                 {
                     "assignment_id": a.id,
@@ -463,13 +477,21 @@ class HqInteractor:
         profiles = {p["user_id"]: p for p in self.repository.get_profiles(sorted({r["principal_id"] for r in rows if r["principal_type"] == "user"}))}
         agents = {a["id"]: a for a in self.repository.get_agents(sorted({r["principal_id"] for r in rows if r["principal_type"] == "agent"}))}
         items = []
+        unnamed = 0
         for r in rows:
-            name_source = profiles.get(r["principal_id"]) if r["principal_type"] == "user" else agents.get(r["principal_id"])
+            if r["principal_type"] == "user":
+                profile = profiles.get(r["principal_id"])
+                if not (profile and profile.get("character_name")):
+                    unnamed += 1
+                name = self._public_name(profile, unnamed)
+            else:
+                agent = agents.get(r["principal_id"])
+                name = agent["display_name"] if agent else None
             items.append({
                 "assignment_id": str(r["id"]),
                 "principal_type": r["principal_type"],
                 "principal_id": r["principal_id"],
-                "display_name": name_source.get("display_name") if name_source else None,
+                "character_name": name,
                 "role_key": r["role_key"],
                 "scope_type": r["scope_type"],
                 "scope_floor": r.get("scope_floor"),
@@ -539,7 +561,7 @@ class HqInteractor:
             "assignment_id": str(row["id"]),
             "principal_type": principal_type,
             "principal_id": principal_id,
-            "display_name": target.get("display_name"),
+            "character_name": target.get("display_name") if principal_type == "agent" else self._public_name(target),
             "role_key": role_key,
             "scope_type": request["scope_type"],
             "scope_floor": scope_floor,
@@ -590,6 +612,25 @@ class HqInteractor:
                             resource_id=principal.principal_id, detail={"base_key": character["base_key"]}),
         )
         return self._character(created) or {}
+
+    def set_my_character_name(self, access_token: str, character_name: str) -> dict:
+        """회원이 자기 캐릭터 이름(이름표)을 짓거나 바꾼다. 오너의 이름표는 용이로 고정이라 바꾸지 못한다."""
+        principal = self._principal(access_token)
+        if self.authz.is_owner(principal, self.clock()):
+            self._deny(principal, "character.rename_self", resource_type="profile", resource_id=principal.principal_id,
+                       detail={"reason": "owner_name_fixed"})
+            raise AuthzForbiddenError(OWNER_NAME_FIXED)
+        try:
+            name = CharacterName(character_name).value
+        except ValueError as error:
+            raise AuthzValidationError(str(error)) from error
+        saved = self.repository.set_character_name(
+            principal.principal_id,
+            name,
+            self._audit_row(principal, "character.rename_self", "allowed", resource_type="profile",
+                            resource_id=principal.principal_id, detail={"character_name": name}),
+        )
+        return {"character_name": saved["character_name"]}
 
     def assign_character(self, access_token: str, request: dict) -> dict:
         principal = self._principal(access_token)

@@ -34,6 +34,9 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
         <HqCharacterView character={me.character} label="내 캐릭터" className="size-20 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-lg font-black">{me.display_name ?? "이름 없음"}</p>
+          <p className="text-xs text-muted-foreground">
+            이름표: <span className="font-bold text-foreground">{isOwner ? "용이" : (me.character_name ?? "아직 없음 (다른 회원에게는 번호로 보여요)")}</span>
+          </p>
           {me.status !== "active" && <p className="text-xs font-bold text-destructive">계정 상태: {me.status}</p>}
           <ul className="flex flex-wrap gap-1.5">
             {me.roles.length === 0 ? (
@@ -63,10 +66,11 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
           <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
         </Link>
       )}
+      {!isOwner && me.has_profile && <CharacterNameForm current={me.character_name} onSaved={onSaved} />}
       {editing && canPickSimplified && (
         <CharacterEditor
           initial={toSimplifiedSpec(me.character) ?? DEFAULT_CHARACTER}
-          displayName={me.display_name ?? "이름 없음"}
+          displayName={me.character_name ?? "이름 없음"}
           onSaved={() => {
             setEditing(false);
             onSaved();
@@ -74,6 +78,45 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
         />
       )}
     </section>
+  );
+}
+
+/** 캐릭터 이름(이름표) 짓기·바꾸기. 규칙 검사와 중복 확인은 서버가 하고, 실패 이유를 그대로 보여 준다. */
+function CharacterNameForm({ current, onSaved }: { current: string | null; onSaved: () => void }) {
+  const [name, setName] = useState(current ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await hqApi.setMyCharacterName({ character_name: name.trim() });
+      onSaved();
+    } catch (caught) {
+      setError(hqErrorMessage(caught, "캐릭터 이름을 저장하지 못했습니다."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-1.5 rounded-2xl border border-border p-3">
+      <Label htmlFor="character-name">캐릭터 이름 (이름표)</Label>
+      <div className="flex gap-2">
+        <Input id="character-name" value={name} maxLength={12} onChange={(event) => setName(event.target.value)} placeholder="예: 바다별" autoComplete="off" />
+        <Button type="submit" variant="outline" disabled={saving || name.trim() === (current ?? "")}>
+          {saving ? "저장 중…" : current ? "바꾸기" : "짓기"}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground break-keep">2~12자, 한글·영문·숫자만 쓸 수 있어요. 다른 회원과 같은 이름은 쓸 수 없고, 실명·이메일은 이름표에 나오지 않아요.</p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 

@@ -56,7 +56,7 @@ class SupabaseHqRepository(HqRepositoryPort):
     def get_profiles(self, user_ids: list[str]) -> list[dict]:
         if not user_ids:
             return []
-        return rest_json("GET", f"profiles?select=user_id,display_name,job_title,public_bio,status&user_id={in_list(user_ids)}")
+        return rest_json("GET", f"profiles?select=user_id,display_name,character_name,job_title,public_bio,status&user_id={in_list(user_ids)}")
 
     def get_agents(self, agent_ids: list[str]) -> list[dict]:
         if not agent_ids:
@@ -128,6 +128,9 @@ class SupabaseHqRepository(HqRepositoryPort):
 
     def revoke_role(self, assignment_id: str, revoked_by: str, audit: dict) -> dict:
         return rpc_json("hq_revoke_role", {"p_assignment_id": assignment_id, "p_revoked_by": revoked_by, "p_audit": audit})
+
+    def set_character_name(self, user_id: str, character_name: str, audit: dict) -> dict:
+        return rpc_json("hq_set_character_name", {"p_user_id": user_id, "p_character_name": character_name, "p_audit": audit})
 
     def replace_character(self, principal_type: str, principal_id: str, character: dict, assigned_by: str, audit: dict | None) -> dict:
         return rpc_json(

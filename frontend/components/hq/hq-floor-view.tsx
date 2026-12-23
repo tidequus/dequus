@@ -240,9 +240,9 @@ function OfficeTile({ office, accent, isSelected, onSelect }: OfficeTileProps) {
         <span className="mt-auto flex -space-x-3">
           {office.member_preview.map((member, index) => (
             <HqCharacterView
-              key={`${member.display_name}-${index}`}
+              key={`${member.character_name}-${index}`}
               character={member.character}
-              label={`${member.display_name}의 캐릭터`}
+              label={`${member.character_name}의 캐릭터`}
               className="size-12 rounded-full border-2 border-card"
             />
           ))}
@@ -304,7 +304,7 @@ function OfficePanel({ office, canManage, onClose, onChanged }: OfficePanelProps
       ) : (
         <ul className="space-y-2">
           {detail.data.members.map((member, index) => (
-            <MemberRow key={`${member.display_name}-${index}`} member={member} />
+            <MemberRow key={`${member.character_name}-${index}`} member={member} />
           ))}
         </ul>
       )}
@@ -333,10 +333,10 @@ function MemberRow({ member }: { member: HqMember }) {
   const isAgent = member.principal_type === "agent";
   return (
     <li className="flex items-center gap-3 rounded-2xl border border-border p-2">
-      <HqCharacterView character={member.character} label={`${member.display_name}의 캐릭터`} className="size-14 shrink-0 rounded-xl" />
+      <HqCharacterView character={member.character} label={`${member.character_name}의 캐릭터`} className="size-14 shrink-0 rounded-xl" />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 font-black">
-          {member.display_name}
+          {member.character_name}
           {isAgent && (
             <span className="inline-flex items-center gap-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
               <Bot aria-hidden="true" className="size-3" />

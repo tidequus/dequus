@@ -56,13 +56,13 @@ export function HqLounge({ office, me }: { office: HqOffice; me: HqMe }) {
               ) : (
                 <ul aria-label="로비 구성원" className="flex flex-wrap justify-center gap-4">
                   {detail.data.members.map((member, index) => (
-                    <li key={`${member.display_name}-${index}`} className="flex w-20 flex-col items-center gap-1 text-center">
+                    <li key={`${member.character_name}-${index}`} className="flex w-20 flex-col items-center gap-1 text-center">
                       <HqCharacterView
                         character={member.character}
-                        label={`${member.display_name}의 캐릭터`}
+                        label={`${member.character_name}의 캐릭터`}
                         className="size-16"
                       />
-                      <HqNameTag name={member.display_name} color={nameTagColor(member.character)} className="w-full" />
+                      <HqNameTag name={member.character_name} color={nameTagColor(member.character)} className="w-full" />
                       {member.job_title && <span className="w-full truncate text-[10px] text-muted-foreground">{member.job_title}</span>}
                     </li>
                   ))}

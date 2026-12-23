@@ -82,5 +82,9 @@ class HqRepositoryPort(ABC):
         """새 캐릭터 생성·기존 배정 해제·새 배정(·감사 로그)을 한 번에. 실패하면 기존 배정이 남는다."""
 
     @abstractmethod
+    def set_character_name(self, user_id: str, character_name: str, audit: dict) -> dict:
+        """캐릭터 이름 저장과 감사 로그를 한 번에. 다른 회원이 이미 쓰는 이름이면 AuthzConflictError."""
+
+    @abstractmethod
     def mark_invitation_expired(self, invitation_id: str) -> None:
         """링크가 만료된 초대를 expired로 표시한다 (정리용, 감사 대상 아님)."""
