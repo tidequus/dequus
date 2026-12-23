@@ -58,6 +58,24 @@ class SupabaseHqRepository(HqRepositoryPort):
             return []
         return rest_json("GET", f"profiles?select=user_id,display_name,character_name,job_title,public_bio,status&user_id={in_list(user_ids)}")
 
+    def list_presence(self, floor_number: int, since: str) -> list[dict]:
+        return rest_json(
+            "GET",
+            f"hq_presence?select=user_id,presence_id,x,y,updated_at&floor_number={eq(floor_number)}&updated_at=gte.{urllib.parse.quote(since, safe='')}",
+        )
+
+    def list_owner_assignments(self, user_ids: list[str]) -> list[dict]:
+        if not user_ids:
+            return []
+        return rest_json(
+            "GET",
+            f"role_assignments?select=principal_id,{ASSIGNMENT_SELECT}"
+            f"&principal_type=eq.user&role_key=eq.owner&principal_id={in_list(user_ids)}&revoked_at=is.null",
+        )
+
+    def list_active_profiles(self) -> list[dict]:
+        return rest_json("GET", "profiles?select=user_id,character_name,job_title,status&status=eq.active&order=created_at.asc&limit=500")
+
     def get_agents(self, agent_ids: list[str]) -> list[dict]:
         if not agent_ids:
             return []
@@ -132,6 +150,9 @@ class SupabaseHqRepository(HqRepositoryPort):
     def set_character_name(self, user_id: str, character_name: str, audit: dict) -> dict:
         return rpc_json("hq_set_character_name", {"p_user_id": user_id, "p_character_name": character_name, "p_audit": audit})
 
+    def set_job_title(self, user_id: str, job_title: str | None, audit: dict) -> dict:
+        return rpc_json("hq_set_job_title", {"p_user_id": user_id, "p_job_title": job_title, "p_audit": audit})
+
     def replace_character(self, principal_type: str, principal_id: str, character: dict, assigned_by: str, audit: dict | None) -> dict:
         return rpc_json(
             "hq_replace_character",
@@ -142,6 +163,15 @@ class SupabaseHqRepository(HqRepositoryPort):
                 "p_assigned_by": assigned_by,
                 "p_audit": audit,
             },
+        )
+
+    def upsert_presence(self, user_id: str, floor_number: int, x: float, y: float, updated_at: str) -> None:
+        rest_json(
+            "POST",
+            "hq_presence?on_conflict=user_id",
+            body={"user_id": user_id, "floor_number": floor_number, "x": x, "y": y, "updated_at": updated_at},
+            prefer="resolution=merge-duplicates,return=minimal",
+            ok=(200, 201, 204),
         )
 
     def mark_invitation_expired(self, invitation_id: str) -> None:

@@ -14,6 +14,7 @@ import {
   type HqFloor,
   type HqGrantableRole,
   type HqMe,
+  type HqMemberJobTitle,
   type HqOffice,
   type HqOfficeList,
   type HqRoleAssignment,
@@ -71,11 +72,80 @@ export function HqAdmin() {
         <FloorAdmin key={current.floor_number} floorNumber={current.floor_number} />
       )}
 
+      {isOwner && <MemberJobTitleAdmin />}
+
       <section aria-label="초대와 감사 로그" className="space-y-3">
         <h2 className="text-xl font-black">초대 · 감사 로그</h2>
         <HqManagement isOwner={isOwner} />
       </section>
     </div>
+  );
+}
+
+/** 오너 전용: 회원 담당 역할(이름표 아래 작은 글씨) 바꾸기. 층 권한(구성원 배정)과는 관계없다. */
+function MemberJobTitleAdmin() {
+  const members = useHqData<{ items: HqMemberJobTitle[] }>("/members");
+  return (
+    <section aria-label="회원 담당 역할" className="space-y-3 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
+      <div>
+        <h2 className="text-xl font-black">회원 담당 역할</h2>
+        <p className="text-sm text-muted-foreground break-keep">이름표 아래 작게 보이는 글씨입니다. 들어갈 수 있는 층(권한)은 아래 구성원 배정으로만 바뀝니다.</p>
+      </div>
+      {members.error ? (
+        <HqMessage tone="error">{members.error}</HqMessage>
+      ) : !members.data ? (
+        <HqMessage>회원 목록을 불러오는 중입니다…</HqMessage>
+      ) : members.data.items.length === 0 ? (
+        <HqMessage>회원이 없습니다.</HqMessage>
+      ) : (
+        <ul className="divide-y divide-border">
+          {members.data.items.map((member) => (
+            <MemberJobTitleRow key={`${member.user_id}|${member.job_title ?? ""}`} member={member} onSaved={members.reload} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function MemberJobTitleRow({ member, onSaved }: { member: HqMemberJobTitle; onSaved: () => void }) {
+  const [jobTitle, setJobTitle] = useState(member.job_title ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const inputId = `job-title-${member.user_id}`;
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await hqApi.setMemberJobTitle(member.user_id, { job_title: jobTitle.trim() || null });
+      onSaved();
+    } catch (caught) {
+      setError(hqErrorMessage(caught, "담당 역할을 저장하지 못했습니다."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <li className="py-2">
+      <form onSubmit={save} className="flex flex-wrap items-center gap-2">
+        <Label htmlFor={inputId} className="w-36 shrink-0 truncate font-bold">
+          {member.character_name}
+          {member.is_me && " (나)"}
+        </Label>
+        <Input id={inputId} value={jobTitle} maxLength={12} onChange={(event) => setJobTitle(event.target.value)} placeholder="담당 역할 없음" autoComplete="off" className="w-48" />
+        <Button type="submit" variant="outline" size="sm" disabled={saving || jobTitle.trim() === (member.job_title ?? "")}>
+          {saving ? "저장 중…" : jobTitle.trim() ? "저장" : "지우기"}
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" className="mt-1 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }
 

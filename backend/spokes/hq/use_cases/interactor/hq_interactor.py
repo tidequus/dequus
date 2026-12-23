@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from ...domain.constants.hq_constants import HqConstants as H
 from ...domain.vos.character_name import CharacterName
+from ...domain.vos.job_title import JobTitle
 from ..ports.hq_repository_port import HqRepositoryPort
 
 try:
@@ -211,6 +212,7 @@ class HqInteractor:
             "status": principal.status,
             "display_name": profile["display_name"] if profile else None,
             "character_name": profile.get("character_name") if profile else None,
+            "job_title": profile.get("job_title") if profile else None,
             "roles": [
                 {
                     "assignment_id": a.id,
@@ -632,6 +634,103 @@ class HqInteractor:
                             resource_id=principal.principal_id, detail={"character_name": name}),
         )
         return {"character_name": saved["character_name"]}
+
+    # ================================================================ 접속자 위치 (presence)
+    def update_presence(self, access_token: str, floor_number: int, x: float, y: float) -> dict:
+        """내 위치를 저장하고, 같은 층에서 최근 10초 안에 갱신된 다른 사람을 돌려준다.
+        매번 층 권한을 확인하며 권한 없는 층은 404. 실명·이메일·user_id는 보내지 않는다. 감사 로그는 남기지 않는다."""
+        principal = self._principal(access_token)
+        now = self.clock()
+        if not self.authz.can_enter_floor(principal, floor_number, now):
+            raise AuthzNotFoundError(NOT_FOUND)
+        if not (0 <= x <= H.ROOM_WIDTH and 0 <= y <= H.ROOM_HEIGHT):
+            raise AuthzValidationError("방 밖의 위치입니다.")
+        self.repository.upsert_presence(principal.principal_id, floor_number, x, y, now.isoformat())
+        since = (now - timedelta(seconds=H.PRESENCE_TTL_SECONDS)).isoformat()
+        rows = [
+            row for row in self.repository.list_presence(floor_number, since)
+            if row["user_id"] != principal.principal_id and (parse_timestamp(row.get("updated_at")) or now) >= now - timedelta(seconds=H.PRESENCE_TTL_SECONDS)
+        ]
+        user_ids = sorted({row["user_id"] for row in rows})
+        profiles = {p["user_id"]: p for p in self.repository.get_profiles(user_ids)}
+        characters = {c["principal_id"]: c for c in self.repository.list_active_characters(user_ids) if c.get("principal_type") == "user"}
+        owners = {r["principal_id"] for r in self.repository.list_owner_assignments(user_ids) if self.mapper.to_assignment(r).is_active(now)}
+        items = []
+        for row in rows:
+            profile = profiles.get(row["user_id"])
+            if not profile or profile.get("status") != "active":
+                continue
+            is_owner = row["user_id"] in owners
+            items.append({
+                "presence_id": str(row["presence_id"]),
+                "character_name": H.OWNER_TAG_NAME if is_owner else (profile.get("character_name") or H.PRESENCE_UNNAMED),
+                "job_title": profile.get("job_title"),
+                "character": self._character(characters.get(row["user_id"])),
+                "is_owner": is_owner,
+                "x": float(row["x"]),
+                "y": float(row["y"]),
+            })
+        return {"items": items}
+
+    # ================================================================ 담당 역할 (profiles.job_title, 층 권한과 무관)
+    @staticmethod
+    def _job_title(raw: str | None) -> str | None:
+        """빈 값이면 지운다(None). 그 밖에는 JobTitle 규칙으로 검사한다."""
+        if raw is None or not raw.strip():
+            return None
+        try:
+            return JobTitle(raw).value
+        except ValueError as error:
+            raise AuthzValidationError(str(error)) from error
+
+    def set_my_job_title(self, access_token: str, job_title: str | None) -> dict:
+        """회원이 자기 담당 역할을 정하거나 지운다. 층 권한(role_assignments)은 바뀌지 않는다."""
+        principal = self._principal(access_token)
+        value = self._job_title(job_title)
+        saved = self.repository.set_job_title(
+            principal.principal_id,
+            value,
+            self._audit_row(principal, "profile.job_title_self", "allowed", resource_type="profile",
+                            resource_id=principal.principal_id, detail={"job_title": value}),
+        )
+        return {"job_title": saved.get("job_title")}
+
+    def set_member_job_title(self, access_token: str, user_id: str, job_title: str | None) -> dict:
+        """오너가 회원의 담당 역할을 바꾼다. 오너가 아니면 자기 것이 아닌 역할은 바꿀 수 없다."""
+        principal = self._principal(access_token)
+        if user_id == principal.principal_id:
+            return self.set_my_job_title(access_token, job_title)
+        if not self.authz.is_owner(principal, self.clock()):
+            self._deny(principal, "profile.job_title", resource_type="profile", resource_id=user_id, detail={"reason": "not_owner"})
+            raise AuthzForbiddenError("다른 회원의 담당 역할은 오너만 바꿀 수 있습니다.")
+        value = self._job_title(job_title)
+        target = next(iter(self.repository.get_profiles([user_id])), None)
+        if not target or target.get("status") != "active":
+            raise AuthzNotFoundError("대상 회원을 찾을 수 없습니다.")
+        saved = self.repository.set_job_title(
+            user_id,
+            value,
+            self._audit_row(principal, "profile.job_title", "allowed", resource_type="profile", resource_id=user_id, detail={"job_title": value}),
+        )
+        return {"job_title": saved.get("job_title")}
+
+    def list_members(self, access_token: str) -> dict:
+        """오너의 담당 역할 관리용 회원 목록. 실명·이메일 없이 이름표(캐릭터 이름 또는 "회원 N")와 담당 역할만 준다."""
+        principal = self._principal(access_token)
+        if not self.authz.is_owner(principal, self.clock()):
+            raise AuthzForbiddenError("회원 목록은 오너만 볼 수 있습니다.")
+        items = []
+        unnamed = 0
+        for profile in self.repository.list_active_profiles():
+            if not profile.get("character_name"):
+                unnamed += 1
+            items.append({
+                "user_id": profile["user_id"],
+                "character_name": self._public_name(profile, unnamed),
+                "job_title": profile.get("job_title"),
+                "is_me": profile["user_id"] == principal.principal_id,
+            })
+        return {"items": items}
 
     def assign_character(self, access_token: str, request: dict) -> dict:
         principal = self._principal(access_token)

@@ -62,6 +62,50 @@ class CharacterNameResponse(BaseModel):
     character_name: str
 
 
+class PresenceUpdateRequest(BaseModel):
+    """방 안 내 위치 (방 크기 3344x1200 안의 숫자만)."""
+
+    x: float = Field(ge=0, le=3344, allow_inf_nan=False)
+    y: float = Field(ge=0, le=1200, allow_inf_nan=False)
+
+
+class PresenceItem(BaseModel):
+    """같은 층 다른 접속자. 실명·이메일·user_id는 없다."""
+
+    presence_id: str
+    character_name: str
+    job_title: str | None
+    character: CharacterSpec | None
+    is_owner: bool
+    x: float
+    y: float
+
+
+class PresenceListResponse(BaseModel):
+    items: list[PresenceItem]
+
+
+class JobTitleUpdateRequest(BaseModel):
+    """담당 역할. 빈 값이나 null이면 지운다. 글자 규칙은 서버 유스케이스(JobTitle)가 검사한다."""
+
+    job_title: str | None = Field(default=None, max_length=40)
+
+
+class JobTitleResponse(BaseModel):
+    job_title: str | None
+
+
+class MemberJobTitleItem(BaseModel):
+    user_id: str
+    character_name: str
+    job_title: str | None
+    is_me: bool
+
+
+class MemberJobTitleListResponse(BaseModel):
+    items: list[MemberJobTitleItem]
+
+
 class CharacterAssignRequest(BaseModel):
     principal_type: Literal["user", "agent"]
     principal_id: str = Field(pattern=UUID_PATTERN)
@@ -87,6 +131,7 @@ class MeResponse(BaseModel):
     status: Literal["active", "suspended", "left", "none"]
     display_name: str | None
     character_name: str | None
+    job_title: str | None
     roles: list[RoleSummary]
     accessible_floors: list[int]
     current_floor: int | None

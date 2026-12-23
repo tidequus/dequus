@@ -86,5 +86,25 @@ class HqRepositoryPort(ABC):
         """캐릭터 이름 저장과 감사 로그를 한 번에. 다른 회원이 이미 쓰는 이름이면 AuthzConflictError."""
 
     @abstractmethod
+    def set_job_title(self, user_id: str, job_title: str | None, audit: dict) -> dict:
+        """담당 역할 저장(None이면 지움)과 감사 로그를 한 번에. 프로필이 없으면 AuthzConflictError."""
+
+    @abstractmethod
+    def upsert_presence(self, user_id: str, floor_number: int, x: float, y: float, updated_at: str) -> None:
+        """내 위치 저장 (회원당 한 행, presence_id는 처음 만들 때 정해지고 바뀌지 않는다). 감사 로그는 남기지 않는다."""
+
+    @abstractmethod
+    def list_presence(self, floor_number: int, since: str) -> list[dict]:
+        """같은 층에서 since 이후 갱신된 위치 (user_id, presence_id, x, y, updated_at)."""
+
+    @abstractmethod
+    def list_owner_assignments(self, user_ids: list[str]) -> list[dict]:
+        """주어진 회원들의 회수되지 않은 owner 배정 (기간 판정은 호출하는 쪽에서)."""
+
+    @abstractmethod
+    def list_active_profiles(self) -> list[dict]:
+        """활성 회원 프로필 전체 (오너의 담당 역할 관리용)."""
+
+    @abstractmethod
     def mark_invitation_expired(self, invitation_id: str) -> None:
         """링크가 만료된 초대를 expired로 표시한다 (정리용, 감사 대상 아님)."""

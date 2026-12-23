@@ -11,6 +11,7 @@ import { AgentRoom, LobbyBackdrop, MemberSeats, OwnerSuite } from "./hq-floor-sc
 import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
 import { HqLounge } from "./hq-lounge";
+import { MyCharacterButton } from "./hq-my-character";
 import { FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS } from "./hq-types";
 import { useHqData } from "./use-hq-data";
 
@@ -18,7 +19,10 @@ type HqFloorViewProps = { floorNumber: number };
 
 // /hq/[floor]: 층 이동, 사무실 목록, 잠금 화면, 구성원 캐릭터. 잠금·구성원은 백엔드 응답 그대로 그린다.
 export function HqFloorView({ floorNumber }: HqFloorViewProps) {
-  const me = useHqData<HqMe>("/me");
+  const meResponse = useHqData<HqMe>("/me");
+  // "내 캐릭터"에서 저장한 값. /me를 다시 부르면 화면이 잠깐 비고 걷는 방이 처음부터 다시 만들어지므로, 저장 응답으로 바로 덮어쓴다.
+  const [mePatch, setMePatch] = useState<Partial<HqMe>>({});
+  const me = { ...meResponse, data: meResponse.data ? { ...meResponse.data, ...mePatch } : null };
   const floors = useHqData<{ items: HqFloor[] }>(me.data ? "/floors" : null);
   const floor = floors.data?.items.find((item) => item.floor_number === floorNumber) ?? null;
   const isOpen = floor !== null && !floor.is_locked;
@@ -52,15 +56,18 @@ export function HqFloorView({ floorNumber }: HqFloorViewProps) {
       ) : !offices.data ? (
         <HqMessage>사무실을 불러오는 중입니다…</HqMessage>
       ) : (
-        <FloorContent
-          key={floor.floor_number}
-          floorNumber={floor.floor_number}
-          accent={accent}
-          list={offices.data}
-          me={me.data}
-          isOwner={isOwner}
-          onChanged={offices.reload}
-        />
+        <>
+          {me.data.has_profile && <MyCharacterButton me={me.data} onChange={(patch) => setMePatch((current) => ({ ...current, ...patch }))} />}
+          <FloorContent
+            key={floor.floor_number}
+            floorNumber={floor.floor_number}
+            accent={accent}
+            list={offices.data}
+            me={me.data}
+            isOwner={isOwner}
+            onChanged={offices.reload}
+          />
+        </>
       )}
     </div>
   );

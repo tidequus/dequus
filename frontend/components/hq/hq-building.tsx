@@ -6,7 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { hqApi, hqErrorMessage, type HqMe } from "@/lib/hq-api";
+import { hqApi, hqErrorMessage, type HqCharacter, type HqMe } from "@/lib/hq-api";
 import { HqCharacterView, HqNameTag, OptionSelect, toSimplifiedSpec } from "./hq-common";
 import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, NAME_TAG_COLORS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
 import { SimplifiedCharacter } from "./simplified-character";
@@ -82,7 +82,7 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
 }
 
 /** 캐릭터 이름(이름표) 짓기·바꾸기. 규칙 검사와 중복 확인은 서버가 하고, 실패 이유를 그대로 보여 준다. */
-function CharacterNameForm({ current, onSaved }: { current: string | null; onSaved: () => void }) {
+export function CharacterNameForm({ current, onSaved }: { current: string | null; onSaved: (characterName: string) => void }) {
   const [name, setName] = useState(current ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -92,8 +92,8 @@ function CharacterNameForm({ current, onSaved }: { current: string | null; onSav
     setSaving(true);
     setError(null);
     try {
-      await hqApi.setMyCharacterName({ character_name: name.trim() });
-      onSaved();
+      const saved = await hqApi.setMyCharacterName({ character_name: name.trim() });
+      onSaved(saved.character_name);
     } catch (caught) {
       setError(hqErrorMessage(caught, "캐릭터 이름을 저장하지 못했습니다."));
     } finally {
@@ -120,9 +120,49 @@ function CharacterNameForm({ current, onSaved }: { current: string | null; onSav
   );
 }
 
+/** 담당 역할(이름표 아래 작은 글씨) 정하기·지우기. 층 권한과는 관계없다. 규칙 검사는 서버가 하고, 실패 이유를 그대로 보여 준다. */
+export function JobTitleForm({ current, onSaved }: { current: string | null; onSaved: (jobTitle: string | null) => void }) {
+  const [jobTitle, setJobTitle] = useState(current ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await hqApi.setMyJobTitle({ job_title: jobTitle.trim() || null });
+      setJobTitle(saved.job_title ?? "");
+      onSaved(saved.job_title);
+    } catch (caught) {
+      setError(hqErrorMessage(caught, "담당 역할을 저장하지 못했습니다."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-1.5 rounded-2xl border border-border p-3">
+      <Label htmlFor="job-title">담당 역할</Label>
+      <div className="flex gap-2">
+        <Input id="job-title" value={jobTitle} maxLength={12} onChange={(event) => setJobTitle(event.target.value)} placeholder="예: 백엔드 개발" autoComplete="off" />
+        <Button type="submit" variant="outline" disabled={saving || jobTitle.trim() === (current ?? "")}>
+          {saving ? "저장 중…" : jobTitle.trim() ? "저장" : "지우기"}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground break-keep">2~12자, 한글·영문·숫자·띄어쓰기만 쓸 수 있어요. 이름표 아래 작게 보이며, 들어갈 수 있는 층(권한)은 바뀌지 않아요.</p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
 // 회원은 용·말과 표정(미소·기쁨·윙크)만 고르고, 색은 이름표 색으로 쓴다.
 // 모자·안경·소품은 분리된 원화가 없어 선택을 숨기고, 저장된 값은 그대로 다시 보낸다 (API 형식 유지).
-function CharacterEditor({ initial, displayName, onSaved }: { initial: SimplifiedCharacterSpec; displayName: string; onSaved: () => void }) {
+export function CharacterEditor({ initial, displayName, onSaved }: { initial: SimplifiedCharacterSpec; displayName: string; onSaved: (character: HqCharacter) => void }) {
   const [spec, setSpec] = useState(initial);
   // 예전 저장값 calm은 smile 그림과 같으므로 선택 상자에서는 미소로 보여 준다
   const shownExpression = spec.expression === "calm" ? "smile" : spec.expression;
@@ -133,11 +173,11 @@ function CharacterEditor({ initial, displayName, onSaved }: { initial: Simplifie
     setSaving(true);
     setError(null);
     try {
-      await hqApi.updateMyCharacter({
+      const saved = await hqApi.updateMyCharacter({
         base_key: spec.base_key,
         layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
       });
-      onSaved();
+      onSaved(saved);
     } catch (caught) {
       setError(hqErrorMessage(caught, "캐릭터를 저장하지 못했습니다."));
     } finally {

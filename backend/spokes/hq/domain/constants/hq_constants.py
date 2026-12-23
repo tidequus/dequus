@@ -50,5 +50,19 @@ class HqConstants:
         "fuck", "shit", "bitch", "sex",
     )
 
+    # 접속자 위치(presence): 방 크기(frontend office-floors.ts의 ROOM_WIDTH·ROOM_HEIGHT)와 표시 기준 시간
+    ROOM_WIDTH = 3344
+    ROOM_HEIGHT = 1200
+    PRESENCE_TTL_SECONDS = 10
+    PRESENCE_UNNAMED = "회원"
+    OWNER_TAG_NAME = "용이"
+
+    # 담당 역할(profiles.job_title): 이름표 아래 작은 글씨. 층 권한(role_assignments.role_key)과는 관계없다.
+    JOB_TITLE_MIN = 2
+    JOB_TITLE_MAX = 12
+    JOB_TITLE_PATTERN = r"[가-힣A-Za-z0-9 ]+"
+    # 권한으로 오해할 수 있는 말 (띄어쓰기를 빼고 어디에 들어 있어도 거부)
+    JOB_TITLE_RESERVED = ("오너", "관리자", "대표", "운영자", "admin", "owner")
+
     def __init__(self):
         pass

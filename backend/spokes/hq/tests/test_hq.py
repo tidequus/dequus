@@ -49,6 +49,7 @@ class FakeStore(AuthzRepositoryPort, HqRepositoryPort):
         self.invitations: dict[str, dict] = {}
         self.characters: list[dict] = []
         self.audits: list[dict] = []
+        self.presence: dict[str, dict] = {}
         self.seq = 0
         self.fail_commit = False
         self.grant("owner", "owner", "global")
@@ -223,6 +224,30 @@ class FakeStore(AuthzRepositoryPort, HqRepositoryPort):
             self.profiles[user_id]["character_name"] = character_name
             return {"character_name": character_name}
         return self._commit(audit, apply)
+
+    def set_job_title(self, user_id, job_title, audit):
+        def apply():
+            if user_id not in self.profiles:
+                raise AuthzConflictError("프로필이 없습니다.")
+            self.profiles[user_id]["job_title"] = job_title
+            return {"job_title": job_title}
+        return self._commit(audit, apply)
+
+    def upsert_presence(self, user_id, floor_number, x, y, updated_at):
+        if self.fail_commit:
+            raise AuthzStoreError("데이터 처리에 실패했습니다. (HTTP 500)")
+        row = self.presence.setdefault(user_id, {"user_id": user_id, "presence_id": f"p-{user_id[-4:]}"})
+        row.update({"floor_number": floor_number, "x": x, "y": y, "updated_at": updated_at})
+
+    def list_presence(self, floor_number, since):
+        return [dict(r) for r in self.presence.values() if r["floor_number"] == floor_number and r["updated_at"] >= since]
+
+    def list_owner_assignments(self, user_ids):
+        return [self._with_office(r) for r in self.assignments
+                if r["role_key"] == "owner" and r["principal_id"] in user_ids and not r["revoked_at"]]
+
+    def list_active_profiles(self):
+        return [p for p in self.profiles.values() if p["status"] == "active"]
 
     def replace_character(self, principal_type, principal_id, character, assigned_by, audit):
         def apply():
@@ -589,6 +614,137 @@ def test_character_name_over_http(monkeypatch, store):
     assert client.get("/hq/me", headers=tm).json()["character_name"] == "바다별"
     assert client.put("/hq/me/character-name", headers=tm, json={"character_name": "관리자"}).status_code == 400
     assert client.put("/hq/me/character-name", headers={"Authorization": "Bearer token-owner"}, json={"character_name": "바다별"}).status_code == 403
+
+
+# ---------------------------------------------------------------- 접속자 위치 (presence)
+def seen(store, who, floor, seconds_ago, x=500.0, y=700.0):
+    """다른 회원이 seconds_ago초 전에 floor층에서 위치를 보낸 상태를 만든다."""
+    uid = UUIDS[who]
+    store.presence[uid] = {"user_id": uid, "presence_id": f"p-{who}", "floor_number": floor, "x": x, "y": y,
+                           "updated_at": (NOW - timedelta(seconds=seconds_ago)).isoformat()}
+
+
+def test_presence_denied_floor_is_404_and_not_saved(hq, store):
+    with pytest.raises(AuthzNotFoundError):
+        hq.update_presence("token-tm", 4, 100, 600)  # 팀원은 1·3층만
+    with pytest.raises(AuthzNotFoundError):
+        hq.update_presence("token-tm", 5, 100, 600)
+    assert UUIDS["tm"] not in store.presence
+    with pytest.raises(AuthzForbiddenError):
+        hq.update_presence("token-stranger", 1, 100, 600)  # 구성원이 아니면 위치를 보낼 수 없다
+
+
+def test_presence_returns_recent_people_on_same_floor_only(hq, store):
+    seen(store, "tl", 3, 3)      # 3초 전, 같은 층 → 보인다
+    seen(store, "dm", 3, 11)     # 11초 전 → 빠진다
+    seen(store, "owner", 1, 1)   # 다른 층 → 빠진다
+    audits_before = len(store.audits)
+    result = hq.update_presence("token-tm", 3, 1200.5, 800)
+    assert [item["presence_id"] for item in result["items"]] == ["p-tl"]
+    assert store.presence[UUIDS["tm"]]["floor_number"] == 3 and store.presence[UUIDS["tm"]]["x"] == 1200.5
+    assert len(store.audits) == audits_before  # 위치 갱신은 감사 로그에 남기지 않는다
+    # 내 위치는 내 응답에 넣지 않고, 다른 사람에게는 보인다
+    assert [i["presence_id"] for i in hq.update_presence("token-tl", 3, 10, 600)["items"]] == [f"p-{UUIDS['tm'][-4:]}"]
+
+
+def test_presence_hides_real_name_email_and_user_id(hq, store):
+    seen(store, "tl", 3, 2)
+    seen(store, "owner", 3, 2)
+    store.profiles[UUIDS["tl"]]["job_title"] = "디자인"
+    items = {i["presence_id"]: i for i in hq.update_presence("token-tm", 3, 100, 600)["items"]}
+    assert set(items) == {"p-tl", "p-owner"}
+    for item in items.values():
+        assert set(item) == {"presence_id", "character_name", "job_title", "character", "is_owner", "x", "y"}
+        text = json.dumps(item, ensure_ascii=False)
+        assert all(uid not in text for uid in UUIDS.values())
+        assert "@example.com" not in text and "tl" != item["character_name"] and "owner" != item["character_name"]
+    assert items["p-tl"] == {**items["p-tl"], "character_name": "회원", "job_title": "디자인", "is_owner": False}
+    assert items["p-owner"]["is_owner"] is True and items["p-owner"]["character_name"] == "용이"
+    hq.set_my_character_name("token-tl", "바다별")
+    assert {i["presence_id"]: i for i in hq.update_presence("token-tm", 3, 100, 600)["items"]}["p-tl"]["character_name"] == "바다별"
+
+
+def test_presence_over_http(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    client = TestClient(app)
+    tm = {"Authorization": "Bearer token-tm"}
+    assert client.post("/hq/floors/3/presence", headers=tm, json={"x": 3344, "y": 1200}).json() == {"items": []}
+    assert client.post("/hq/floors/4/presence", headers=tm, json={"x": 10, "y": 10}).status_code == 404
+    assert client.post("/hq/floors/3/presence", headers=tm, json={"x": 3345, "y": 10}).status_code == 422
+    assert client.post("/hq/floors/3/presence", headers=tm, json={"x": 10, "y": -1}).status_code == 422
+    assert client.post("/hq/floors/6/presence", headers=tm, json={"x": 10, "y": 10}).status_code == 422
+    assert client.post("/hq/floors/3/presence", json={"x": 10, "y": 10}).status_code == 401
+
+
+# ---------------------------------------------------------------- 담당 역할 (profiles.job_title)
+def test_member_sets_own_job_title(hq, store):
+    assert hq.set_my_job_title("token-tm", "  백엔드   개발 ") == {"job_title": "백엔드 개발"}
+    assert hq.get_me("token-tm")["job_title"] == "백엔드 개발"
+    assert store.audits[-1]["action"] == "profile.job_title_self" and store.audits[-1]["result"] == "allowed"
+    assert hq.set_my_job_title("token-tm", "") == {"job_title": None}
+
+
+def test_member_cannot_change_others_job_title(hq, store):
+    with pytest.raises(AuthzForbiddenError):
+        hq.set_member_job_title("token-tl", UUIDS["tm"], "디자이너")
+    assert store.profiles[UUIDS["tm"]]["job_title"] is None
+    assert store.audits[-1]["result"] == "denied" and store.audits[-1]["resource_id"] == UUIDS["tm"]
+    # 관리자 배정(administrator)도 오너가 아니므로 남의 역할은 못 바꾼다
+    with pytest.raises(AuthzForbiddenError):
+        hq.set_member_job_title("token-admin", UUIDS["tm"], "디자이너")
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_members("token-admin")
+
+
+def test_owner_changes_member_job_title(hq, store):
+    assert hq.set_member_job_title("token-owner", UUIDS["tm"], "디자이너") == {"job_title": "디자이너"}
+    assert store.profiles[UUIDS["tm"]]["job_title"] == "디자이너"
+    assert store.audits[-1]["action"] == "profile.job_title" and store.audits[-1]["actor_id"] == UUIDS["owner"]
+    members = {m["user_id"]: m for m in hq.list_members("token-owner")["items"]}
+    assert members[UUIDS["tm"]]["job_title"] == "디자이너"
+    assert all("display_name" not in m and "email" not in m for m in members.values())
+    with pytest.raises(AuthzNotFoundError):
+        hq.set_member_job_title("token-owner", UUIDS["stranger"], "디자이너")
+
+
+@pytest.mark.parametrize("bad", ["오너", "총괄 관리자", "대표이사", "운 영 자", "Admin팀", "OWNER", "x", "가" * 13, "개발!", "dev_ops"])
+def test_job_title_rules(hq, store, bad):
+    with pytest.raises(AuthzValidationError):
+        hq.set_my_job_title("token-tm", bad)
+    assert store.profiles[UUIDS["tm"]]["job_title"] is None
+
+
+def test_job_title_does_not_change_floor_access(hq, store):
+    before = hq.get_me("token-tm")
+    hq.set_my_job_title("token-tm", "팀장 대행")
+    hq.set_member_job_title("token-owner", UUIDS["tm"], "부서장 역할")
+    after = hq.get_me("token-tm")
+    assert after["accessible_floors"] == before["accessible_floors"] == [1, 3]
+    assert after["roles"] == before["roles"]
+    assert after["can_access_admin"] is False
+    assert {f["floor_number"] for f in hq.list_floors("token-tm")["items"] if not f["is_locked"]} == {1, 3}
+    with pytest.raises(AuthzNotFoundError):
+        hq.list_offices("token-tm", 4)
+
+
+def test_job_title_over_http(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    client = TestClient(app)
+    tm = {"Authorization": "Bearer token-tm"}
+    owner = {"Authorization": "Bearer token-owner"}
+    assert client.put("/hq/me/job-title", headers=tm, json={"job_title": "기획"}).json() == {"job_title": "기획"}
+    assert client.get("/hq/me", headers=tm).json()["job_title"] == "기획"
+    assert client.put("/hq/me/job-title", headers=tm, json={"job_title": "관리자"}).status_code == 400
+    assert client.put(f"/hq/members/{UUIDS['tl']}/job-title", headers=tm, json={"job_title": "기획"}).status_code == 403
+    assert client.put(f"/hq/members/{UUIDS['tm']}/job-title", headers=owner, json={"job_title": "QA"}).json() == {"job_title": "QA"}
+    assert client.get("/hq/members", headers=tm).status_code == 403
+    assert client.get("/hq/members", headers=owner).status_code == 200
 
 
 def test_audit_logs_owner_only(hq):
