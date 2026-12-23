@@ -8,6 +8,8 @@ import { HqCharacterView, HqMessage, HqNameTag, nameTagColor } from "./hq-common
 import { NAME_TAG_COLORS, type OfficeType } from "./hq-types";
 import { OfficialCharacter, type OfficialArt } from "./official-character";
 import { useHqData } from "./use-hq-data";
+import { FLOOR4_PLAN } from "./walk/floor-plan";
+import { HqWalkRoom, type WalkSpot } from "./walk/hq-walk-room";
 
 // 2~5층 장면. 구성원·자리 정보는 서버(/hq/offices/{key})가 허락한 공개 필드만 그린다 (이메일 없음).
 
@@ -137,23 +139,41 @@ const MAIL_AI_DESIGN: { action: string; allowed: boolean; note: string }[] = [
 
 /** 4F 메일 · AI 에이전트실. 메일·주소록·페르소나·에이전트 화면은 오너 전용이라 오너에게만 자리를 보여 준다. */
 export function AgentRoom({ me }: { me: HqMe }) {
+  const isOwner = me.roles.some((role) => role.role_key === "owner");
+  const myTag = isOwner ? "용이" : "나";
+  const myTagColor = isOwner ? NAME_TAG_COLORS.sky : nameTagColor(me.character);
+
   if (!me.can_access_admin) {
     return (
-      <section className="flex items-center gap-3 rounded-3xl border border-border bg-card/80 p-5">
-        <Lock aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
-        <p className="text-sm break-keep">
-          <span className="font-black">AI 에이전트실은 오너 전용입니다.</span> 메일 내용과 에이전트 화면은 오너만 볼 수 있습니다. 아래 관리 기능은 권한 범위 안에서 쓸 수 있습니다.
-        </p>
-      </section>
+      <div className="space-y-4">
+        <HqWalkRoom label="4층 메일 · AI 에이전트실" plan={FLOOR4_PLAN} character={me.character} isOwner={isOwner} nameTag={myTag} tagColor={myTagColor} />
+        <section className="flex items-center gap-3 rounded-3xl border border-border bg-card/80 p-5">
+          <Lock aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
+          <p className="text-sm break-keep">
+            <span className="font-black">AI 에이전트실은 오너 전용입니다.</span> 메일 내용과 에이전트 화면은 오너만 볼 수 있습니다. 아래 관리 기능은 권한 범위 안에서 쓸 수 있습니다.
+          </p>
+        </section>
+      </div>
     );
   }
 
   const mailManager = findAgent("mail_manager");
   const personaManager = findAgent("persona_manager");
+  const spots: WalkSpot[] = [
+    ...(mailManager
+      ? [{ key: "mail", cell: { x: 3, y: 2 }, name: mailManager.nickname ?? mailManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front" } }, href: mailManager.route, note: "메일 화면 열기" } satisfies WalkSpot]
+      : []),
+    ...(personaManager
+      ? [{ key: "persona", cell: { x: 9, y: 2 }, name: personaManager.nickname ?? personaManager.role, tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "front34" } }, href: personaManager.route, note: "페르소나 화면 열기" } satisfies WalkSpot]
+      : []),
+    { key: "agents", cell: { x: 6, y: 6 }, name: "에이전트들", tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "official", art: { which: "mari", pose: "side" } }, href: "/admin", note: "기존 사무실 열기" },
+    { key: "address_book", cell: { x: 13, y: 2 }, name: "주소록", tagColor: NAME_TAG_COLORS.lavender, figure: { kind: "address_book" }, href: "/admin/mail/address-book", note: "주소록 열기" },
+  ];
 
   return (
     <section aria-label="AI 에이전트실" className="space-y-4 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
       <h2 className="text-lg font-black">AI 에이전트실</h2>
+      <HqWalkRoom label="4층 메일 · AI 에이전트실" plan={FLOOR4_PLAN} character={me.character} isOwner={isOwner} nameTag={myTag} tagColor={myTagColor} spots={spots} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {mailManager && (
           <AgentSeat href={mailManager.route} art={{ which: "mari", pose: "front" }} name={mailManager.nickname ?? mailManager.role} role={mailManager.role} note="메일 화면 열기" />
