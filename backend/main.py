@@ -64,6 +64,11 @@ try:
 except ImportError:
     from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.admin_controller import router as admin_router
 
+try:
+    from spokes.hq.adapter.inbound.api.v1.router.hq_router import router as hq_router
+except ImportError:
+    from backend.spokes.hq.adapter.inbound.api.v1.router.hq_router import router as hq_router
+
 
 def load_env(path: Path) -> None:
     if not path.is_file():
@@ -88,7 +93,7 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "https://tidequus.com", "https://www.tidequus.com"],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "PUT"],
     # Authorization: 관리자 API(/mails)에 로그인 토큰을 보낸다.
     allow_headers=["Content-Type", "Authorization"],
 )
@@ -101,6 +106,7 @@ app.include_router(crime_map_router)
 app.include_router(seoul_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(hq_router)
 
 
 class Question(BaseModel):

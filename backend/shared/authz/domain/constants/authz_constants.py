@@ -1,0 +1,55 @@
+class AuthzConstants:
+    """가상 본사 권한 정책의 고정값. 근거: design/hq/phase1-design.md 3·4장."""
+
+    ROLE_RANK: dict[str, int] = {
+        "owner": 100,
+        "administrator": 80,
+        "department_manager": 60,
+        "team_leader": 40,
+        "team_member": 20,
+        "education_member": 15,
+        "external_guest": 5,
+    }
+    ROLE_KEYS: tuple[str, ...] = (*ROLE_RANK.keys(), "ai_agent")
+
+    ACTIONS: tuple[str, ...] = ("enter", "view", "create", "update", "delete", "download", "invite", "delegate")
+    # 에이전트에게 줄 수 있는 행동 (초대·위임은 줄 수 없다)
+    AGENT_ACTIONS: tuple[str, ...] = ("enter", "view", "create", "update", "delete", "download")
+
+    FLOOR_NUMBERS: tuple[int, ...] = (1, 2, 3, 4, 5)
+    OWNER_FLOOR = 5
+    LOUNGE_FLOOR = 1
+    MANAGEMENT_FLOOR = 4
+    ADMIN_FLOORS: tuple[int, ...] = (1, 2, 3, 4)
+
+    # 역할마다 허용되는 사무실 종류 (scope_type = office)
+    OFFICE_TYPES_BY_ROLE: dict[str, tuple[str, ...]] = {
+        "department_manager": ("department", "project"),
+        "team_leader": ("department", "project"),
+        "team_member": ("department", "project"),
+        "education_member": ("lecture_room", "project_room", "collaboration_room", "archive"),
+        "external_guest": ("lounge",),
+    }
+
+    # 사무실 안에서 역할별로 허용되는 행동 (자기 사무실 범위)
+    OFFICE_ACTIONS_BY_ROLE: dict[str, tuple[str, ...]] = {
+        "department_manager": ("enter", "view", "create", "update", "delete", "download", "invite", "delegate"),
+        "team_leader": ("enter", "view", "create", "update", "download", "invite"),
+        "team_member": ("enter", "view", "create", "download"),
+        "education_member": ("enter", "view", "create", "download"),
+    }
+    LOUNGE_ACTIONS: tuple[str, ...] = ("enter", "view", "create")
+    MANAGEMENT_VIEW_ACTIONS: tuple[str, ...] = ("enter", "view")
+
+    # 위임·초대로 줄 수 있는 역할 (부여자 역할 → 대상 역할)
+    GRANTABLE_ROLES: dict[str, tuple[str, ...]] = {
+        "administrator": ("department_manager", "team_leader", "team_member", "education_member", "external_guest"),
+        "department_manager": ("team_leader", "team_member"),
+    }
+    # 팀장은 팀원 초대 "요청"만 할 수 있다 (승인 필요)
+    TEAM_LEADER_INVITABLE_ROLES: tuple[str, ...] = ("team_member",)
+    # 오너만 부여할 수 있는 역할
+    OWNER_ONLY_ROLES: tuple[str, ...] = ("administrator", "ai_agent")
+
+    def __init__(self):
+        pass
