@@ -84,7 +84,7 @@ function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged }: Flo
   return (
     <>
       {floorNumber === 1 && lounge && <HqLounge office={lounge} me={me} />}
-      {(floorNumber === 2 || floorNumber === 3) && <MemberSeats floorNumber={floorNumber} list={list} />}
+      {(floorNumber === 2 || floorNumber === 3) && <MemberSeats floorNumber={floorNumber} list={list} me={me} />}
       {floorNumber === 4 && <AgentRoom me={me} />}
       {floorNumber === 5 && <OwnerSuite me={me} />}
 

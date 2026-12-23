@@ -42,6 +42,8 @@ export type HqMember = {
   character_name: string;
   job_title: string | null;
   character: HqCharacter | null;
+  /** 보는 사람 본인인지 (걷는 방에서는 본인이 걸어 다니므로 자리에서 뺀다) */
+  is_me: boolean;
 };
 
 export type HqOffice = {

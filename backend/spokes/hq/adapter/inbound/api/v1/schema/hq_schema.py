@@ -112,6 +112,7 @@ class MemberPublic(BaseModel):
     character_name: str
     job_title: str | None
     character: CharacterSpec | None
+    is_me: bool
 
 
 class OfficeItem(BaseModel):

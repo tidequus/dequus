@@ -326,6 +326,7 @@ def test_office_detail_permissions(hq):
     # 이름을 짓지 않은 회원은 "회원 N"으로만 보이고, 실명(display_name)·이메일은 내려가지 않는다
     assert sorted(m["character_name"] for m in detail["members"]) == ["회원 1", "회원 2", "회원 3"]
     assert all("email" not in m and "display_name" not in m for m in detail["members"])
+    assert [m["is_me"] for m in detail["members"]].count(True) == 1
     with pytest.raises(AuthzForbiddenError):
         hq.get_office("token-tm", "sales_team")
 
