@@ -36,6 +36,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1"];
+
+/**
+ * 공통 로그인 세션 쿠키(hq_session)를 싣는 요청의 API 주소.
+ * 로컬 개발에서 페이지는 localhost(Google 로그인이 돌아오는 주소)인데 API가 127.0.0.1이면 브라우저는 둘을
+ * 서로 다른 사이트로 보아 SameSite=Lax 쿠키를 싣지 않는다. 둘 다 루프백 주소일 때만 호스트 이름을 페이지와 맞춘다.
+ * 운영 주소(www.tidequus.com ↔ api.tidequus.com)에는 영향이 없다.
+ */
+export function sessionApiBase(): string {
+  if (typeof window === "undefined") return API_BASE_URL;
+  const api = new URL(API_BASE_URL);
+  const pageHost = window.location.hostname;
+  if (api.hostname === pageHost || !LOOPBACK_HOSTS.includes(api.hostname) || !LOOPBACK_HOSTS.includes(pageHost)) return API_BASE_URL;
+  api.hostname = pageHost;
+  return `${api.origin}${api.pathname}`.replace(/\/$/, "");
+}
+
+// 로그인이 필요한 API 요청. 공통 세션 쿠키를 함께 보낸다 (토큰은 자바스크립트가 읽지 않는다).
+async function sessionRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${sessionApiBase()}${path}`, { ...init, credentials: "include", cache: "no-store" });
+  const data: T & { detail?: unknown } = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(response.status, errorDetail(data.detail));
+  return data;
+}
+
 function postJson<T>(path: string, body: object): Promise<T> {
   return request<T>(path, {
     method: "POST",
@@ -316,6 +341,19 @@ export type MailSendRequest = { to_email: string; subject: string; body: string 
 
 export type MailSendResponse = { ok: boolean; message_id: string };
 
+/** 주소록: users 테이블의 회원 한 명 */
+export type UserItem = {
+  id: number;
+  name: string | null;
+  email: string | null;
+  team: string | null;
+  role: string | null;
+  last_login_at: string | null;
+  created_at: string;
+};
+
+export type UserListResponse = { items: UserItem[]; total_count: number };
+
 // backend/launcher/contact/model/contact_model.py와 일치해야 한다.
 export type ContactAttachment = { file_name: string; content_base64: string };
 
@@ -401,17 +439,23 @@ export function getSeoulCrimeMap(): Promise<CrimeMapResponse> {
   return request<CrimeMapResponse>("/seoul/crime-map");
 }
 
-function authHeaders(accessToken: string): HeadersInit {
-  return { Authorization: `Bearer ${accessToken}` };
+// 메모리 토큰이 있으면 기존처럼 Bearer로도 보낸다(호환). 없으면 공통 세션 쿠키만으로 인증한다.
+function authHeaders(accessToken: string): Record<string, string> {
+  return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
 }
 
 export function getMails(accessToken: string, page: number): Promise<MailListResponse> {
-  return request<MailListResponse>(`/mails?page=${page}`, { headers: authHeaders(accessToken) });
+  return sessionRequest<MailListResponse>(`/mails?page=${page}`, { headers: authHeaders(accessToken) });
+}
+
+// 주소록 화면 → GET /mails/users
+export function getUsers(accessToken: string): Promise<UserListResponse> {
+  return sessionRequest<UserListResponse>("/mails/users", { headers: authHeaders(accessToken) });
 }
 
 // 메일 관리 화면의 메일 쓰기 → backend/main.py의 POST /send-email
 export function sendMail(accessToken: string, body: MailSendRequest): Promise<MailSendResponse> {
-  return request<MailSendResponse>("/send-email", {
+  return sessionRequest<MailSendResponse>("/send-email", {
     method: "POST",
     headers: { ...authHeaders(accessToken), "Content-Type": "application/json" },
     body: JSON.stringify(body),

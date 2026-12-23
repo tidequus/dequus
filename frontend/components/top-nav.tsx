@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Building2, KeyRound, ShieldCheck, Wrench } from "lucide-react";
@@ -14,6 +15,7 @@ import {
 import { DragonIcon, HorseIcon } from "@/components/home/brand-icons";
 import { HomeLogo } from "@/components/home/home-logo";
 import { cn } from "@/lib/utils";
+import { hqGet, startGoogleLogin, type HqMe } from "@/lib/hq-api";
 import { useAppStore } from "@/store/app-store";
 
 // 홈 시안처럼 둥근 흰 버튼에 은은한 그림자 (다크 모드는 반투명 흰색).
@@ -90,6 +92,15 @@ const LAUNCHER_BADGE_CLASS =
 
 export function TopNav() {
   const isLoggedIn = useAppStore((state) => Boolean(state.userEmail));
+  // 가상 본사 로그인 상태(httpOnly 세션 쿠키). 런처를 열 때 서버에 한 번 물어본다.
+  const [hqSignedIn, setHqSignedIn] = useState<boolean | null>(null);
+  const checkHqSession = (open: boolean) => {
+    if (!open || hqSignedIn !== null) return;
+    hqGet<HqMe>("/me")
+      .then(() => setHqSignedIn(true))
+      .catch(() => setHqSignedIn(false));
+  };
+  const canEnterHq = isLoggedIn || hqSignedIn === true;
   const isDark = useAppStore((state) => state.theme !== "light");
   const toggleTheme = useAppStore((state) => state.toggleTheme);
   // 홈 화면은 시안처럼 상단 바와 본문 배경이 이어지게 구분선과 바탕을 그리지 않는다.
@@ -116,7 +127,7 @@ export function TopNav() {
         <HomeLogo />
 
         <div className="flex items-center justify-end gap-2">
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={checkHqSession}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
@@ -135,16 +146,16 @@ export function TopNav() {
               </DropdownMenuLabel>
               <div className="grid grid-cols-2 gap-1">
                 <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
-                  <Link href={isLoggedIn ? "/admin" : "/login"}>
+                  <Link href={canEnterHq ? "/admin" : "/login?next=/hq"}>
                     <span className={`${LAUNCHER_TILE_CLASS} bg-[#e4ebff] dark:bg-[#24407a]`}>
                       <span className="flex size-full items-end justify-center overflow-hidden rounded-xl">
                         <DragonIcon className="size-[94%]" />
                       </span>
                       <span className={LAUNCHER_BADGE_CLASS}>
-                        {isLoggedIn ? <ShieldCheck aria-hidden="true" className="size-3 stroke-primary-foreground" /> : <KeyRound aria-hidden="true" className="size-3 stroke-primary-foreground" />}
+                        {canEnterHq ? <ShieldCheck aria-hidden="true" className="size-3 stroke-primary-foreground" /> : <KeyRound aria-hidden="true" className="size-3 stroke-primary-foreground" />}
                       </span>
                     </span>
-                    <span>{isLoggedIn ? "관리자 화면" : "로그인"}</span>
+                    <span>{canEnterHq ? "관리자 화면" : "로그인"}</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
@@ -160,14 +171,30 @@ export function TopNav() {
                     <span>피처작업</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
-                  <Link href="/hq">
+                {/* 로그인했으면 바로 본사 첫 화면으로, 아니면 기존 Google 로그인 후 본사 첫 화면으로 돌아온다 */}
+                {canEnterHq || hqSignedIn === null ? (
+                  <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
+                    <Link href="/hq">
+                      <span className={`relative flex size-11 items-center justify-center rounded-xl bg-[#fff1df] text-[#b57a1f] dark:bg-[#4a3d26] dark:text-[#f3c969]`}>
+                        <Building2 aria-hidden="true" className="size-6" />
+                      </span>
+                      <span>가상 본사</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    className="flex-col gap-2 rounded-xl py-3 text-xs font-medium"
+                    onSelect={() => startGoogleLogin("/hq")}
+                  >
                     <span className={`relative flex size-11 items-center justify-center rounded-xl bg-[#fff1df] text-[#b57a1f] dark:bg-[#4a3d26] dark:text-[#f3c969]`}>
                       <Building2 aria-hidden="true" className="size-6" />
+                      <span className={LAUNCHER_BADGE_CLASS}>
+                        <KeyRound aria-hidden="true" className="size-3 stroke-primary-foreground" />
+                      </span>
                     </span>
-                    <span>가상 본사</span>
-                  </Link>
-                </DropdownMenuItem>
+                    <span>가상 본사 로그인</span>
+                  </DropdownMenuItem>
+                )}
               </div>
             </DropdownMenuContent>
           </DropdownMenu>

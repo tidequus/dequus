@@ -1,26 +1,28 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { LogIn, Sparkles, UserRound } from "lucide-react";
+import { LogIn, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { HqCharacter } from "@/lib/hq-api";
 import { CHARACTER_OPTIONS, type SimplifiedCharacterSpec } from "./hq-types";
+import { OFFICIAL_CHARACTERS } from "./official-character";
 import { SimplifiedCharacter } from "./simplified-character";
 
-/** 로그인 토큰이 없을 때 (토큰은 메모리에만 있어 새로고침하면 다시 로그인해야 한다) */
-export function HqLoginRequired() {
+/** 로그인하지 않았거나 세션이 만료됐을 때. 로그인 후 next 경로(/hq…)로 돌아온다. */
+export function HqLoginRequired({ next = "/hq/1" }: { next?: string }) {
   return (
     <section className="flex flex-col items-center gap-3 rounded-3xl border border-border bg-card/80 px-6 py-14 text-center">
       <LogIn aria-hidden="true" className="size-8 text-muted-foreground" />
       <h2 className="text-xl font-black">로그인이 필요합니다</h2>
-      <p className="max-w-sm text-sm text-muted-foreground">
-        가상 본사는 로그인한 구성원만 들어올 수 있습니다. 로그인한 뒤 상단 메뉴의 가상 본사로 이동해 주세요.
+      <p className="max-w-sm text-sm text-muted-foreground break-keep">
+        층 이름과 본사 외관은 누구나 볼 수 있지만, 층 안의 사무실·구성원 정보는 로그인한 뒤 권한에 따라 보입니다.
       </p>
       <Button asChild>
-        <Link href="/login">로그인하기</Link>
+        <Link href={`/login?next=${encodeURIComponent(next)}`}>로그인하기</Link>
       </Button>
     </section>
   );
@@ -56,9 +58,7 @@ export function toSimplifiedSpec(character: HqCharacter | null): SimplifiedChara
   return { base_key, color_variant, expression, accessory, prop };
 }
 
-const OFFICIAL_NAMES: Record<string, string> = { yongi: "용이", mari: "마리" };
-
-/** 캐릭터 한 명. 공식 캐릭터는 원본 에셋이 준비될 때까지 자리 표시만 한다. */
+/** 캐릭터 한 명. 공식 캐릭터(용이·마리)는 승인된 원본 파생 에셋을, 사용자 캐릭터는 단순화 캐릭터를 그린다. */
 export function HqCharacterView({
   character,
   label,
@@ -70,17 +70,17 @@ export function HqCharacterView({
 }) {
   const spec = toSimplifiedSpec(character);
   if (spec) return <SimplifiedCharacter spec={spec} label={label} className={className} />;
-  const officialName = character?.line === "official" ? OFFICIAL_NAMES[character.base_key] : undefined;
+  const official = character?.line === "official" && (character.base_key === "yongi" || character.base_key === "mari") ? character.base_key : null;
+  if (official) {
+    return (
+      <span role="img" aria-label={label} className={cn("overflow-hidden bg-white", className)}>
+        <Image src={OFFICIAL_CHARACTERS[official].src} alt="" width={350} height={426} className="size-full object-cover object-top" />
+      </span>
+    );
+  }
   return (
     <span role="img" aria-label={label} className={cn("flex items-center justify-center bg-secondary text-muted-foreground", className)}>
-      {officialName ? (
-        <span className="flex flex-col items-center text-[10px] font-bold">
-          <Sparkles aria-hidden="true" className="size-4" />
-          {officialName}
-        </span>
-      ) : (
-        <UserRound aria-hidden="true" className="size-1/2" />
-      )}
+      <UserRound aria-hidden="true" className="size-1/2" />
     </span>
   );
 }

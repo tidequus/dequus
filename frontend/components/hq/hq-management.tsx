@@ -13,7 +13,6 @@ import {
   type HqInvitation,
   type HqInvitationCreated,
 } from "@/lib/hq-api";
-import { useAppStore } from "@/store/app-store";
 import { HqMessage, OptionSelect } from "./hq-common";
 import { OFFICE_TYPE_LABELS, OFFICE_TYPES_BY_FLOOR, ROLE_LABELS, type OfficeType } from "./hq-types";
 import { useHqData } from "./use-hq-data";
@@ -53,8 +52,7 @@ export function HqManagement({ isOwner }: { isOwner: boolean }) {
 }
 
 function InvitationSection() {
-  const token = useAppStore((state) => state.accessToken);
-  const invitations = useHqData<{ items: HqInvitation[] }>(token, "/invitations");
+  const invitations = useHqData<{ items: HqInvitation[] }>("/invitations");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const act = async (run: () => Promise<unknown>) => {
@@ -93,12 +91,12 @@ function InvitationSection() {
               </span>
               <span className="ml-auto flex gap-1.5">
                 {item.can_approve && (
-                  <Button type="button" size="xs" onClick={() => act(() => hqApi.approveInvitation(token, item.invitation_id))}>
+                  <Button type="button" size="xs" onClick={() => act(() => hqApi.approveInvitation(item.invitation_id))}>
                     승인
                   </Button>
                 )}
                 {(item.status === "pending" || item.status === "pending_approval") && (
-                  <Button type="button" size="xs" variant="outline" onClick={() => act(() => hqApi.revokeInvitation(token, item.invitation_id))}>
+                  <Button type="button" size="xs" variant="outline" onClick={() => act(() => hqApi.revokeInvitation(item.invitation_id))}>
                     취소
                   </Button>
                 )}
@@ -112,7 +110,6 @@ function InvitationSection() {
 }
 
 function InvitationCreateForm({ onCreated }: { onCreated: () => void }) {
-  const token = useAppStore((state) => state.accessToken);
   const [roleKey, setRoleKey] = useState<HqInvitableRole>("external_guest");
   const [scopeType, setScopeType] = useState<"office" | "floor">("office");
   const [scopeFloor, setScopeFloor] = useState<(typeof FLOOR_OPTIONS)[number]["value"]>("1");
@@ -130,7 +127,7 @@ function InvitationCreateForm({ onCreated }: { onCreated: () => void }) {
     setCreated(null);
     setCopied(false);
     try {
-      const result = await hqApi.createInvitation(token, {
+      const result = await hqApi.createInvitation({
         email: email.trim() || null,
         role_key: roleKey,
         scope_type: scopeType,
@@ -204,8 +201,7 @@ function InvitationCreateForm({ onCreated }: { onCreated: () => void }) {
 }
 
 function AuditLogSection() {
-  const token = useAppStore((state) => state.accessToken);
-  const logs = useHqData<{ items: HqAuditLog[] }>(token, "/audit-logs?limit=50");
+  const logs = useHqData<{ items: HqAuditLog[] }>("/audit-logs?limit=50");
   return (
     <section aria-label="감사 로그" className="space-y-3 rounded-3xl border border-border bg-card/80 p-4 sm:p-5">
       <div className="flex items-center justify-between">
@@ -238,7 +234,6 @@ function AuditLogSection() {
 }
 
 export function OfficeCreateForm({ floorNumber, onCreated }: { floorNumber: number; onCreated: () => void }) {
-  const token = useAppStore((state) => state.accessToken);
   const types = OFFICE_TYPES_BY_FLOOR[floorNumber] ?? [];
   const typeOptions = types.map((value) => ({ value, label: OFFICE_TYPE_LABELS[value] }));
   const [officeType, setOfficeType] = useState<OfficeType>(types[0] ?? "lounge");
@@ -253,7 +248,7 @@ export function OfficeCreateForm({ floorNumber, onCreated }: { floorNumber: numb
     setSaving(true);
     setError(null);
     try {
-      await hqApi.createOffice(token, {
+      await hqApi.createOffice({
         floor_number: floorNumber,
         office_key: officeKey.trim(),
         name: name.trim(),

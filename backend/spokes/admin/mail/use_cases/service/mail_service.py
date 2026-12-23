@@ -11,6 +11,7 @@ import resend
 from ...domain.model.mail_model import PAGE_SIZE
 
 MAIL_COLUMNS = "id,direction,from_email,to_email,reply_to_email,subject,body,attachment_names,created_at"
+USER_COLUMNS = "id,name,email,team,role,last_login_at,created_at"
 
 
 class MailAuthError(Exception):
@@ -178,6 +179,32 @@ class MailService:
             "total_count": total_count,
             "total_pages": max(1, math.ceil(total_count / PAGE_SIZE)),
         }
+
+    def list_users(self, access_token: str) -> dict:
+        """주소록: users 테이블의 회원 목록. 관리자만 볼 수 있다."""
+        self.verify_admin(access_token)
+        query = urllib.parse.urlencode({"select": USER_COLUMNS, "order": "name.asc.nullslast,id.asc"})
+        status, _, raw = _supabase("GET", f"/rest/v1/users?{query}", access_token=access_token)
+        if status != 200:
+            raise MailStoreError(f"주소록을 불러오지 못했습니다. (HTTP {status})")
+        try:
+            rows = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError) as error:
+            raise MailStoreError("주소록 응답을 해석할 수 없습니다.") from error
+
+        items = [
+            {
+                "id": row["id"],
+                "name": row.get("name"),
+                "email": row.get("email"),
+                "team": row.get("team"),
+                "role": row.get("role"),
+                "last_login_at": row.get("last_login_at"),
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+        return {"items": items, "total_count": len(items)}
 
     def send_mail(self, access_token: str, to_email: str, subject: str, body: str) -> dict:
         """관리자만 보낼 수 있다. 입력값(이메일 형식, 빈 제목·내용)은 MailSendRequest(Pydantic)가 먼저 검증한다."""

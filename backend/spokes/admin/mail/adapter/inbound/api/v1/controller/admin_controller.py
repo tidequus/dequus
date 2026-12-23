@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from ......domain.model.admin_model import (
     AdminRowsRequest,
@@ -7,7 +7,13 @@ from ......domain.model.admin_model import (
 )
 from ......use_cases.service.admin_service import AdminDataError, AdminService
 
-router = APIRouter()
+try:
+    from shared.authz.adapter.inbound.api.v1.router.authz_router import require_owner_session
+except ImportError:
+    from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import require_owner_session
+
+# 오너만 쓴다: 토큰 없음 401, 오너가 아니면 403 (서비스는 확인을 통과한 뒤에만 실행된다)
+router = APIRouter(dependencies=[Depends(require_owner_session)])
 
 
 @router.get("/admin", response_model=AdminSummaryResponse)

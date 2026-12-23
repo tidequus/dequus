@@ -1,5 +1,7 @@
 """가상 본사 유스케이스 테스트. 메모리 가짜 저장소를 쓰며 실제 Supabase에 접속하지 않는다."""
 
+import base64
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -252,11 +254,22 @@ def test_me_for_team_member(hq):
     assert "email" not in me
 
 
-def test_me_for_unregistered_user_has_no_access(hq):
+def test_unregistered_user_is_locked_out_of_every_floor(hq):
+    """신규 가입자(프로필·배정 없음)는 내 정보만 볼 수 있고, 1F를 포함한 모든 층과 변경 기능이 막힌다."""
     me = hq.get_me("token-stranger")
-    assert me == {**me, "has_profile": False, "status": "none", "roles": [], "accessible_floors": [], "current_floor": None}
+    assert me == {**me, "has_profile": False, "status": "none", "roles": [], "accessible_floors": [], "current_floor": None,
+                  "can_access_admin": False}
+    floors = {f["floor_number"]: f["is_locked"] for f in hq.list_floors("token-stranger")["items"]}
+    assert floors == {1: True, 2: True, 3: True, 4: True, 5: True}
+    for floor_number in (1, 3):
+        with pytest.raises(AuthzNotFoundError):
+            hq.list_offices("token-stranger", floor_number)
+    with pytest.raises(AuthzNotFoundError):
+        hq.get_office("token-stranger", "welcome_lounge")
     with pytest.raises(AuthzForbiddenError):
-        hq.list_offices("token-stranger", 1)
+        hq.update_my_character("token-stranger", "dragon", LAYERS)
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_invitations("token-stranger")
 
 
 def test_suspended_user_is_blocked_immediately(hq, store):
@@ -511,6 +524,123 @@ def test_router_maps_errors_and_validates(monkeypatch, store):
     assert client.post("/hq/invitations", headers={"Authorization": "Bearer token-dm"}, json=naive_time).status_code == 422
 
 
+# ---------------------------------------------------------------- 로그인 세션 쿠키
+TRUSTED = {"Origin": "http://127.0.0.1:5173"}
+
+
+def jwt_like(exp: int) -> str:
+    body = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+    return f"header.{body}.signature"
+
+
+def test_session_cookie_login_and_logout(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    token = jwt_like(int(NOW.timestamp()) + 1800)
+    store.tokens[token] = store.tokens["token-tm"]
+    client = TestClient(app, base_url="http://127.0.0.1:8080")
+
+    # 출처가 없거나 다른 사이트면 세션을 만들지 않는다
+    assert client.post("/hq/session", json={"access_token": token}).status_code == 403
+    assert client.post("/hq/session", headers={"Origin": "https://evil.example"}, json={"access_token": token}).status_code == 403
+    # 잘못된 토큰은 401이고 쿠키도 없다
+    bad = client.post("/hq/session", headers=TRUSTED, json={"access_token": "x" * 30})
+    assert bad.status_code == 401 and "hq_session" not in bad.cookies
+
+    created = client.post("/hq/session", headers=TRUSTED, json={"access_token": token})
+    assert created.status_code == 200 and created.json() == {"ok": True, "expires_in": 1800}
+    cookie = created.headers["set-cookie"].lower()
+    # 공통 세션: 가상 본사·관리자·메일 API가 함께 쓰도록 경로는 / 이다
+    assert "httponly" in cookie and "samesite=lax" in cookie and "path=/;" in cookie and "max-age=1800" in cookie
+
+    # 헤더 없이 쿠키만으로 조회된다
+    assert client.get("/hq/me").json()["accessible_floors"] == [1, 3]
+    # 쿠키로 인증하는 변경 요청은 신뢰하는 출처에서만 (CSRF 방어)
+    body = {"base_key": "horse", "layers": LAYERS}
+    assert client.put("/hq/me/character", json=body).status_code == 403
+    assert client.put("/hq/me/character", headers={"Origin": "https://evil.example"}, json=body).status_code == 403
+    assert client.put("/hq/me/character", headers=TRUSTED, json=body).status_code == 200
+
+    me = client.get("/hq/me").json()
+    assert me["can_access_admin"] is False  # 팀원: 로그인만으로는 관리자 화면 권한이 없다
+
+    # 로그아웃하면 쿠키가 지워져 다시 401 (예전 /hq 경로 쿠키도 함께 지운다)
+    logout = client.delete("/hq/session", headers=TRUSTED)
+    assert logout.status_code == 200
+    cleared = [value.lower() for value in logout.headers.get_list("set-cookie")]
+    assert any("path=/;" in value and "max-age=0" in value for value in cleared)
+    assert any("path=/hq" in value and "max-age=0" in value for value in cleared)
+    assert client.get("/hq/me").status_code == 401
+
+
+class FakeMailService:
+    """메일 API가 어떤 토큰으로 MailService를 부르는지만 기록한다. 관리자 판정 규칙은 실제 MailService 것을 흉내 낸다."""
+
+    calls: list[tuple[str, str]] = []
+
+    def _check(self, access_token: str) -> None:
+        from backend.spokes.admin.mail.use_cases.service.mail_service import MailAuthError, MailForbiddenError
+
+        if not access_token:
+            raise MailAuthError("관리자 로그인이 필요합니다.")
+        if access_token != "token-owner":
+            raise MailForbiddenError("관리자 계정만 메일을 관리할 수 있습니다.")
+
+    def list_mails(self, access_token, page):
+        self.calls.append(("list", access_token))
+        self._check(access_token)
+        return {"items": [], "page": page, "page_size": 10, "total_count": 0, "total_pages": 0}
+
+    def send_mail(self, access_token, to_email, subject, body):
+        self.calls.append(("send", access_token))
+        self._check(access_token)
+        return {"ok": True, "message_id": "m1"}
+
+
+def test_mail_api_accepts_shared_session_cookie(monkeypatch):
+    """메일 관리 API도 공통 세션 쿠키로 인증한다. 관리자 판정과 발송 출처 검사는 그대로다."""
+    import backend.main as main_module
+    from backend.spokes.admin.mail.adapter.inbound.api.v1.controller import mail_controller
+
+    FakeMailService.calls = []
+    monkeypatch.setattr(mail_controller, "MailService", FakeMailService)
+    monkeypatch.setattr(main_module, "MailService", FakeMailService)
+    client = TestClient(main_module.app, base_url="http://127.0.0.1:8080")
+    mail = {"to_email": "someone@example.com", "subject": "제목", "body": "본문"}
+
+    # 로그인 없음 → 401, 기존 Bearer 헤더 방식은 그대로 동작
+    assert client.get("/mails").status_code == 401
+    assert client.get("/mails", headers={"Authorization": "Bearer token-owner"}).status_code == 200
+
+    # 관리자 세션 쿠키 → 조회 가능, 관리자가 아닌 세션 → 403
+    client.cookies.set("hq_session", "token-owner")
+    assert client.get("/mails").status_code == 200
+    client.cookies.set("hq_session", "token-tm")
+    assert client.get("/mails").status_code == 403
+
+    # 쿠키로 보내는 발송 요청은 신뢰 출처에서만 (CSRF 방어), 서비스까지 가지도 않는다
+    client.cookies.set("hq_session", "token-owner")
+    before = len(FakeMailService.calls)
+    assert client.post("/send-email", json=mail).status_code == 403
+    assert client.post("/send-email", headers={"Origin": "https://evil.example"}, json=mail).status_code == 403
+    assert len(FakeMailService.calls) == before
+    assert client.post("/send-email", headers=TRUSTED, json=mail).status_code == 200
+    assert FakeMailService.calls[-1] == ("send", "token-owner")
+
+
+def test_session_rejects_expired_token(store):
+    hq = HqInteractor(store, store, clock=lambda: NOW)
+    expired = jwt_like(int(NOW.timestamp()) - 1)
+    store.tokens[expired] = store.tokens["token-tm"]
+    with pytest.raises(AuthzAuthError):
+        hq.start_session(expired)
+    long_lived = jwt_like(int(NOW.timestamp()) + 999_999)
+    store.tokens[long_lived] = store.tokens["token-tm"]
+    assert hq.start_session(long_lived)["expires_in"] == 86400  # 최대 하루
+
+
 # ---------------------------------------------------------------- 감사 로그와 업무의 일관성
 OFFICE_REQUEST = {"floor_number": 3, "office_key": "design_team", "name": "디자인팀", "office_type": "department",
                   "capacity": 10, "guest_capacity": None, "sort_order": 3}
@@ -638,8 +768,8 @@ def test_ai_agent_is_separate_principal_without_human_login(hq, store):
     store.grant("agent", "ai_agent", "office", office="sales_team", principal_type="agent", allowed_actions=["enter", "view"])
     store.tokens["token-agent"] = {"user_id": UUIDS["agent"], "email": None}  # 에이전트 UUID로 사람 로그인을 시도해도
     me = hq.get_me("token-agent")
-    assert me["status"] == "none" and me["accessible_floors"] == []  # user 주체로는 아무 배정도 없다
-    with pytest.raises(AuthzForbiddenError):
+    assert me["status"] == "none" and me["accessible_floors"] == []  # user 주체로는 배정이 없어 모든 층 잠김
+    with pytest.raises(AuthzNotFoundError):  # 사람 주체로는 3F가 숨겨져 사무실 존재도 알 수 없다
         hq.get_office("token-agent", "sales_team")
     # 에이전트는 사무실 구성원 목록에 AI로 따로 표시된다
     members = hq.get_office("token-admin", "sales_team")["members"]
@@ -651,3 +781,70 @@ def test_owner_role_cannot_be_granted_through_api(hq, store):
         assign(hq, "token-owner", role_key="owner", scope_type="global", scope_office_key=None)
     assert sum(1 for r in store.assignments if r["role_key"] == "owner") == 1
 
+
+
+class FakeTableService:
+    """/admin·/auth 데이터 API의 서비스 대역. 권한 확인을 통과했을 때만 불린다."""
+
+    calls: list[str] = []
+
+    def __init__(self):
+        pass
+
+    def get_summary(self):
+        FakeTableService.calls.append("summary")
+        return {"row_count": 0, "column_count": 1, "columns": ["id"]}
+
+    def get_rows(self, columns, limit):
+        FakeTableService.calls.append("rows")
+        return {"row_count": 0, "columns": columns, "rows": []}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("GET", "/admin"), ("POST", "/admin/rows"), ("GET", "/auth"), ("POST", "/auth/rows")],
+)
+def test_admin_and_auth_data_apis_are_owner_only(monkeypatch, store, method, path):
+    """오너 전용 데이터 API: 토큰 없음·위조 401, 오너가 아니면 403, 오너만 서비스까지 간다."""
+    import backend.main as main_module
+    from backend.shared.auth.adapter.inbound.api.v1.controller import auth_controller
+    from backend.shared.authz.adapter.inbound.api.v1.router import authz_router
+    from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
+    from backend.spokes.admin.mail.adapter.inbound.api.v1.controller import admin_controller
+
+    monkeypatch.setattr(authz_router, "authz_interactor", lambda: AuthzInteractor(store))
+    monkeypatch.setattr(admin_controller, "AdminService", FakeTableService)
+    monkeypatch.setattr(auth_controller, "AuthService", FakeTableService)
+    FakeTableService.calls = []
+    client = TestClient(main_module.app, base_url="http://127.0.0.1:8080")
+    body = {"columns": ["id"], "limit": 1} if method == "POST" else None
+
+    def call(token=None, cookie=None):
+        client.cookies.clear()
+        headers = {**TRUSTED}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        if cookie:
+            client.cookies.set("hq_session", cookie)
+        return client.request(method, path, headers=headers, json=body).status_code
+
+    assert call() == 401
+    assert call(token="forged-token") == 401
+    assert call(cookie="forged-token") == 401
+    for name in ("admin", "dm", "tl", "tm", "edu", "guest", "newbie", "stranger"):
+        assert call(token=f"token-{name}") == 403, name
+    assert FakeTableService.calls == []  # 확인을 통과하지 못하면 서비스는 실행되지 않는다
+    assert call(token="token-owner") == 200
+    assert call(cookie="token-owner") == 200
+    assert len(FakeTableService.calls) == 2
+
+
+def test_suspended_or_revoked_owner_cannot_use_owner_apis(monkeypatch, store):
+    import backend.main as main_module
+    from backend.shared.authz.adapter.inbound.api.v1.router import authz_router
+    from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
+
+    monkeypatch.setattr(authz_router, "authz_interactor", lambda: AuthzInteractor(store))
+    client = TestClient(main_module.app, base_url="http://127.0.0.1:8080")
+    store.profiles[UUIDS["owner"]]["status"] = "suspended"
+    assert client.get("/admin", headers={"Authorization": "Bearer token-owner"}).status_code == 403

@@ -1,5 +1,5 @@
 // 가상 본사(/hq) 백엔드 API 클라이언트. 응답 모양은 backend/spokes/hq/.../schema/hq_schema.py와 같아야 한다.
-import { API_BASE_URL, ApiError } from "@/lib/api";
+import { ApiError, GOOGLE_LOGIN_URL, sessionApiBase } from "@/lib/api";
 import type { HqRoleKey, OfficeType } from "@/components/hq/hq-types";
 
 export type HqCharacter = {
@@ -26,6 +26,8 @@ export type HqMe = {
   roles: HqRoleSummary[];
   accessible_floors: number[];
   current_floor: number | null;
+  /** 서버 판정: 기존 관리자 화면(/admin)에 들어갈 수 있는가 (오너 또는 관리자 배정) */
+  can_access_admin: boolean;
   character: HqCharacter | null;
 };
 
@@ -122,6 +124,41 @@ export type HqAuditLog = {
   detail: Record<string, unknown>;
 };
 
+export type HqRoleAssignment = {
+  assignment_id: string;
+  principal_type: "user" | "agent";
+  principal_id: string;
+  display_name: string | null;
+  role_key: HqRoleKey;
+  scope_type: "global" | "floor" | "office";
+  scope_floor: number | null;
+  scope_office_key: string | null;
+  allowed_actions: string[];
+  starts_at: string | null;
+  expires_at: string | null;
+};
+
+export type HqGrantableRole = Exclude<HqRoleKey, "owner">;
+
+export type HqRoleAssignmentCreate = {
+  principal_type: "user" | "agent";
+  principal_id: string;
+  role_key: HqGrantableRole;
+  scope_type: "global" | "floor" | "office";
+  scope_floor: number | null;
+  scope_office_key: string | null;
+  allowed_actions: string[] | null;
+  expires_at: string | null;
+};
+
+export type HqCharacterAssign = {
+  principal_type: "user" | "agent";
+  principal_id: string;
+  line: "official" | "simplified";
+  base_key: "yongi" | "mari" | "dragon" | "horse";
+  layers: { color_variant: string; expression: string; accessory: string; prop: string } | null;
+};
+
 export type HqCharacterUpdate = {
   base_key: "dragon" | "horse";
   layers: { color_variant: string; expression: string; accessory: string; prop: string };
@@ -138,13 +175,14 @@ function errorDetail(detail: unknown): string | undefined {
   return undefined;
 }
 
-async function hqRequest<T>(accessToken: string, path: string, init?: { method?: string; body?: object }): Promise<T> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
-  if (init?.body) headers["Content-Type"] = "application/json";
-  const response = await fetch(`${API_BASE_URL}/hq${path}`, {
+// 로그인은 httpOnly 세션 쿠키(hq_session)로 유지한다. 브라우저 자바스크립트는 토큰을 저장하지 않고,
+// 모든 요청에 credentials: "include"로 쿠키만 실어 보낸다.
+async function hqRequest<T>(path: string, init?: { method?: string; body?: object }): Promise<T> {
+  const response = await fetch(`${sessionApiBase()}/hq${path}`, {
     method: init?.method ?? "GET",
-    headers,
+    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
     body: init?.body ? JSON.stringify(init.body) : undefined,
+    credentials: "include",
     cache: "no-store",
   });
   const data: T & { detail?: unknown } = await response.json().catch(() => ({}));
@@ -153,34 +191,77 @@ async function hqRequest<T>(accessToken: string, path: string, init?: { method?:
 }
 
 /** 조회(GET). 화면 훅 useHqData가 쓴다. */
-export function hqGet<T>(accessToken: string, path: string): Promise<T> {
-  return hqRequest<T>(accessToken, path);
+export function hqGet<T>(path: string): Promise<T> {
+  return hqRequest<T>(path);
+}
+
+/** 로그인 직후 받은 토큰을 백엔드에 넘겨 가상 본사 세션 쿠키를 만든다. */
+export function startHqSession(accessToken: string): Promise<{ ok: boolean; expires_in: number }> {
+  return hqRequest("/session", { method: "POST", body: { access_token: accessToken } });
+}
+
+/** 세션 쿠키를 지운다 (로그아웃). */
+export function endHqSession(): Promise<{ ok: boolean }> {
+  return hqRequest("/session", { method: "DELETE" });
 }
 
 /** 변경 요청(POST·PATCH·PUT) */
 export const hqApi = {
-  createOffice: (token: string, body: HqOfficeCreate) => hqRequest<HqOffice>(token, "/offices", { method: "POST", body }),
-  updateOffice: (token: string, officeKey: string, body: HqOfficeUpdate) =>
-    hqRequest<HqOffice>(token, `/offices/${encodeURIComponent(officeKey)}`, { method: "PATCH", body }),
-  createInvitation: (token: string, body: HqInvitationCreate) =>
-    hqRequest<HqInvitationCreated>(token, "/invitations", { method: "POST", body }),
-  approveInvitation: (token: string, invitationId: string) =>
-    hqRequest<{ ok: boolean }>(token, `/invitations/${invitationId}/approve`, { method: "POST" }),
-  revokeInvitation: (token: string, invitationId: string) =>
-    hqRequest<{ ok: boolean }>(token, `/invitations/${invitationId}/revoke`, { method: "POST" }),
-  acceptInvitation: (token: string, body: { invite_token: string; display_name: string }) =>
-    hqRequest<HqInvitationAccepted>(token, "/invitations/accept", { method: "POST", body }),
-  updateMyCharacter: (token: string, body: HqCharacterUpdate) =>
-    hqRequest<HqCharacter>(token, "/me/character", { method: "PUT", body }),
+  createOffice: (body: HqOfficeCreate) => hqRequest<HqOffice>("/offices", { method: "POST", body }),
+  updateOffice: (officeKey: string, body: HqOfficeUpdate) =>
+    hqRequest<HqOffice>(`/offices/${encodeURIComponent(officeKey)}`, { method: "PATCH", body }),
+  createInvitation: (body: HqInvitationCreate) => hqRequest<HqInvitationCreated>("/invitations", { method: "POST", body }),
+  approveInvitation: (invitationId: string) =>
+    hqRequest<{ ok: boolean }>(`/invitations/${encodeURIComponent(invitationId)}/approve`, { method: "POST" }),
+  revokeInvitation: (invitationId: string) =>
+    hqRequest<{ ok: boolean }>(`/invitations/${encodeURIComponent(invitationId)}/revoke`, { method: "POST" }),
+  acceptInvitation: (body: { invite_token: string; display_name: string }) =>
+    hqRequest<HqInvitationAccepted>("/invitations/accept", { method: "POST", body }),
+  createRoleAssignment: (body: HqRoleAssignmentCreate) => hqRequest<HqRoleAssignment>("/role-assignments", { method: "POST", body }),
+  revokeRoleAssignment: (assignmentId: string) =>
+    hqRequest<{ ok: boolean }>(`/role-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: "POST" }),
+  updateMyCharacter: (body: HqCharacterUpdate) => hqRequest<HqCharacter>("/me/character", { method: "PUT", body }),
+  assignCharacter: (body: HqCharacterAssign) => hqRequest<HqCharacter>("/characters/assign", { method: "POST", body }),
 };
 
-/** 실패를 화면 문장으로. 403·404는 권한 문제로 본다. */
+/** 실패를 화면 문장으로. */
 export function hqErrorMessage(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError) {
-    if (caught.status === 401) return "로그인이 만료되었습니다. 다시 로그인해 주세요.";
+    if (caught.status === 401) return "로그인이 필요하거나 만료되었습니다. 다시 로그인해 주세요.";
     if (caught.status === 503) return "가상 본사 서버 설정이 아직 준비되지 않았습니다.";
     return caught.detail ?? fallback;
   }
   if (caught instanceof TypeError) return "백엔드에 연결할 수 없습니다.";
   return fallback;
+}
+
+/** 401이면 로그인하지 않은 상태로 본다 (오류가 아니라 로그인 안내를 보여 준다). */
+export function isUnauthorized(caught: unknown): boolean {
+  return caught instanceof ApiError && caught.status === 401;
+}
+
+// ---------------------------------------------------------------- 로그인 후 돌아갈 곳
+// 로그인하러 갔다가 돌아올 주소. 다른 사이트로 보내지 않도록 /hq, /hq/1~5, /admin과 그 하위 화면(hq, persona, agents/코드, mail, mail/address-book)만 허용한다.
+const LOGIN_NEXT_KEY = "hq_login_next";
+const SAFE_NEXT = /^\/(hq(\/[1-5])?|admin(\/hq|\/persona|\/agents\/[a-z_]+|\/mail(\/address-book)?)?)$/;
+
+export function isSafeHqPath(path: string | null): path is string {
+  return path !== null && SAFE_NEXT.test(path);
+}
+
+export function rememberLoginNext(path: string | null): void {
+  if (isSafeHqPath(path)) window.sessionStorage.setItem(LOGIN_NEXT_KEY, path);
+  else window.sessionStorage.removeItem(LOGIN_NEXT_KEY);
+}
+
+export function takeLoginNext(): string | null {
+  const path = window.sessionStorage.getItem(LOGIN_NEXT_KEY);
+  window.sessionStorage.removeItem(LOGIN_NEXT_KEY);
+  return isSafeHqPath(path) ? path : null;
+}
+
+/** 기존 Google 로그인(백엔드 /auth/google/login)을 시작하고, 끝나면 next(/hq…)로 돌아오게 한다. */
+export function startGoogleLogin(next: string): void {
+  rememberLoginNext(next);
+  window.location.assign(GOOGLE_LOGIN_URL);
 }

@@ -25,6 +25,16 @@ OFFICE_KEY_PATTERN = r"^[a-z0-9_]{2,50}$"
 UUID_PATTERN = r"^[0-9a-fA-F-]{36}$"
 
 
+# ---------------------------------------------------------------- 로그인 세션
+class SessionCreateRequest(BaseModel):
+    access_token: str = Field(min_length=20, max_length=4096)
+
+
+class SessionResponse(BaseModel):
+    ok: bool
+    expires_in: int
+
+
 # ---------------------------------------------------------------- 캐릭터
 class SimplifiedLayers(BaseModel):
     color_variant: Literal["sky", "mint", "lavender", "peach", "cream"]
@@ -71,6 +81,7 @@ class MeResponse(BaseModel):
     roles: list[RoleSummary]
     accessible_floors: list[int]
     current_floor: int | None
+    can_access_admin: bool
     character: CharacterSpec | None
 
 

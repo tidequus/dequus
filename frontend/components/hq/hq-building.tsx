@@ -1,102 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ChevronRight, Lock, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
-import { hqApi, hqErrorMessage, type HqFloor, type HqMe } from "@/lib/hq-api";
-import { useAppStore } from "@/store/app-store";
-import { HqCharacterView, HqLoginRequired, HqMessage, OptionSelect, toSimplifiedSpec } from "./hq-common";
-import { FLOOR_ACCENTS } from "./hq-floor-style";
-import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, FLOOR_SUMMARIES, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
+import { hqApi, hqErrorMessage, type HqMe } from "@/lib/hq-api";
+import { HqCharacterView, OptionSelect, toSimplifiedSpec } from "./hq-common";
+import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
 import { SimplifiedCharacter } from "./simplified-character";
-import { useHqData } from "./use-hq-data";
 
-// /hq: 5층 건물 단면도와 내 정보. 층 잠금·내 역할은 모두 백엔드(/hq/me, /hq/floors)가 판정한 값이다.
-export function HqBuilding() {
-  const token = useAppStore((state) => state.accessToken);
-  const me = useHqData<HqMe>(token, "/me");
-  const floors = useHqData<{ items: HqFloor[] }>(token, "/floors");
-
-  if (!token) return <HqLoginRequired />;
-  if (me.error || floors.error) return <HqMessage tone="error">{me.error ?? floors.error}</HqMessage>;
-  if (!me.data || !floors.data) return <HqMessage>가상 본사 정보를 불러오는 중입니다…</HqMessage>;
-
-  const reloadAll = () => {
-    me.reload();
-    floors.reload();
-  };
-
-  return (
-    <div className="space-y-5">
-      {me.data.has_profile ? <MyCard me={me.data} onSaved={me.reload} /> : <AcceptInvitation onAccepted={reloadAll} />}
-
-      <ol
-        aria-label="본사 층 목록"
-        className="relative space-y-3 rounded-[2rem] border border-white/70 bg-white/45 p-3 shadow-[0_18px_40px_rgba(90,70,160,0.12)] backdrop-blur-sm sm:p-4 dark:border-white/10 dark:bg-white/5"
-      >
-        {[...floors.data.items].reverse().map((floor) => (
-          <FloorRow key={floor.floor_number} floor={floor} me={me.data} />
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-function FloorRow({ floor, me }: { floor: HqFloor; me: HqMe | null }) {
-  const accent = FLOOR_ACCENTS[floor.floor_number];
-  const isOpen = !floor.is_locked;
-  const isHere = me?.current_floor === floor.floor_number;
-  return (
-    <li>
-      <Link
-        href={`/hq/${floor.floor_number}`}
-        aria-current={isHere ? "location" : undefined}
-        className={cn(
-          "group flex items-center gap-3 rounded-3xl border p-3 transition-colors focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none sm:gap-4 sm:p-4",
-          isOpen ? "bg-card hover:bg-card/80" : "bg-muted/60 text-muted-foreground",
-        )}
-        style={{ borderColor: `color-mix(in oklch, ${accent} ${isOpen ? 55 : 25}%, transparent)` }}
-      >
-        <span
-          className="flex size-12 shrink-0 items-center justify-center rounded-2xl text-lg font-black sm:size-14"
-          style={{ backgroundColor: `color-mix(in oklch, ${accent} ${isOpen ? 30 : 12}%, transparent)` }}
-        >
-          {floor.floor_number}F
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-base font-black sm:text-lg">{floor.name}</span>
-            {isHere && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
-                <MapPin aria-hidden="true" className="size-3" />
-                현재 위치
-              </span>
-            )}
-          </span>
-          <span className="mt-0.5 block truncate text-xs sm:text-sm">
-            {isOpen ? FLOOR_SUMMARIES[floor.floor_number] : "접근 권한이 없는 층입니다"}
-          </span>
-        </span>
-        {isHere && me?.character && (
-          <HqCharacterView character={me.character} label="내 캐릭터" className="hidden size-14 shrink-0 rounded-2xl sm:flex" />
-        )}
-        {isOpen ? (
-          <ChevronRight aria-hidden="true" className="size-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-        ) : (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] font-bold">
-            <Lock aria-hidden="true" className="size-3" />
-            잠김
-          </span>
-        )}
-      </Link>
-    </li>
-  );
-}
-
+// 내 정보 카드(캐릭터 꾸미기 포함)와 초대 수락 양식. 1F 웰컴 라운지(hq-lounge.tsx)에서 쓴다.
 function roleText(role: HqMe["roles"][number]): string {
   const where =
     role.scope_type === "global"
@@ -107,7 +20,7 @@ function roleText(role: HqMe["roles"][number]): string {
   return `${ROLE_LABELS[role.role_key]} · ${where}`;
 }
 
-function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
+export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
   const [editing, setEditing] = useState(false);
   return (
     <section aria-label="내 정보" className="space-y-4 rounded-3xl border border-border bg-card/80 p-4 sm:p-5">
@@ -146,7 +59,6 @@ function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
 }
 
 function CharacterEditor({ initial, onSaved }: { initial: SimplifiedCharacterSpec; onSaved: () => void }) {
-  const token = useAppStore((state) => state.accessToken);
   const [spec, setSpec] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -155,7 +67,7 @@ function CharacterEditor({ initial, onSaved }: { initial: SimplifiedCharacterSpe
     setSaving(true);
     setError(null);
     try {
-      await hqApi.updateMyCharacter(token, {
+      await hqApi.updateMyCharacter({
         base_key: spec.base_key,
         layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
       });
@@ -192,8 +104,7 @@ function CharacterEditor({ initial, onSaved }: { initial: SimplifiedCharacterSpe
 }
 
 // 아직 가상 본사 구성원이 아닌 계정: 초대 코드를 받아야만 들어올 수 있다.
-function AcceptInvitation({ onAccepted }: { onAccepted: () => void }) {
-  const token = useAppStore((state) => state.accessToken);
+export function AcceptInvitation({ onAccepted }: { onAccepted: () => void }) {
   const [inviteToken, setInviteToken] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -204,7 +115,7 @@ function AcceptInvitation({ onAccepted }: { onAccepted: () => void }) {
     setSaving(true);
     setError(null);
     try {
-      await hqApi.acceptInvitation(token, { invite_token: inviteToken.trim(), display_name: displayName.trim() });
+      await hqApi.acceptInvitation({ invite_token: inviteToken.trim(), display_name: displayName.trim() });
       onAccepted();
     } catch (caught) {
       setError(hqErrorMessage(caught, "초대를 수락하지 못했습니다."));
@@ -217,7 +128,7 @@ function AcceptInvitation({ onAccepted }: { onAccepted: () => void }) {
     <form onSubmit={submit} aria-label="초대 수락" className="space-y-3 rounded-3xl border border-border bg-card/80 p-4 sm:p-5">
       <div>
         <h2 className="text-lg font-black">초대 코드로 입장하기</h2>
-        <p className="text-sm text-muted-foreground">가상 본사는 초대받은 계정만 들어올 수 있습니다. 받은 초대 코드와 표시할 이름을 입력해 주세요.</p>
+        <p className="text-sm text-muted-foreground">라운지는 누구나 둘러볼 수 있고, 다른 층은 초대받은 구성원만 들어갈 수 있습니다. 받은 초대 코드와 표시할 이름을 입력해 주세요.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
         <div className="space-y-1.5">
