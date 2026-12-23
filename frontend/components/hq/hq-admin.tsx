@@ -19,9 +19,10 @@ import {
   type HqRoleAssignment,
 } from "@/lib/hq-api";
 import { HqLoginRequired, HqMessage, OptionSelect } from "./hq-common";
+import { OfficialCharacter } from "./official-character";
 import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
-import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
+import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
 import { useHqData } from "./use-hq-data";
 
 // /admin/hq: 가상 본사 관리. 층별 사무실 조회·추가·수정·비활성화, 구성원 배정·해제, 캐릭터 지정, 초대·감사 로그.
@@ -34,13 +35,15 @@ export function HqAdmin() {
   if (me.unauthorized || floors.unauthorized) return <HqLoginRequired next="/admin/hq" />;
   const loadError = me.error ?? floors.error;
   if (loadError) return <HqMessage tone="error">{loadError}</HqMessage>;
-  if (!me.data || !floors.data) return <HqMessage>가상 본사 정보를 불러오는 중입니다…</HqMessage>;
+  if (!me.data || !floors.data) return <HqMessage>본사 정보를 불러오는 중입니다…</HqMessage>;
 
   const isOwner = me.data.roles.some((role) => role.role_key === "owner");
   const current = floors.data.items.find((floor) => floor.floor_number === floorNumber) ?? null;
 
   return (
     <div className="space-y-6">
+      {isOwner && <OwnerCharacterBox me={me.data} onAssigned={me.reload} />}
+
       <nav aria-label="관리할 층" className="flex flex-wrap gap-2">
         {HQ_FLOOR_NUMBERS.map((number) => {
           const floor = floors.data?.items.find((item) => item.floor_number === number);
@@ -55,7 +58,7 @@ export function HqAdmin() {
               onClick={() => setFloorNumber(number)}
               style={number === floorNumber ? undefined : { borderColor: FLOOR_ACCENTS[number] }}
             >
-              {number}F {floor?.name}
+              {number}F {FLOOR_TITLES[number]}
               {locked && <Lock aria-hidden="true" />}
             </Button>
           );
@@ -395,6 +398,51 @@ const OFFICIAL_BASES = [
   { value: "mari", label: "마리" },
 ] as const;
 
+/**
+ * 오너 전용 "내 캐릭터": 오너(나)는 공식 캐릭터 용이만 쓴다. 종류 선택 없이 용이만 지정한다.
+ * 저장은 기존 지정 API(POST /hq/characters/assign)를 쓰고, 서버가 오너 본인인지 다시 확인한다.
+ */
+function OwnerCharacterBox({ me, onAssigned }: { me: HqMe; onAssigned: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const isAssigned = me.character?.line === "official" && me.character.base_key === "yongi";
+
+  const assignYongi = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await hqApi.assignCharacter({ principal_type: "user", principal_id: me.principal_id, line: "official", base_key: "yongi", layers: null });
+      onAssigned();
+    } catch (caught) {
+      setError(hqErrorMessage(caught, "용이를 지정하지 못했습니다."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section aria-label="내 캐릭터" className="flex flex-wrap items-center gap-4 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
+      <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="w-20 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <h2 className="text-lg font-black">내 캐릭터</h2>
+        <p className="text-sm text-muted-foreground break-keep">오너(나)는 공식 캐릭터 용이를 씁니다.</p>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+      {isAssigned ? (
+        <span className="rounded-full bg-secondary px-3 py-1.5 text-sm font-black">지정됨</span>
+      ) : (
+        <Button type="button" onClick={() => void assignYongi()} disabled={saving}>
+          {saving ? "지정 중…" : "지정"}
+        </Button>
+      )}
+    </section>
+  );
+}
+
 function CharacterAssignForm({ principalType, principalId }: { principalType: "user" | "agent"; principalId: string }) {
   const [line, setLine] = useState<"simplified" | "official">("simplified");
   const [official, setOfficial] = useState<"yongi" | "mari">("yongi");
@@ -436,8 +484,8 @@ function CharacterAssignForm({ principalType, principalId }: { principalType: "u
       ) : (
         <>
           <OptionSelect id={`base-${id}`} label="캐릭터" value={spec.base_key} options={CHARACTER_OPTIONS.base_key} onChange={(base_key) => setSpec({ ...spec, base_key })} />
-          <OptionSelect id={`color-${id}`} label="색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
-          <OptionSelect id={`face-${id}`} label="표정" value={spec.expression} options={CHARACTER_OPTIONS.expression} onChange={(expression) => setSpec({ ...spec, expression })} />
+          <OptionSelect id={`color-${id}`} label="이름표 색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
+          <OptionSelect id={`face-${id}`} label="표정" value={spec.expression} options={CHARACTER_OPTIONS.expression_choices} onChange={(expression) => setSpec({ ...spec, expression })} />
         </>
       )}
       <div className="col-span-full flex items-center gap-3">

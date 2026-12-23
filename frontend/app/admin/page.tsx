@@ -12,7 +12,7 @@ export default function AdminPage() {
 
   // 공통 로그인 세션으로 서버에 관리자 권한(오너·관리자 배정)을 확인한 뒤에만 대시보드를 보여 준다.
   return (
-    <SessionGate require="admin" next="/admin">
+    <SessionGate require="admin" next="/admin" signOutBar={false}>
       {(me) => (
         <AdminDashboard
           userEmail={userEmail || me.display_name || ""}

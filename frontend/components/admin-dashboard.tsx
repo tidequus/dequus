@@ -38,7 +38,7 @@ export function AdminDashboard({
             <Button asChild variant="outline">
               <Link href="/admin/hq">
                 <Building2 />
-                가상 본사 관리
+                본사 관리
               </Link>
             </Button>
             <Button type="button" variant="destructive" onClick={onLogout}>

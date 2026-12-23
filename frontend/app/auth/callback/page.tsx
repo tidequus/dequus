@@ -55,7 +55,7 @@ export default function AuthCallbackPage() {
       .then(({ email, accessToken: token }) => {
         setUserEmail(email);
         setAccessToken(token);
-        router.replace(takeLoginNext() ?? "/admin");
+        router.replace(takeLoginNext() ?? "/hq");
       })
       .catch((caught: unknown) => {
         if (caught instanceof ApiError) {
