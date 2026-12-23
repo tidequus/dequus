@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
 from ..schema.hq_schema import (
     AuditLogListResponse,
@@ -12,7 +12,10 @@ from ..schema.hq_schema import (
     InvitationCreateRequest,
     InvitationCreateResponse,
     InvitationListResponse,
+    JobTitleResponse,
+    JobTitleUpdateRequest,
     MeResponse,
+    MemberJobTitleListResponse,
     MyCharacterUpdateRequest,
     OfficeCreateRequest,
     OfficeDetailResponse,
@@ -20,11 +23,14 @@ from ..schema.hq_schema import (
     OfficeListResponse,
     OfficeUpdateRequest,
     OkResponse,
+    PresenceListResponse,
+    PresenceUpdateRequest,
     RoleAssignmentCreateRequest,
     RoleAssignmentItem,
     RoleAssignmentListResponse,
     SessionCreateRequest,
     SessionResponse,
+    UUID_PATTERN,
 )
 from ......adapter.outbound.repositories.supabase_hq_repository import SupabaseHqRepository
 from ......use_cases.interactor.hq_interactor import HqInteractor
@@ -205,6 +211,38 @@ def update_my_character(request: MyCharacterUpdateRequest, access_token: str = D
 def set_my_character_name(request: CharacterNameUpdateRequest, access_token: str = Depends(request_token)):
     try:
         return interactor().set_my_character_name(access_token, request.character_name)
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
+@router.post("/floors/{floor_number}/presence", response_model=PresenceListResponse)
+def update_presence(request: PresenceUpdateRequest, floor_number: int = Path(ge=1, le=5), access_token: str = Depends(request_token)):
+    try:
+        return interactor().update_presence(access_token, floor_number, request.x, request.y)
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
+@router.put("/me/job-title", response_model=JobTitleResponse)
+def set_my_job_title(request: JobTitleUpdateRequest, access_token: str = Depends(request_token)):
+    try:
+        return interactor().set_my_job_title(access_token, request.job_title)
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
+@router.get("/members", response_model=MemberJobTitleListResponse)
+def list_members(access_token: str = Depends(request_token)):
+    try:
+        return interactor().list_members(access_token)
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
+@router.put("/members/{user_id}/job-title", response_model=JobTitleResponse)
+def set_member_job_title(request: JobTitleUpdateRequest, user_id: str = Path(pattern=UUID_PATTERN), access_token: str = Depends(request_token)):
+    try:
+        return interactor().set_member_job_title(access_token, user_id, request.job_title)
     except AuthzError as error:
         raise http_error(error) from error
 

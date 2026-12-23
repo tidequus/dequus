@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BookUser, Check, Database, Lock, ShieldCheck, X } from "lucide-react";
-import type { HqMe, HqOffice, HqOfficeDetail, HqOfficeList } from "@/lib/hq-api";
+import { hqApi, type HqCharacter, type HqMe, type HqOffice, type HqOfficeDetail, type HqOfficeList, type HqPresence } from "@/lib/hq-api";
 import { findAgent } from "@/components/admin-office/agents";
 import { HqCharacterView, HqMessage, HqNameTag, nameTagColor, toSimplifiedSpec } from "./hq-common";
 import { DEFAULT_CHARACTER, NAME_TAG_COLORS, type OfficeType } from "./hq-types";
 import { OfficialCharacter, type OfficialArt } from "./official-character";
 import { useHqData } from "./use-hq-data";
 import { HqOfficeRoom } from "./office/hq-office-room";
-import type { OfficePerson } from "./office/office-engine";
+import type { OfficePerson, OfficeSprite, OfficeVisitor } from "./office/office-engine";
 import type { FloorNumber } from "./office/office-floors";
 
 // 2~5층 장면. 구성원·자리 정보는 서버(/hq/offices/{key})가 허락한 공개 필드만 그린다 (이메일 없음).
@@ -37,19 +37,36 @@ export function MemberSeats({ floorNumber, list, me }: { floorNumber: 2 | 3; lis
   );
 }
 
-/** 내 캐릭터. 오너는 용이, 회원은 자기가 고른 캐릭터의 앞·뒤 그림과 캐릭터 이름, 비로그인은 null. */
+/** 내 캐릭터. 오너는 용이, 회원은 자기가 고른 캐릭터의 앞·뒤 그림·캐릭터 이름·이름표 색, 둘 다 담당 역할. 비로그인은 null. */
 function officePlayer(me: HqMe | null): OfficePerson | null {
   if (!me) return null;
-  if (me.roles.some((role) => role.role_key === "owner")) return { id: "me", name: "용이", sprite: { kind: "yongi" } };
-  const spec = toSimplifiedSpec(me.character) ?? DEFAULT_CHARACTER;
+  if (me.roles.some((role) => role.role_key === "owner")) return { id: "me", name: "용이", sprite: { kind: "yongi" }, subtitle: me.job_title };
+  return { id: "me", name: me.character_name ?? "나", sprite: memberSprite(me.character), tagColor: nameTagColor(me.character), subtitle: me.job_title };
+}
+
+/** 회원 캐릭터(단순화 용·말)의 앞·뒤 그림. 고르지 않았으면 기본 캐릭터 */
+function memberSprite(character: HqCharacter | null): OfficeSprite {
+  const spec = toSimplifiedSpec(character) ?? DEFAULT_CHARACTER;
   const front = spec.expression === "calm" ? "smile" : spec.expression;
   const folder = `/characters/simplified/${spec.base_key}/v1`;
-  return { id: "me", name: me.character_name ?? "나", sprite: { kind: "simple", front: `${folder}/${front}.webp`, back: `${folder}/back.webp` } };
+  return { kind: "simple", front: `${folder}/${front}.webp`, back: `${folder}/back.webp` };
+}
+
+/** 같은 층 다른 접속자: 오너는 용이, 회원은 자기 캐릭터. 이름표는 고른 색에 닉네임과 담당 역할 */
+function officeVisitor(item: HqPresence): OfficeVisitor {
+  const person: OfficePerson = item.is_owner
+    ? { id: item.presence_id, name: item.character_name, sprite: { kind: "yongi" }, subtitle: item.job_title }
+    : { id: item.presence_id, name: item.character_name, sprite: memberSprite(item.character), tagColor: nameTagColor(item.character), subtitle: item.job_title };
+  return { person, x: item.x, y: item.y };
 }
 
 /** 오너·회원 모두 내 캐릭터로 걷는다. */
 function MyWalkRoom({ floorNumber, me, npcs = [], onSelect }: { floorNumber: FloorNumber; me: HqMe | null; npcs?: OfficePerson[]; onSelect?: (npcId: string) => void }) {
-  return <HqOfficeRoom floor={floorNumber} assetBase={OFFICE_ASSET_BASE} player={officePlayer(me)} npcs={npcs} onSelect={onSelect} />;
+  // 접속자 위치는 로그인한 구성원만 주고받는다 (층 권한은 서버가 매번 다시 확인한다)
+  const onPresence = me?.has_profile
+    ? (x: number, y: number) => hqApi.updatePresence(floorNumber, { x, y }).then((data) => data.items.map(officeVisitor))
+    : undefined;
+  return <HqOfficeRoom floor={floorNumber} assetBase={OFFICE_ASSET_BASE} player={officePlayer(me)} npcs={npcs} onSelect={onSelect} onPresence={onPresence} />;
 }
 
 function OfficeMembers({ floorNumber, list }: { floorNumber: 2 | 3; list: HqOfficeList }) {

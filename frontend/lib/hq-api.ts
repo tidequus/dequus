@@ -26,6 +26,8 @@ export type HqMe = {
   display_name: string | null;
   /** 내 캐릭터 이름(이름표). 비어 있으면 다른 사람에게는 "회원 N"으로 보인다 */
   character_name: string | null;
+  /** 담당 역할(profiles.job_title). 이름표 아래 작은 글씨로만 쓰고, 층 권한(roles)과는 관계없다 */
+  job_title: string | null;
   roles: HqRoleSummary[];
   accessible_floors: number[];
   current_floor: number | null;
@@ -33,6 +35,20 @@ export type HqMe = {
   can_access_admin: boolean;
   character: HqCharacter | null;
 };
+
+/** 같은 층 다른 접속자 (최근 10초 안에 위치를 보낸 사람). 실명·이메일·user_id는 오지 않는다 */
+export type HqPresence = {
+  presence_id: string;
+  character_name: string;
+  job_title: string | null;
+  character: HqCharacter | null;
+  is_owner: boolean;
+  x: number;
+  y: number;
+};
+
+/** 오너의 담당 역할 관리용 회원 (실명·이메일 없음) */
+export type HqMemberJobTitle = { user_id: string; character_name: string; job_title: string | null; is_me: boolean };
 
 export type HqFloor = { floor_number: number; floor_key: string; name: string; is_locked: boolean };
 
@@ -229,6 +245,11 @@ export const hqApi = {
   updateMyCharacter: (body: HqCharacterUpdate) => hqRequest<HqCharacter>("/me/character", { method: "PUT", body }),
   assignCharacter: (body: HqCharacterAssign) => hqRequest<HqCharacter>("/characters/assign", { method: "POST", body }),
   setMyCharacterName: (body: { character_name: string }) => hqRequest<{ character_name: string }>("/me/character-name", { method: "PUT", body }),
+  updatePresence: (floorNumber: number, body: { x: number; y: number }) =>
+    hqRequest<{ items: HqPresence[] }>(`/floors/${floorNumber}/presence`, { method: "POST", body }),
+  setMyJobTitle: (body: { job_title: string | null }) => hqRequest<{ job_title: string | null }>("/me/job-title", { method: "PUT", body }),
+  setMemberJobTitle: (userId: string, body: { job_title: string | null }) =>
+    hqRequest<{ job_title: string | null }>(`/members/${encodeURIComponent(userId)}/job-title`, { method: "PUT", body }),
 };
 
 /** 실패를 화면 문장으로. */

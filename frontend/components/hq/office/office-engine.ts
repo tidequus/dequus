@@ -13,6 +13,17 @@ export interface OfficePerson {
   id: string;
   name: string;
   sprite: OfficeSprite;
+  /** 이름표 테두리 색 (회원이 고른 이름표 색) */
+  tagColor?: string;
+  /** 이름표 아래 줄의 작은 글씨 (담당 역할). 없으면 이름만 보여 준다 */
+  subtitle?: string | null;
+}
+
+/** 같은 층 다른 접속자: 받은 위치까지 걸어가고, 스스로 돌아다니지 않는다 */
+export interface OfficeVisitor {
+  person: OfficePerson;
+  x: number;
+  y: number;
 }
 
 export interface OfficeOptions {
@@ -30,6 +41,12 @@ export interface OfficeHandle {
   stop: () => void;
   /** 켜면 층 전체를 한눈에 보여준다. */
   setOverview: (on: boolean) => void;
+  /** 내 캐릭터의 그림·이름표만 바꾼다. 서 있던 자리와 앉은 자리는 그대로 둔다. */
+  setPlayer: (person: OfficePerson) => Promise<void>;
+  /** 내 캐릭터의 지금 위치 (방 좌표). 로그인하지 않았으면 null */
+  getPlayerPosition: () => Pt | null;
+  /** 다른 접속자 목록을 통째로 넘긴다: 새 사람은 추가, 있던 사람은 그 위치로 걸어가고, 빠진 사람은 지운다 */
+  setVisitors: (visitors: OfficeVisitor[]) => Promise<void>;
 }
 
 interface Rig {
@@ -346,6 +363,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     };
   });
   const me: Actor | null = player ? (actors[0] ?? null) : null;
+  // 처음 만든 NPC들. 다른 접속자(visitors)는 여기에 넣지 않아 스스로 돌아다니거나 클릭 대상이 되지 않는다.
   const others = actors.filter((a) => a !== me);
 
   let time = 0;
@@ -565,18 +583,41 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     g.restore();
   }
 
+  /** 이름표: 위 줄은 이름(내 캐릭터는 "(나)"), 아래 줄은 담당 역할. 테두리는 각자 고른 이름표 색. */
   function drawTag(a: Actor) {
-    const y = a.y - 410 * sizeOf(a) - 20;
-    g.font = '700 21px system-ui, "Malgun Gothic", sans-serif';
-    const w = g.measureText(a.person.name).width + 26;
+    const name = a === me ? `${a.person.name} (나)` : a.person.name;
+    const sub = a.person.subtitle?.trim() || null;
+    const nameFont = '700 21px system-ui, "Malgun Gothic", sans-serif';
+    const subFont = '600 15px system-ui, "Malgun Gothic", sans-serif';
+    g.font = nameFont;
+    let w = g.measureText(name).width;
+    if (sub) {
+      g.font = subFont;
+      w = Math.max(w, g.measureText(sub).width);
+    }
+    w += 30;
+    const h = sub ? 52 : 33;
+    const bottom = a.y - 410 * sizeOf(a) - 3;
+    const top = bottom - h;
     g.fillStyle = a === hover ? "#5b45d6" : "rgba(255,255,255,0.94)";
     g.beginPath();
-    g.roundRect(a.x - w / 2, y - 17, w, 33, 17);
+    g.roundRect(a.x - w / 2, top, w, h, 17);
     g.fill();
-    g.fillStyle = a === hover ? "#ffffff" : "#352a78";
+    if (a.person.tagColor) {
+      g.strokeStyle = a.person.tagColor;
+      g.lineWidth = 4;
+      g.stroke();
+    }
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(a.person.name, a.x, y);
+    g.fillStyle = a === hover ? "#ffffff" : "#352a78";
+    g.font = nameFont;
+    g.fillText(name, a.x, sub ? top + 18 : top + h / 2);
+    if (sub) {
+      g.fillStyle = a === hover ? "rgba(255,255,255,0.85)" : "#6b6396";
+      g.font = subFont;
+      g.fillText(sub, a.x, top + 38);
+    }
   }
 
   /** 화면이 내 캐릭터를 부드럽게 따라간다. */
@@ -710,6 +751,50 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   canvas.addEventListener("blur", onBlur);
 
   let last = performance.now();
+  // ---- 다른 접속자 (방을 다시 만들지 않고 추가·이동·제거)
+  let stopped = false;
+  const visitors = new Map<string, Actor>();
+  const lookCache = new Map<string, Promise<Look>>();
+  let wantedIds = new Set<string>();
+  function lookFor(sprite: OfficeSprite): Promise<Look> {
+    const key = JSON.stringify(sprite);
+    let look = lookCache.get(key);
+    if (!look) {
+      look = loadLook(sprite, base);
+      look.catch(() => lookCache.delete(key));
+      lookCache.set(key, look);
+    }
+    return look;
+  }
+  function removeVisitor(id: string) {
+    const a = visitors.get(id);
+    if (!a) return;
+    visitors.delete(id);
+    const index = actors.indexOf(a);
+    if (index >= 0) actors.splice(index, 1);
+    if (hover === a) hover = null;
+  }
+  async function updateVisitor(v: OfficeVisitor) {
+    const id = v.person.id;
+    const look = await lookFor(v.person.sprite);
+    if (stopped || !wantedIds.has(id)) return;
+    const [tx, ty] = nearestFree(v.x, v.y);
+    const a = visitors.get(id);
+    if (!a) {
+      const actor: Actor = {
+        person: v.person, look, x: tx, y: ty, dir: "f", flip: 1, path: [], phase: 0, moving: false, idle: 0,
+        seat: null, want: null, hop: null, next: null, wait: 0, seed: Math.random() * 10,
+      };
+      visitors.set(id, actor);
+      actors.push(actor);
+      return;
+    }
+    a.person = v.person;
+    a.look = look;
+    const last = a.path[a.path.length - 1] ?? [a.x, a.y];
+    if (Math.hypot(last[0] - tx, last[1] - ty) > 6) a.path = findRoute([a.x, a.y], [tx, ty]);
+  }
+
   let frame = requestAnimationFrame(function loop(now) {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
@@ -722,6 +807,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   });
 
   const stop = () => {
+    stopped = true;
     observer.disconnect();
     cancelAnimationFrame(frame);
     canvas.removeEventListener("click", onClick);
@@ -736,6 +822,19 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     setOverview: (on) => {
       overview = on;
       settled = false;
+    },
+    setPlayer: async (person) => {
+      if (!me) return;
+      const look = JSON.stringify(person.sprite) === JSON.stringify(me.person.sprite) ? me.look : await loadLook(person.sprite, base);
+      me.person = person;
+      me.look = look;
+    },
+    getPlayerPosition: () => (me ? [Math.min(ROOM_WIDTH, Math.max(0, me.x)), Math.min(ROOM_HEIGHT, Math.max(0, me.y))] : null),
+    setVisitors: async (list) => {
+      wantedIds = new Set(list.map((v) => v.person.id));
+      for (const id of [...visitors.keys()]) if (!wantedIds.has(id)) removeVisitor(id);
+      // 그림을 못 불러온 사람은 이번에는 건너뛰고 다음 갱신 때 다시 시도한다
+      await Promise.all(list.map((v) => updateVisitor(v).catch(() => undefined)));
     },
   };
 }
