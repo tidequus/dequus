@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { KeyRound, ShieldCheck, Wrench } from "lucide-react";
+import { Building2, KeyRound, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -158,6 +158,14 @@ export function TopNav() {
                       </span>
                     </span>
                     <span>피처작업</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
+                  <Link href="/hq">
+                    <span className={`relative flex size-11 items-center justify-center rounded-xl bg-[#fff1df] text-[#b57a1f] dark:bg-[#4a3d26] dark:text-[#f3c969]`}>
+                      <Building2 aria-hidden="true" className="size-6" />
+                    </span>
+                    <span>가상 본사</span>
                   </Link>
                 </DropdownMenuItem>
               </div>
