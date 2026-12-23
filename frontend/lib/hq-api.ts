@@ -248,9 +248,10 @@ export function isUnauthorized(caught: unknown): boolean {
 }
 
 // ---------------------------------------------------------------- 로그인 후 돌아갈 곳
-// 로그인하러 갔다가 돌아올 주소. 다른 사이트로 보내지 않도록 /hq, /hq/1~5, /admin과 그 하위 화면(hq, persona, agents/코드, mail, mail/address-book)만 허용한다.
+// 로그인하러 갔다가 돌아올 주소. 다른 사이트로 보내지 않도록 /hq, /hq/1~5만 허용한다.
+// 로그인 뒤에는 누구든 본사(/hq)로 가고, 관리자 화면(/admin)은 오너가 /hq의 링크로 연다.
 const LOGIN_NEXT_KEY = "hq_login_next";
-const SAFE_NEXT = /^\/(hq(\/[1-5])?|admin(\/hq|\/persona|\/agents\/[a-z_]+|\/mail(\/address-book)?)?)$/;
+const SAFE_NEXT = /^\/hq(\/[1-5])?$/;
 
 export function isSafeHqPath(path: string | null): path is string {
   return path !== null && SAFE_NEXT.test(path);

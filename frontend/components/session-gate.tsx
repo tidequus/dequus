@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { LogOut, ShieldAlert } from "lucide-react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useHqData } from "@/components/hq/use-hq-data";
 import { endHqSession, type HqMe } from "@/lib/hq-api";
@@ -44,55 +43,64 @@ export function SignOutButton({ className }: { className?: string }) {
   );
 }
 
-type SessionGateProps = {
-  /** signed_in: 로그인만 확인 (세부 권한은 각 API가 판정), admin: 서버가 관리자 화면 권한(오너)을 준 경우만 */
-  require: "signed_in" | "admin";
-  /** 로그인 후 돌아올 주소 */
-  next: string;
-  /** 서버 컴포넌트 페이지는 요소를, 클라이언트 페이지는 내 정보를 받는 함수를 넘긴다 */
-  children: React.ReactNode | ((me: HqMe) => React.ReactNode);
-  /** 화면 맨 위 로그아웃 줄. 화면에 이미 로그아웃 버튼이 있으면 false (/admin 대시보드) */
-  signOutBar?: boolean;
-};
+/** /admin 레이아웃에서 확인한 내 정보. 하위 화면이 /hq/me를 다시 부르지 않고 쓴다. */
+const AdminMeContext = createContext<HqMe | null>(null);
+
+export function useAdminMe(): HqMe | null {
+  return useContext(AdminMeContext);
+}
+
+/** 오너 여부: 서버(/hq/me)가 준 역할 목록에 owner가 있는가 */
+function isOwner(me: HqMe): boolean {
+  return me.roles.some((role) => role.role_key === "owner");
+}
 
 /**
- * 관리자 화면 입구. 공통 세션 쿠키로 서버(/hq/me)에 로그인 상태와 권한을 묻는다.
- * 로그인하지 않았거나 세션이 만료되면 로그인 화면으로 보낸다. 화면을 숨기는 것은 편의일 뿐이며,
- * 실제 데이터 API는 모두 서버가 다시 권한을 확인한다.
+ * /admin과 모든 하위 화면의 입구 (app/admin/layout.tsx 한 곳에서 쓴다). 공통 세션 쿠키로 서버(/hq/me)에 묻는다.
+ * 확인 전에는 "확인 중"만, 로그인하지 않았으면 /login, 오너가 아니면 /hq로 보낸다. 요청이 실패하면 열지 않고 다시 시도를 보여 준다.
+ * 화면을 숨기는 것은 편의일 뿐이며, 실제 데이터 API는 서버가 다시 권한을 확인한다.
  */
-export function SessionGate({ require, next, children, signOutBar = true }: SessionGateProps) {
+export function AdminOwnerGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const me = useHqData<HqMe>("/me");
+  const owner = me.data ? isOwner(me.data) : false;
 
   useEffect(() => {
-    if (me.unauthorized) router.replace(`/login?next=${encodeURIComponent(next)}`);
-  }, [me.unauthorized, next, router]);
+    if (me.unauthorized) router.replace("/login");
+    else if (me.data && !owner) router.replace("/hq");
+  }, [me.unauthorized, me.data, owner, router]);
 
-  if (me.unauthorized) return <GateMessage>로그인 화면으로 이동합니다…</GateMessage>;
-  if (me.error) return <GateMessage tone="error">{me.error}</GateMessage>;
-  if (!me.data) return <GateMessage>로그인 상태를 확인하는 중입니다…</GateMessage>;
-  if (require === "admin" && !me.data.can_access_admin) {
-    return (
-      <section className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-3xl border border-border bg-card/80 px-6 py-14 text-center">
-        <ShieldAlert aria-hidden="true" className="size-8 text-muted-foreground" />
-        <h2 className="text-xl font-black">관리자 권한이 없습니다</h2>
-        <p className="text-sm text-muted-foreground break-keep">이 화면은 오너만 쓸 수 있습니다. 관리자와 부서 책임자는 TIDEQUUS 본사 4층 관리 화면을 이용해 주세요.</p>
-        <Button asChild variant="outline">
-          <Link href="/hq">TIDEQUUS 본사로</Link>
-        </Button>
-      </section>
-    );
-  }
+  const status = (() => {
+    if (me.unauthorized) return <GateMessage>로그인 화면으로 이동합니다…</GateMessage>;
+    if (me.error) {
+      return (
+        <div className="flex flex-col items-start gap-3">
+          <GateMessage tone="error">{me.error}</GateMessage>
+          <Button type="button" variant="outline" size="sm" onClick={me.reload}>
+            <RotateCw aria-hidden="true" />
+            다시 시도
+          </Button>
+        </div>
+      );
+    }
+    if (!me.data) return <GateMessage>권한을 확인하는 중입니다…</GateMessage>;
+    if (!owner) return <GateMessage>오너 전용 화면입니다. 본사로 이동합니다…</GateMessage>;
+    return null;
+  })();
+  if (status || !me.data) return <div className="mx-auto max-w-6xl px-6 py-8 md:px-10">{status}</div>;
+
   return (
-    <>
-      {signOutBar && (
-        <div className="mx-auto mb-4 flex max-w-6xl flex-wrap items-center justify-end gap-2">
+    <AdminMeContext.Provider value={me.data}>
+      {/* /admin 대시보드는 화면 안에 로그아웃 버튼이 있어 위쪽 줄을 빼고, 하위 화면에는 로그아웃 줄을 둔다 */}
+      {pathname !== "/admin" && (
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-2 px-6 pt-6 md:px-10">
           <span className="truncate text-sm text-muted-foreground">{me.data.display_name ?? "로그인됨"}</span>
           <SignOutButton />
         </div>
       )}
-      {typeof children === "function" ? children(me.data) : children}
-    </>
+      {children}
+    </AdminMeContext.Provider>
   );
 }
 

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { HqAdmin, HqAdminBackLink } from "@/components/hq/hq-admin";
-import { SessionGate } from "@/components/session-gate";
 
 export const metadata: Metadata = { title: "본사 관리 · TIDEQUUS" };
 
@@ -16,10 +15,8 @@ export default function AdminHqPage() {
             층별 사무실·부서·팀, 구성원 배정, 캐릭터, 초대를 관리합니다. 모든 변경은 서버가 권한을 확인하고 감사 로그에 남깁니다.
           </p>
         </header>
-        {/* 오너만 연다 (서버 판정). 세션이 만료되면 로그인 화면으로 보낸다. 층·사무실별 권한은 각 API가 다시 판정한다. */}
-        <SessionGate require="admin" next="/admin/hq">
-          <HqAdmin />
-        </SessionGate>
+        {/* 오너 확인은 app/admin/layout.tsx가 한다. 층·사무실별 권한은 각 API가 다시 판정한다. */}
+        <HqAdmin />
       </div>
     </div>
   );
