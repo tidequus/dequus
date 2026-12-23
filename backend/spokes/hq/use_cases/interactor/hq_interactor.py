@@ -37,6 +37,7 @@ except ImportError:
 
 NOT_FOUND = "요청한 공간을 찾을 수 없습니다."
 INVALID_INVITATION = "유효하지 않은 초대입니다."
+OWNER_OFFICIAL_ONLY = "오너는 공식 캐릭터 용이를 씁니다. 본사 관리(/admin/hq)에서 용이를 지정해 주세요."
 
 
 def utc_now() -> datetime:
@@ -574,6 +575,11 @@ class HqInteractor:
     # ================================================================ 캐릭터
     def update_my_character(self, access_token: str, base_key: str, layers: dict) -> dict:
         principal = self._principal(access_token)
+        # 오너는 공식 캐릭터 용이를 쓴다. 회원용(단순화) 캐릭터로 자기 캐릭터를 바꾸지 못한다.
+        if self.authz.is_owner(principal, self.clock()):
+            self._deny(principal, "character.update_self", resource_type="character", resource_id=principal.principal_id,
+                       detail={"line": "simplified", "reason": "owner_uses_official"})
+            raise AuthzForbiddenError(OWNER_OFFICIAL_ONLY)
         character = self._simplified_character(base_key, layers)
         created = self.repository.replace_character(
             principal.principal_type,
@@ -605,6 +611,10 @@ class HqInteractor:
             if not (is_owner or is_global_admin):
                 self._deny(principal, "character.assign", resource_type="character", resource_id=target_id)
                 raise AuthzForbiddenError("다른 사람의 캐릭터를 배정할 권한이 없습니다.")
+            if is_owner and target_type == "user" and target_id == principal.principal_id:
+                self._deny(principal, "character.assign", resource_type="character", resource_id=target_id,
+                           detail={"line": "simplified", "reason": "owner_uses_official"})
+                raise AuthzForbiddenError(OWNER_OFFICIAL_ONLY)
             character = self._simplified_character(request["base_key"], request.get("layers") or {})
         exists = self.repository.get_profiles([target_id]) if target_type == "user" else self.repository.get_agents([target_id])
         if not exists:

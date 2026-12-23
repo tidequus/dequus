@@ -497,6 +497,44 @@ def test_official_characters_are_owner_only(hq):
         hq.assign_character("token-owner", {**official, "base_key": "horse"})
 
 
+def test_owner_cannot_save_simplified_character_for_self(hq, store):
+    """오너는 공식 캐릭터 용이를 쓴다: 회원용 저장(본인 저장·지정 API)은 둘 다 403이고 거부가 감사 로그에 남는다."""
+    with pytest.raises(AuthzForbiddenError):
+        hq.update_my_character("token-owner", "dragon", LAYERS)
+    simplified_self = {"principal_type": "user", "principal_id": UUIDS["owner"], "line": "simplified", "base_key": "dragon", "layers": LAYERS}
+    with pytest.raises(AuthzForbiddenError):
+        hq.assign_character("token-owner", simplified_self)
+    assert store.characters == []
+    denied = [a for a in store.audits if a["result"] == "denied" and a["detail"].get("reason") == "owner_uses_official"]
+    assert [a["action"] for a in denied] == ["character.update_self", "character.assign"]
+    # 오너가 다른 사람에게 회원용 캐릭터를 지정하는 것은 그대로 된다
+    member = {**simplified_self, "principal_id": UUIDS["tm"], "base_key": "horse"}
+    assert hq.assign_character("token-owner", member)["base_key"] == "horse"
+
+
+def test_owner_assigns_yongi_to_self(hq):
+    yongi = {"principal_type": "user", "principal_id": UUIDS["owner"], "line": "official", "base_key": "yongi", "layers": None}
+    assert hq.assign_character("token-owner", yongi) == {"line": "official", "base_key": "yongi", "layers": {}}
+    assert hq.get_me("token-owner")["character"]["base_key"] == "yongi"
+
+
+def test_owner_simplified_save_is_403_over_http(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    client = TestClient(app)
+    owner = {"Authorization": "Bearer token-owner"}
+    body = {"base_key": "dragon", "layers": LAYERS}
+    assert client.put("/hq/me/character", headers=owner, json=body).status_code == 403
+    simplified_self = {"principal_type": "user", "principal_id": UUIDS["owner"], "line": "simplified", "base_key": "dragon", "layers": LAYERS}
+    assert client.post("/hq/characters/assign", headers=owner, json=simplified_self).status_code == 403
+    yongi = {**simplified_self, "line": "official", "base_key": "yongi", "layers": None}
+    assert client.post("/hq/characters/assign", headers=owner, json=yongi).status_code == 200
+    # 일반 회원은 지금처럼 자기 캐릭터를 저장한다
+    assert client.put("/hq/me/character", headers={"Authorization": "Bearer token-edu"}, json=body).status_code == 200
+
+
 def test_audit_logs_owner_only(hq):
     with pytest.raises(AuthzForbiddenError):
         hq.list_audit_logs("token-admin", 10)
