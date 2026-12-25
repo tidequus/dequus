@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ......domain.model.mail_model import MailListResponse, UserListResponse
-from ......use_cases.service.mail_service import (
+from ......use_cases.interactors.mail_service import (
     MailAuthError,
     MailConfigError,
     MailForbiddenError,

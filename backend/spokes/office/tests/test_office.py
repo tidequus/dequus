@@ -1,0 +1,474 @@
+from contextlib import ExitStack
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from backend.shared.authz.domain.entities.authz_error import AuthzAuthError
+from backend.spokes.office.adapter.inbound.api.v1.router import office_router as module
+from backend.spokes.office.adapter.outbound.messaging.memory_office_broadcast import MemoryOfficeBroadcast
+from backend.spokes.office.adapter.outbound.repositories.memory_office_state_repository import MemoryOfficeStateRepository
+from backend.spokes.office.use_cases.interactor.office_interactor import OfficeInteractor
+from backend.spokes.office.use_cases.ports.office_repository_port import OfficeRepositoryPort
+
+ORIGIN = "http://localhost:5173"
+OFFICE = "/ws/office/3"
+
+# 3층 방 번호 n = office_key가 hq3_room_n인 사무실. 5번 방은 사무실이 없다 (오너만 들어간다)
+OFFICES = [{"id": f"office-{n}", "name": f"{n}번 사무실", "office_key": f"hq3_room_{n}"} for n in range(1, 5)]
+ROOM_KEYS = tuple(f"hq3_room_{n}" for n in range(1, 6))
+# 연결 중 권한 회수·확인 실패를 흉내 낸다 (fixture가 테스트마다 비운다)
+REVOKED: set[str] = set()
+AUTH_DOWN: list[bool] = []
+# user-1은 오너, user-2~4는 자기 방(2~4번 사무실)에 배정, user-5~9는 배정이 없다
+SCOPES = {"user-2": "office-2", "user-3": "office-3", "user-4": "office-4"}
+OWNER = "token-1"
+CORRIDORS = [[1112.0, 680.0, 2232.0, 770.0], [1112.0, 680.0, 1250.0, 1170.0],
+             [2094.0, 680.0, 2232.0, 1170.0], [1112.0, 1090.0, 2232.0, 1170.0]]
+MEETING_AREA = [1250.0, 770.0, 2094.0, 1090.0]
+ROOM = {1: [1112.0, 446.0, 2232.0, 680.0], 2: [60.0, 446.0, 1112.0, 790.0], 3: [2232.0, 446.0, 3284.0, 790.0],
+        4: [60.0, 870.0, 1112.0, 1170.0], 5: [2232.0, 870.0, 3284.0, 1170.0]}
+IN_ROOM = {1: (1672, 600), 2: (586, 700), 3: (2758, 700), 4: (586, 1000), 5: (2758, 1000)}
+IN_CORRIDOR = (1672, 1130)
+IN_MEETING = (1672, 1000)
+MEETING_SEAT = 5  # 0~4는 사무실 1~5의 책상 의자, 5~12는 회의실 의자
+
+
+def headers(token: str | None = None, origin: str = ORIGIN) -> dict:
+    result = {"origin": origin}
+    if token:
+        result["cookie"] = f"hq_session={token}"
+    return result
+
+
+class FakeAuthz:
+    """token-1 … token-9 만 통과 (user-1 …). 3층만 들어갈 수 있다. user-1은 오너."""
+
+    def authenticate(self, token):
+        if AUTH_DOWN:
+            raise RuntimeError("Supabase 연결 실패")
+        if not token.startswith("token-"):
+            raise AuthzAuthError("로그인이 만료되었거나 유효하지 않습니다.")
+        user_id = token.replace("token", "user")
+        scope = SCOPES.get(user_id)
+        assignments = [SimpleNamespace(scope_office_id=scope)] if scope else []
+        return SimpleNamespace(principal_type="user", principal_id=user_id, status="active",
+                               active_assignments=lambda now: assignments)
+
+    def require_active(self, principal):
+        return None
+
+    def can_enter_floor(self, principal, floor_number, now):
+        return floor_number == 3 and principal.principal_id not in REVOKED
+
+    def is_owner(self, principal, now):
+        return principal.principal_id == "user-1"
+
+    def can_act(self, principal, action, office, now):
+        return action == "enter" and (self.is_owner(principal, now) or SCOPES.get(principal.principal_id) == office.id)
+
+
+class FakeRepository(OfficeRepositoryPort):
+    def get_profile(self, user_id):
+        return {"character_name": f"회원{user_id[-1]}", "job_title": None, "status": "active"}
+
+    def get_character(self, user_id):
+        return None
+
+    def __init__(self):
+        self.audits: list[dict] = []
+        self.offices = OFFICES
+
+    def list_team_offices(self, floor_number, office_type, office_keys):
+        assert (floor_number, office_type, office_keys) == (3, "department", ROOM_KEYS)
+        return [office for office in self.offices if office["office_key"] in office_keys]
+
+    def list_office_occupants(self, office_ids, role_keys, now):
+        assert role_keys == ("department_manager", "team_leader", "team_member")
+        return {office_id: f"회원{office_id[-1]}" for user_id, office_id in SCOPES.items() if office_id in office_ids}
+
+    def write_audit(self, row):
+        self.audits.append(row)
+
+
+@pytest.fixture
+def repository():
+    REVOKED.clear()
+    AUTH_DOWN.clear()
+    yield FakeRepository()
+    REVOKED.clear()
+    AUTH_DOWN.clear()
+
+
+@pytest.fixture
+def client(monkeypatch, repository):
+    state, broadcast = MemoryOfficeStateRepository(), MemoryOfficeBroadcast()
+    ticks = iter(range(100_000))  # 시계가 매번 1초씩 가서 초당 횟수 제한에 걸리지 않는다
+    monkeypatch.setattr(module, "interactor", lambda: OfficeInteractor(
+        repository, state, broadcast, FakeAuthz(), monotonic=lambda: float(next(ticks))))
+    app = FastAPI()
+    app.include_router(module.router)
+    # 모든 소켓이 한 이벤트 루프를 쓰게 한다 (운영 uvicorn과 같다). with 없이 쓰면 소켓마다 루프가 따로 생겨
+    # 메모리 알림이 다른 루프의 큐를 깨우지 못하는 경우가 생긴다
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def receive_until(socket, kind: str, **match) -> dict:
+    for _ in range(60):
+        event = socket.receive_json()
+        if event["type"] == kind and all(event.get(key) == value for key, value in match.items()):
+            return event
+    raise AssertionError(f"{kind} 이벤트가 오지 않았습니다")
+
+
+def go(socket, point) -> None:
+    socket.send_json({"type": "move", "x": point[0], "y": point[1]})
+
+
+@pytest.mark.parametrize("path, request_headers", [
+    (OFFICE, headers()),
+    (OFFICE, headers("bad-token")),
+    (OFFICE, headers("token-1", origin="https://evil.example")),
+    ("/ws/office/2", headers("token-1")),
+    ("/ws/office/9", headers("token-1")),
+], ids=["no-token", "invalid-token", "untrusted-origin", "no-floor-access", "unknown-floor"])
+def test_socket_rejects_entry(client, path, request_headers):
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(path, headers=request_headers):
+            pass
+
+
+def test_member_gets_only_own_office(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        first = a.receive_json()
+        assert (first["type"], first["home_room"], first["members"], first["chats"]) == ("snapshot", 2, [], [])
+        assert first["areas"] == [*CORRIDORS, MEETING_AREA, ROOM[2]]
+        assert first["start"] == {"x": 1050.0, "y": 730.0}
+        assert [(r["room"], r["name"], r["allowed"]) for r in first["rooms"]] == [
+            (1, "1번 사무실", False), (2, "2번 사무실", True), (3, "3번 사무실", False), (4, "4번 사무실", False), (5, None, False)]
+        # 명패: 1번은 오너(용이), 2~4번은 그 사무실에 배정된 사람의 닉네임, 사무실이 없는 5번은 비운다
+        assert [r["occupant"] for r in first["rooms"]] == ["용이", "회원2", "회원3", "회원4", None]
+        go(a, IN_ROOM[2])
+        joined = a.receive_json()
+        assert joined["type"] == "joined" and joined["member"]["presence_id"] == first["me"]
+        assert set(joined["member"]) == {"presence_id", "character_name", "job_title", "character", "is_owner", "seat", "x", "y"}
+
+
+def test_owner_enters_every_office(client):
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner:
+        first = owner.receive_json()
+        assert first["home_room"] == 1 and first["start"] == {"x": 1672.0, "y": 650.0}
+        assert first["areas"] == [*CORRIDORS, MEETING_AREA] + [ROOM[n] for n in range(1, 6)]
+        assert all(r["allowed"] for r in first["rooms"])
+        for room in (3, 5):
+            go(owner, IN_ROOM[room])
+        assert receive_until(owner, "moved")["x"] == IN_ROOM[5][0]
+
+
+def test_cannot_enter_other_office_and_denial_is_audited(client, repository):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        for _ in range(2):
+            go(a, IN_ROOM[3])
+            assert a.receive_json() == {"type": "error", "detail": "다른 사람의 사무실에는 들어갈 수 없습니다."}
+        go(a, IN_ROOM[5])
+        assert a.receive_json()["type"] == "error"
+    assert [(row["actor_id"], row["action"], row["result"], row["resource_id"], row["detail"]) for row in repository.audits] == [
+        ("user-2", "office.enter", "denied", "office-3", {"room": 3}),
+        ("user-2", "office.enter", "denied", None, {"room": 5}),
+    ]
+
+
+def test_member_without_office_uses_corridor_and_meeting_room(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-6")) as a:
+        first = a.receive_json()
+        assert first["home_room"] is None and first["start"] == {"x": 1672.0, "y": 1130.0}
+        assert first["areas"] == [*CORRIDORS, MEETING_AREA]
+        go(a, IN_CORRIDOR)
+        assert a.receive_json()["type"] == "joined"
+        go(a, IN_MEETING)
+        assert receive_until(a, "meeting") == {"type": "meeting", "inside": True, "chats": []}
+        go(a, IN_ROOM[2])
+        assert receive_until(a, "error")["detail"] == "다른 사람의 사무실에는 들어갈 수 없습니다."
+
+
+def test_seats_follow_office_access_and_one_person_per_seat(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as b:
+        a_id, b_id = a.receive_json()["me"], b.receive_json()["me"]
+        go(a, IN_ROOM[2])
+        go(b, IN_ROOM[3])
+        a.send_json({"type": "sit", "seat": 1})  # 2번 방 책상 의자
+        assert receive_until(b, "seated") == {"type": "seated", "presence_id": a_id, "seat": 1}
+        b.send_json({"type": "sit", "seat": 1})
+        assert receive_until(b, "error")["detail"] == "다른 사람의 사무실 의자에는 앉을 수 없습니다."
+        b.send_json({"type": "sit", "seat": 99})
+        assert receive_until(b, "error")["detail"] == "없는 의자입니다."
+
+        a.send_json({"type": "sit", "seat": MEETING_SEAT})
+        assert receive_until(b, "seated") == {"type": "seated", "presence_id": a_id, "seat": MEETING_SEAT}
+        b.send_json({"type": "sit", "seat": MEETING_SEAT})
+        assert receive_until(b, "error")["detail"] == "이미 다른 사람이 앉아 있는 의자입니다."
+        a.send_json({"type": "stand"})
+        assert receive_until(b, "stood") == {"type": "stood", "presence_id": a_id}
+        b.send_json({"type": "sit", "seat": MEETING_SEAT})
+        assert receive_until(a, "seated", presence_id=b_id) == {"type": "seated", "presence_id": b_id, "seat": MEETING_SEAT}
+
+
+def test_team_chat_reaches_whole_floor(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as b:
+        a.receive_json()
+        b.receive_json()
+        a.send_json({"type": "chat", "channel": "team", "body": "  <b>안녕</b>  "})
+        event = receive_until(b, "chat")
+        assert (event["channel"], event["message"]["character_name"], event["message"]["body"]) == ("team", "회원2", "<b>안녕</b>")
+        a.send_json({"type": "chat", "channel": "team", "body": "가" * 301})
+        assert receive_until(a, "error")["detail"] == "메시지는 300자까지 보낼 수 있습니다."
+        a.send_json({"type": "chat", "channel": "lobby", "body": "x"})
+        assert receive_until(a, "error")["detail"] == "잘못된 메시지 형식입니다."
+
+    with client.websocket_connect(OFFICE, headers=headers("token-4")) as late:
+        assert [m["body"] for m in late.receive_json()["chats"]] == ["<b>안녕</b>"]
+
+
+def test_meeting_chat_only_for_people_inside(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as outside:
+        a_id = a.receive_json()["me"]
+        outside.receive_json()
+        go(a, IN_CORRIDOR)
+        go(outside, IN_CORRIDOR)
+        a.send_json({"type": "chat", "channel": "meeting", "body": "밖에서"})
+        assert receive_until(a, "error")["detail"] == "회의실 안에서만 회의실 채팅을 할 수 있습니다."
+
+        go(a, IN_MEETING)
+        assert receive_until(a, "meeting") == {"type": "meeting", "inside": True, "chats": []}
+        assert receive_until(outside, "meeting_members") == {"type": "meeting_members", "presence_ids": [a_id]}
+        a.send_json({"type": "chat", "channel": "meeting", "body": "회의 시작"})
+        assert receive_until(a, "chat")["channel"] == "meeting"
+        a.send_json({"type": "chat", "channel": "team", "body": "모두에게"})
+        # 밖에 있는 사람에게는 회의실 채팅이 오지 않고 팀 채팅만 온다
+        assert receive_until(outside, "chat")["message"]["body"] == "모두에게"
+
+        go(outside, IN_MEETING)
+        entered = receive_until(outside, "meeting")
+        assert entered["inside"] is True and [m["body"] for m in entered["chats"]] == ["회의 시작"]
+        go(a, IN_CORRIDOR)
+        assert receive_until(a, "meeting") == {"type": "meeting", "inside": False, "chats": []}
+        outside.send_json({"type": "chat", "channel": "meeting", "body": "나간 뒤"})
+        assert receive_until(outside, "chat")["message"]["body"] == "나간 뒤"
+        a.send_json({"type": "chat", "channel": "team", "body": "끝"})
+        # a는 회의실을 나갔으므로 "나간 뒤"를 받지 않고 자기 팀 채팅만 받는다
+        assert receive_until(a, "chat")["message"]["body"] == "끝"
+
+
+def test_five_people_share_floor_and_meeting_room(client):
+    tokens = ["token-1", "token-2", "token-3", "token-4", "token-6"]
+    homes = [1, 2, 3, 4, None]
+    with ExitStack() as stack:
+        sockets = [stack.enter_context(client.websocket_connect(OFFICE, headers=headers(t))) for t in tokens]
+        ids = []
+        for socket, home in zip(sockets, homes):
+            snapshot = socket.receive_json()
+            assert snapshot["home_room"] == home
+            ids.append(snapshot["me"])
+        for socket, home in zip(sockets, homes):
+            go(socket, IN_ROOM[home] if home else IN_CORRIDOR)
+        for socket in sockets:
+            seen = set()
+            while len(seen) < 5:
+                event = socket.receive_json()
+                if event["type"] == "joined":
+                    seen.add(event["member"]["presence_id"])
+            assert seen == set(ids)
+
+        for socket in sockets:
+            go(socket, IN_MEETING)
+            assert receive_until(socket, "meeting")["inside"] is True
+        for index, socket in enumerate(sockets):
+            socket.send_json({"type": "sit", "seat": MEETING_SEAT + index})
+        # 다섯 명이 서로 다른 회의실 의자에 앉고, 새로 들어온 사람에게는 회의실 참석자 다섯 명이 보인다
+        seated = {}
+        while len(seated) < 5:
+            event = receive_until(sockets[0], "seated")
+            seated[event["presence_id"]] = event["seat"]
+        assert sorted(seated) == sorted(ids) and sorted(seated.values()) == list(range(MEETING_SEAT, MEETING_SEAT + 5))
+        with client.websocket_connect(OFFICE, headers=headers("token-7")) as observer:
+            assert sorted(observer.receive_json()["meeting_members"]) == sorted(ids)
+
+        sockets[0].send_json({"type": "chat", "channel": "meeting", "body": "다섯 명 회의"})
+        for socket in sockets:
+            assert receive_until(socket, "chat")["message"]["body"] == "다섯 명 회의"
+
+
+# ---------------------------------------------------------------- 실제 권한 판정기로 층 출입 (확정 정책 2026-12-25)
+class PolicyAuthzRepository:
+    """실제 AuthzInteractor에 붙이는 가짜 저장소: 토큰 → 사용자, 상태, 배정 행."""
+
+    ROWS = {
+        "user-owner": [{"id": "a-o", "role_key": "owner", "scope_type": "global"}],
+        "user-admin": [{"id": "a-a", "role_key": "administrator", "scope_type": "global"}],
+        "user-admin4": [{"id": "a-a4", "role_key": "administrator", "scope_type": "floor", "scope_floor": 4}],
+        "user-dm": [{"id": "a-d", "role_key": "department_manager", "scope_type": "office", "scope_office_id": "office-2",
+                     "offices": {"floor_number": 3, "office_type": "department"}}],
+        "user-member": [{"id": "a-m", "role_key": "team_member", "scope_type": "office", "scope_office_id": "office-3",
+                         "offices": {"floor_number": 3, "office_type": "department"}}],
+        "user-plain": [],
+    }
+
+    def verify_token(self, token):
+        if not token.startswith("token-"):
+            raise AuthzAuthError("로그인이 만료되었거나 유효하지 않습니다.")
+        return {"user_id": token.replace("token", "user"), "email": None}
+
+    def get_user_status(self, user_id):
+        return "active" if user_id in self.ROWS else None
+
+    def list_assignments(self, principal_type, principal_id):
+        return self.ROWS.get(principal_id, [])
+
+
+@pytest.fixture
+def policy_client(monkeypatch, repository):
+    from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
+
+    state, broadcast = MemoryOfficeStateRepository(), MemoryOfficeBroadcast()
+    monkeypatch.setattr(module, "interactor", lambda: OfficeInteractor(
+        repository, state, broadcast, AuthzInteractor(PolicyAuthzRepository())))
+    app = FastAPI()
+    app.include_router(module.router)
+    # 모든 소켓이 한 이벤트 루프를 쓰게 한다 (운영 uvicorn과 같다). with 없이 쓰면 소켓마다 루프가 따로 생겨
+    # 메모리 알림이 다른 루프의 큐를 깨우지 못하는 경우가 생긴다
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def socket_opens(client, floor_number: int, token: str) -> bool:
+    try:
+        with client.websocket_connect(f"/ws/office/{floor_number}", headers=headers(token)) as socket:
+            return socket.receive_json()["type"] == "snapshot"
+    except WebSocketDisconnect:
+        return False
+
+
+@pytest.mark.parametrize(("token", "floors"), [
+    ("token-owner", {1, 2, 3, 4, 5}),
+    ("token-admin", {1, 2}),  # 전역 관리자: 3·4·5F 불가 (3F 5인 정책 P2, 2026-12-25)
+    ("token-admin4", {1, 2}),  # 예전 4F 층 관리자 배정이 있어도 4F 불가
+    ("token-dm", {1, 2, 3}),  # 부서 책임자: 4·5F 불가
+    ("token-member", {1, 2, 3}),
+    ("token-plain", {1, 2}),  # 배정이 없는 등록 회원: 공용 층만
+    ("token-stranger", set()),  # 프로필이 없는 로그인 사용자: 실시간 접속은 등록 회원만 (기존 규칙)
+], ids=["owner", "global-admin", "floor4-admin", "department-manager", "team-member", "no-assignment", "no-profile"])
+def test_socket_floor_access_follows_confirmed_policy(policy_client, token, floors):
+    assert {n for n in range(1, 6) if socket_opens(policy_client, n, token)} == floors
+
+
+def test_socket_rejects_forged_or_expired_token_on_owner_floors(policy_client):
+    for floor_number in (4, 5):
+        assert not socket_opens(policy_client, floor_number, "forged-owner-id")
+        with pytest.raises(WebSocketDisconnect):
+            with policy_client.websocket_connect(f"/ws/office/{floor_number}", headers=headers()):
+                pass
+
+
+
+# ---------------------------------------------------------------- 방 키 매핑 (plan 2.2 S-O3)
+def test_rooms_follow_office_keys_not_list_order(client, repository):
+    # 목록 순서가 뒤섞이고 2번 방 키가 없어도 다른 방이 밀리지 않는다. 키가 없는 방은 빈 방(오너만)이다
+    repository.offices = [
+        {"id": "office-3", "name": "3번 사무실", "office_key": "hq3_room_3"},
+        {"id": "office-1", "name": "1번 사무실", "office_key": "hq3_room_1"},
+        {"id": "office-4", "name": "4번 사무실", "office_key": "hq3_room_4"},
+    ]
+    with client.websocket_connect(OFFICE, headers=headers("token-3")) as a:
+        first = a.receive_json()
+        assert first["home_room"] == 3
+        assert [(r["room"], r["name"], r["allowed"]) for r in first["rooms"]] == [
+            (1, "1번 사무실", False), (2, None, False), (3, "3번 사무실", True), (4, "4번 사무실", False), (5, None, False)]
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as b:
+        # 2번 사무실 배정이 있어도 hq3_room_2 사무실이 없으면 2번 방은 열리지 않는다
+        first = b.receive_json()
+        assert first["home_room"] is None and first["areas"] == [*CORRIDORS, MEETING_AREA]
+
+
+# ---------------------------------------------------------------- 연결 중 권한 회수 (plan 9.5 R1b·R2·R5)
+def assert_closed_for_revocation(socket):
+    with pytest.raises(WebSocketDisconnect) as closed:
+        for _ in range(60):
+            socket.receive_json()
+    assert (closed.value.code, closed.value.reason) == (1008, "access_revoked")
+
+
+def test_chat_after_revocation_closes_socket_and_reconnect_is_refused(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        go(a, IN_ROOM[2])
+        assert a.receive_json()["type"] == "joined"
+        REVOKED.add("user-2")
+        a.send_json({"type": "chat", "channel": "team", "body": "회수 후 메시지"})
+        assert_closed_for_revocation(a)
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(OFFICE, headers=headers("token-2")):
+            pass
+
+
+def test_revoked_chat_is_never_delivered(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-3")) as watcher:
+        watcher.receive_json()
+        with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+            a.receive_json()
+            REVOKED.add("user-2")
+            a.send_json({"type": "chat", "channel": "team", "body": "보내지면 안 됨"})
+            assert_closed_for_revocation(a)
+        watcher.send_json({"type": "chat", "channel": "team", "body": "확인"})
+        assert receive_until(watcher, "chat")["message"]["body"] == "확인"
+
+
+def test_sit_after_revocation_closes_socket(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        go(a, IN_MEETING)
+        receive_until(a, "meeting")
+        REVOKED.add("user-2")
+        a.send_json({"type": "sit", "seat": MEETING_SEAT})
+        assert_closed_for_revocation(a)
+
+
+def test_entering_meeting_room_after_revocation_closes_socket(client):
+    """구역이 바뀔 때(방·회의실로 들어갈 때)는 다시 확인한다. 같은 구역 안 이동과 복도는 다시 확인하지 않는다
+    (알려진 한계: 그 사이 이미 열린 연결은 다른 사람의 위치·팀 채팅을 계속 받을 수 있다. plan 9.5)."""
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        go(a, IN_CORRIDOR)
+        assert a.receive_json()["type"] == "joined"
+        REVOKED.add("user-2")
+        go(a, (IN_CORRIDOR[0] + 40, IN_CORRIDOR[1]))  # 같은 구역: 다시 확인하지 않는다
+        assert receive_until(a, "moved")["x"] == IN_CORRIDOR[0] + 40
+        go(a, IN_MEETING)
+        assert_closed_for_revocation(a)
+
+
+def test_authorization_check_failure_closes_socket(client):
+    # 권한을 확인할 수 없으면(저장소 오류) 허용하지 않고 닫는다 (fail-closed)
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        AUTH_DOWN.append(True)
+        a.send_json({"type": "chat", "channel": "team", "body": "x"})
+        assert_closed_for_revocation(a)
+
+
+def test_losing_own_office_keeps_floor_but_blocks_that_room(client, monkeypatch):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        go(a, IN_CORRIDOR)
+        assert a.receive_json()["type"] == "joined"
+        monkeypatch.delitem(SCOPES, "user-2")
+        go(a, IN_ROOM[2])
+        assert receive_until(a, "error")["detail"] == "다른 사람의 사무실에는 들어갈 수 없습니다."
+        go(a, IN_MEETING)  # 층 권한은 남아 있어 회의실은 그대로 쓴다
+        assert receive_until(a, "meeting")["inside"] is True

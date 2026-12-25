@@ -1,0 +1,324 @@
+import asyncio
+import time
+import uuid
+from collections.abc import Callable
+from datetime import datetime, timezone
+
+from ...domain.constants.office_constants import OfficeConstants as O
+from ...domain.vos.chat_body import ChatBody
+from ..ports.office_broadcast_port import OfficeBroadcastPort
+from ..ports.office_repository_port import OfficeRepositoryPort
+from ..ports.office_state_port import OfficeStatePort
+
+try:
+    from shared.authz.domain.entities.authz_entity import AuthzEntity, OfficeRef
+    from shared.authz.domain.entities.authz_error import (
+        AuthzConflictError,
+        AuthzError,
+        AuthzForbiddenError,
+        AuthzNotFoundError,
+        AuthzValidationError,
+    )
+    from shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
+except ImportError:
+    from backend.shared.authz.domain.entities.authz_entity import AuthzEntity, OfficeRef
+    from backend.shared.authz.domain.entities.authz_error import (
+        AuthzConflictError,
+        AuthzError,
+        AuthzForbiddenError,
+        AuthzNotFoundError,
+        AuthzValidationError,
+    )
+    from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
+
+NOT_FOUND = "요청한 공간을 찾을 수 없습니다."
+
+
+class OfficeAccessRevokedError(AuthzForbiddenError):
+    """연결 중 다시 확인한 권한이 없거나 확인할 수 없음. 라우터는 이 오류를 받으면 소켓을 닫는다 (fail-closed)."""
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def channel(floor_number: int) -> str:
+    return f"{floor_number}:office"
+
+
+def inside(box: tuple, x: float, y: float) -> bool:
+    left, top, right, bottom = box
+    return left <= x <= right and top <= y <= bottom
+
+
+class OfficeInteractor:
+    """가상 사무실 실시간 싱크 유스케이스 (연결 하나당 하나).
+
+    입장 판정(3층은 들어갈 수 있는 방 계산) → 접속 등록 → 이동·앉기·채팅(규칙은 모두 여기서 검사) → 퇴장.
+    상태 저장과 알림은 포트로만 한다. 이벤트 종류:
+    joined / moved / left / seated / stood / chat / meeting_members (모양은 presenter 참고)
+    """
+
+    def __init__(
+        self,
+        repository: OfficeRepositoryPort,
+        state: OfficeStatePort,
+        broadcast: OfficeBroadcastPort,
+        authz: AuthzInteractor,
+        clock: Callable[[], datetime] = utc_now,
+        monotonic: Callable[[], float] = time.monotonic,
+    ):
+        self.repository = repository
+        self.state = state
+        self.broadcast = broadcast
+        self.authz = authz
+        self.clock = clock
+        self.monotonic = monotonic
+        self.last_move_at: float | None = None
+        self.last_chat_at: float | None = None
+        # 이 연결의 캐릭터가 회의실 안에 있는가 (회의실 채팅을 받을 수 있는가)
+        self.in_meeting = False
+        # 이미 감사 로그를 남긴 거부 (같은 방을 계속 두드려도 한 번만 남긴다)
+        self.denied_rooms: set[int] = set()
+        # 민감한 동작(앉기·채팅·다른 구역 들어가기) 전에 권한을 다시 확인할 때 쓰는 이 연결의 토큰
+        self.access_token = ""
+        # 마지막으로 받아들인 위치의 구역 ("room:n" / "meeting" / "corridor"). 구역이 바뀔 때 권한을 다시 확인한다
+        self.zone: str | None = None
+
+    # ------------------------------------------------------------ 입장
+    def authorize(self, access_token: str, floor_number: int) -> dict:
+        """토큰 확인 → 등록된 회원인지 → 층 권한 → (3층) 들어갈 수 있는 방. 저장소를 부르므로 동기 함수다."""
+        if floor_number not in O.FLOOR_NUMBERS:
+            raise AuthzNotFoundError(NOT_FOUND)
+        principal = self.authz.authenticate(access_token)
+        self.authz.require_active(principal)
+        if principal.principal_type != "user" or principal.status != "active":
+            raise AuthzForbiddenError("가상 본사에 등록되지 않은 계정입니다. 초대를 먼저 수락해 주세요.")
+        now = self.clock()
+        if not self.authz.can_enter_floor(principal, floor_number, now):
+            raise AuthzNotFoundError(NOT_FOUND)
+        self.access_token = access_token
+        is_owner = self.authz.is_owner(principal, now)
+        profile = self.repository.get_profile(principal.principal_id) or {}
+        character = None if is_owner else self.repository.get_character(principal.principal_id)
+        member = {
+            "user_id": principal.principal_id,
+            "presence_id": str(uuid.uuid4()),
+            "character_name": O.OWNER_TAG_NAME if is_owner else (profile.get("character_name") or O.UNNAMED),
+            "job_title": profile.get("job_title"),
+            "character": {"line": character["line"], "base_key": character["base_key"], "layers": dict(character.get("layers") or {})}
+            if character and character.get("line") else None,
+            "is_owner": is_owner,
+        }
+        if floor_number == O.ZONED_FLOOR:
+            member.update(self._team_rooms(principal, is_owner, now))
+        return member
+
+    def _team_rooms(self, principal: AuthzEntity, is_owner: bool, now: datetime) -> dict:
+        """3층 방 번호(1~5) = office_key가 hq3_room_n인 활성 department 사무실. 들어갈 수 있는 방은 can_act(enter)로 정한다.
+        내 방(home_room)은 내 역할이 배정된 사무실의 방 (오너는 1번). 사무실이 없는 방은 오너만 들어간다."""
+        by_key = {office["office_key"]: office for office in self.repository.list_team_offices(
+            O.ZONED_FLOOR, O.TEAM_OFFICE_TYPE, tuple(O.ROOM_OFFICE_KEYS.values()))}
+        offices = [by_key[key] for key in O.ROOM_OFFICE_KEYS.values() if key in by_key]
+        scoped = {assignment.scope_office_id for assignment in principal.active_assignments(now) if assignment.scope_office_id}
+        rooms, allowed, home = [], [], None
+        office_ids: dict[int, str] = {}
+        occupants = self.repository.list_office_occupants([office["id"] for office in offices], O.NAMEPLATE_ROLES, now) if offices else {}
+        for number in sorted(O.ROOMS):
+            office = by_key.get(O.ROOM_OFFICE_KEYS[number])
+            if office is not None:
+                office_ids[number] = office["id"]
+                ref = OfficeRef(id=office["id"], floor_number=O.ZONED_FLOOR, office_type=O.TEAM_OFFICE_TYPE, is_active=True)
+                can_enter = self.authz.can_act(principal, "enter", ref, now)
+            else:
+                can_enter = is_owner
+            if can_enter:
+                allowed.append(number)
+                if home is None and not is_owner and office is not None and office["id"] in scoped:
+                    home = number
+            # 명패: 1번 방은 오너(용이), 나머지는 그 사무실에 배정된 사람의 닉네임 (없으면 비움)
+            occupant = O.OWNER_TAG_NAME if number == O.OWNER_HOME_ROOM else (occupants.get(office["id"]) if office else None)
+            rooms.append({"room": number, "name": office["name"] if office else None, "allowed": can_enter, "occupant": occupant})
+        if is_owner:
+            home = O.OWNER_HOME_ROOM
+        return {"home_room": home, "allowed_rooms": allowed, "rooms": rooms, "room_office_ids": office_ids}
+
+    def revalidate(self, floor_number: int, member: dict) -> None:
+        """연결 중 권한 다시 확인 (저장소를 부르므로 동기 함수). 토큰·계정 상태·층 권한을 매번 새로 읽는다.
+        권한이 없거나, 토큰이 만료됐거나, 확인 자체가 실패하면 OfficeAccessRevokedError (fail-closed).
+        3층은 들어갈 수 있는 방을 새로 계산해 member에 반영한다."""
+        try:
+            principal = self.authz.authenticate(self.access_token)
+            self.authz.require_active(principal)
+            now = self.clock()
+            allowed = (
+                principal.principal_type == "user"
+                and principal.status == "active"
+                and principal.principal_id == member["user_id"]
+                and self.authz.can_enter_floor(principal, floor_number, now)
+            )
+            rooms = self._team_rooms(principal, self.authz.is_owner(principal, now), now) if allowed and floor_number == O.ZONED_FLOOR else None
+        except AuthzError as error:
+            raise OfficeAccessRevokedError("권한이 바뀌어 연결을 끊습니다. 다시 들어와 주세요.") from error
+        except Exception as error:  # 권한을 확인할 수 없으면 허용하지 않는다
+            raise OfficeAccessRevokedError("권한을 확인하지 못해 연결을 끊습니다. 잠시 후 다시 들어와 주세요.") from error
+        if not allowed:
+            raise OfficeAccessRevokedError("이 층에 들어올 권한이 없어져 연결을 끊습니다.")
+        if rooms is not None:
+            member.update(rooms)
+
+    def subscribe(self, floor_number: int, handler: Callable[[dict], None]) -> str:
+        """이 연결이 받을 알림을 구독한다. 회의실 채팅은 회의실 안에 있을 때만 넘긴다."""
+        def deliver(event: dict) -> None:
+            if event["type"] == "chat" and event["channel"] == O.MEETING_CHANNEL and not self.in_meeting:
+                return
+            handler(event)
+        return self.broadcast.subscribe(channel(floor_number), deliver)
+
+    def unsubscribe(self, subscription_id: str) -> None:
+        self.broadcast.unsubscribe(subscription_id)
+
+    def areas(self, floor_number: int, member: dict) -> list[tuple]:
+        """걸을 수 있는 칸. 3층은 복도·회의실·들어갈 수 있는 방, 다른 층은 빈 목록(제한 없음)."""
+        if floor_number != O.ZONED_FLOOR:
+            return []
+        return [*O.CORRIDORS, O.MEETING_AREA] + [O.ROOMS[number] for number in member.get("allowed_rooms", [])]
+
+    async def enter(self, floor_number: int, member: dict) -> dict:
+        """접속을 등록하고 처음 보낼 전체 상태를 돌려준다.
+        {"member", "members", "home_room", "areas", "start", "rooms", "chats", "meeting_members"} — 자리는 첫 위치를 받을 때 알린다."""
+        member = await self.state.add_connection(floor_number, member)
+        zoned = floor_number == O.ZONED_FLOOR
+        home = member.get("home_room")
+        start = (O.ROOM_STARTS[home] if home else O.CORRIDOR_START) if zoned else None
+        return {
+            "member": member,
+            "members": await self.state.snapshot(floor_number),
+            "home_room": home,
+            "areas": self.areas(floor_number, member),
+            "start": start,
+            "rooms": [{"room": r["room"], "name": r["name"], "allowed": r["allowed"], "occupant": r["occupant"]} for r in member.get("rooms", [])],
+            "chats": await self.state.recent_chats(floor_number, O.TEAM_CHANNEL) if zoned else [],
+            "meeting_members": await self.state.meeting_members(floor_number) if zoned else [],
+        }
+
+    # ------------------------------------------------------------ 이동
+    async def _check_position(self, floor_number: int, member: dict, x: float, y: float) -> None:
+        if not (0 <= x <= O.ROOM_WIDTH and 0 <= y <= O.ROOM_HEIGHT):
+            raise AuthzValidationError("방 밖의 위치입니다.")
+        if floor_number != O.ZONED_FLOOR or any(inside(box, x, y) for box in self.areas(floor_number, member)):
+            return
+        room = next((number for number, box in O.ROOMS.items() if inside(box, x, y)), None)
+        if room is not None and room not in self.denied_rooms:
+            self.denied_rooms.add(room)
+            await asyncio.to_thread(self.repository.write_audit, {
+                "actor_type": "user",
+                "actor_id": member["user_id"],
+                "action": "office.enter",
+                "resource_type": "office",
+                "resource_id": member.get("room_office_ids", {}).get(room),
+                "floor_number": floor_number,
+                "result": "denied",
+                "detail": {"room": room},
+            })
+        raise AuthzForbiddenError("다른 사람의 사무실에는 들어갈 수 없습니다.")
+
+    @staticmethod
+    def _zone(x: float, y: float) -> str:
+        if inside(O.MEETING_AREA, x, y):
+            return "meeting"
+        room = next((number for number, box in O.ROOMS.items() if inside(box, x, y)), None)
+        return f"room:{room}" if room is not None else "corridor"
+
+    async def move(self, floor_number: int, member: dict, x: float, y: float) -> list[dict]:
+        """위치를 알리고, 이 연결에만 보낼 이벤트(회의실 들어감·나감)를 돌려준다.
+        3층에서 첫 위치가 아니고 방이나 회의실로 구역이 바뀌면 받아들이기 전에 권한을 다시 확인한다."""
+        if floor_number == O.ZONED_FLOOR:
+            zone = self._zone(x, y)
+            if self.zone is not None and zone != self.zone and zone != "corridor":
+                await asyncio.to_thread(self.revalidate, floor_number, member)
+        await self._check_position(floor_number, member, x, y)
+        if floor_number == O.ZONED_FLOOR:
+            self.zone = zone
+        now = self.monotonic()
+        if self.last_move_at is not None and now - self.last_move_at < O.MIN_MOVE_INTERVAL_SECONDS:
+            return []
+        self.last_move_at = now
+        result = await self.state.update_position(floor_number, member["user_id"], x, y)
+        if result is None:
+            return []
+        stored, is_new = result
+        if is_new:
+            event = {"type": "joined", "member": stored}
+        else:
+            event = {"type": "moved", "presence_id": stored["presence_id"], "x": x, "y": y}
+        await self.broadcast.publish(channel(floor_number), event)
+        if floor_number != O.ZONED_FLOOR:
+            return []
+        return await self._update_meeting(floor_number, member, inside(O.MEETING_AREA, x, y))
+
+    async def _update_meeting(self, floor_number: int, member: dict, now_inside: bool) -> list[dict]:
+        if now_inside == self.in_meeting:
+            return []
+        self.in_meeting = now_inside
+        if await self.state.set_in_meeting(floor_number, member["user_id"], now_inside):
+            await self._publish_meeting_members(floor_number)
+        chats = await self.state.recent_chats(floor_number, O.MEETING_CHANNEL) if now_inside else []
+        return [{"type": "meeting", "inside": now_inside, "chats": chats}]
+
+    async def _publish_meeting_members(self, floor_number: int) -> None:
+        members = await self.state.meeting_members(floor_number)
+        await self.broadcast.publish(channel(floor_number), {"type": "meeting_members", "presence_ids": members})
+
+    # ------------------------------------------------------------ 의자
+    async def sit(self, floor_number: int, member: dict, seat: int) -> None:
+        if floor_number != O.ZONED_FLOOR:
+            raise AuthzValidationError("의자는 3층에서만 함께 씁니다.")
+        if not 0 <= seat < len(O.SEAT_ROOMS):
+            raise AuthzValidationError("없는 의자입니다.")
+        room = O.SEAT_ROOMS[seat]
+        await asyncio.to_thread(self.revalidate, floor_number, member)
+        if room != O.MEETING_ROOM and room not in member.get("allowed_rooms", []):
+            raise AuthzForbiddenError("다른 사람의 사무실 의자에는 앉을 수 없습니다.")
+        if not await self.state.take_seat(floor_number, member["user_id"], seat):
+            raise AuthzConflictError("이미 다른 사람이 앉아 있는 의자입니다.")
+        await self.broadcast.publish(channel(floor_number), {"type": "seated", "presence_id": member["presence_id"], "seat": seat})
+
+    async def stand(self, floor_number: int, member: dict) -> None:
+        if await self.state.release_seat(floor_number, member["user_id"]) is not None:
+            await self.broadcast.publish(channel(floor_number), {"type": "stood", "presence_id": member["presence_id"]})
+
+    # ------------------------------------------------------------ 채팅 (team: 3층 전체, meeting: 회의실 안)
+    async def chat(self, floor_number: int, member: dict, chat_channel: str, raw_body: str) -> None:
+        if floor_number != O.ZONED_FLOOR or chat_channel not in O.CHAT_CHANNELS:
+            raise AuthzValidationError("채팅은 3층에서만 할 수 있습니다.")
+        if chat_channel == O.MEETING_CHANNEL and not self.in_meeting:
+            raise AuthzForbiddenError("회의실 안에서만 회의실 채팅을 할 수 있습니다.")
+        try:
+            body = ChatBody(raw_body).value
+        except ValueError as error:
+            raise AuthzValidationError(str(error)) from error
+        now = self.monotonic()
+        if self.last_chat_at is not None and now - self.last_chat_at < O.MIN_CHAT_INTERVAL_SECONDS:
+            raise AuthzValidationError("메시지를 너무 빨리 보내고 있습니다. 잠시 후 다시 보내 주세요.")
+        self.last_chat_at = now
+        await asyncio.to_thread(self.revalidate, floor_number, member)
+        message = {
+            "message_id": uuid.uuid4().hex,
+            "presence_id": member["presence_id"],
+            "character_name": member["character_name"],
+            "body": body,
+            "created_at": self.clock().isoformat(),
+        }
+        await self.state.append_chat(floor_number, chat_channel, message, O.CHAT_HISTORY_LIMIT)
+        await self.broadcast.publish(channel(floor_number), {"type": "chat", "channel": chat_channel, "message": message})
+
+    # ------------------------------------------------------------ 퇴장
+    async def leave(self, floor_number: int, member: dict) -> None:
+        was_inside = self.in_meeting
+        self.in_meeting = False
+        removed = await self.state.remove_connection(floor_number, member["user_id"])
+        if removed is not None and removed.get("x") is not None:
+            await self.broadcast.publish(channel(floor_number), {"type": "left", "presence_id": removed["presence_id"]})
+        if was_inside and removed is not None:
+            await self._publish_meeting_members(floor_number)

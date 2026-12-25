@@ -12,10 +12,13 @@ import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
 import { HqLounge } from "./hq-lounge";
 import { MyCharacterButton } from "./hq-my-character";
-import { FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS } from "./hq-types";
+import { FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS, type HqRoleKey } from "./hq-types";
 import { useHqData } from "./use-hq-data";
 
 type HqFloorViewProps = { floorNumber: number };
+
+// 4층이 오너 전용이 되어, 관리자·부서 책임자는 초대 관리를 1층에서 쓴다 (허용 여부는 서버가 다시 판정한다)
+const INVITING_ROLES: HqRoleKey[] = ["administrator", "department_manager"];
 
 // /hq/[floor]: 층 이동, 사무실 목록, 잠금 화면, 구성원 캐릭터. 잠금·구성원은 백엔드 응답 그대로 그린다.
 export function HqFloorView({ floorNumber }: HqFloorViewProps) {
@@ -141,6 +144,12 @@ function FloorContent({ floorNumber, accent, list, me, isOwner, onChanged }: Flo
       </div>
 
       {floorNumber === 4 && <HqManagement isOwner={isOwner} />}
+      {floorNumber === 1 && !isOwner && me.roles.some((role) => INVITING_ROLES.includes(role.role_key)) && (
+        <section aria-label="초대 관리" className="space-y-3">
+          <h2 className="text-xl font-black">초대 관리</h2>
+          <HqManagement isOwner={false} />
+        </section>
+      )}
     </>
   );
 }

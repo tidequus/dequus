@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { hqApi, hqErrorMessage, type HqCharacter, type HqMe } from "@/lib/hq-api";
-import { HqCharacterView, HqNameTag, OptionSelect, toSimplifiedSpec } from "./hq-common";
+import { HqCharacterView, HqNameTag, JobRoleSelect, OptionSelect, toSimplifiedSpec } from "./hq-common";
 import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, NAME_TAG_COLORS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
 import { SimplifiedCharacter } from "./simplified-character";
 
@@ -120,9 +120,10 @@ export function CharacterNameForm({ current, onSaved }: { current: string | null
   );
 }
 
-/** 담당 역할(이름표 아래 작은 글씨) 정하기·지우기. 층 권한과는 관계없다. 규칙 검사는 서버가 하고, 실패 이유를 그대로 보여 준다. */
+/** 업무 역할(이름표 아래 작은 글씨) 고르기: Architect·DBA·Developer·Operator·Publisher 또는 미지정.
+ * 업무 역할은 시스템 권한과 별개다. 어떤 역할을 골라도 권한이 생기거나 오르지 않는다. 검사는 서버가 하고 실패 이유를 그대로 보여 준다. */
 export function JobTitleForm({ current, onSaved }: { current: string | null; onSaved: (jobTitle: string | null) => void }) {
-  const [jobTitle, setJobTitle] = useState(current ?? "");
+  const [jobTitle, setJobTitle] = useState<string | null>(current);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -131,11 +132,11 @@ export function JobTitleForm({ current, onSaved }: { current: string | null; onS
     setSaving(true);
     setError(null);
     try {
-      const saved = await hqApi.setMyJobTitle({ job_title: jobTitle.trim() || null });
-      setJobTitle(saved.job_title ?? "");
+      const saved = await hqApi.setMyJobTitle({ job_title: jobTitle });
+      setJobTitle(saved.job_title);
       onSaved(saved.job_title);
     } catch (caught) {
-      setError(hqErrorMessage(caught, "담당 역할을 저장하지 못했습니다."));
+      setError(hqErrorMessage(caught, "업무 역할을 저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }
@@ -143,14 +144,15 @@ export function JobTitleForm({ current, onSaved }: { current: string | null; onS
 
   return (
     <form onSubmit={save} className="space-y-1.5 rounded-2xl border border-border p-3">
-      <Label htmlFor="job-title">담당 역할</Label>
-      <div className="flex gap-2">
-        <Input id="job-title" value={jobTitle} maxLength={12} onChange={(event) => setJobTitle(event.target.value)} placeholder="예: 백엔드 개발" autoComplete="off" />
-        <Button type="submit" variant="outline" disabled={saving || jobTitle.trim() === (current ?? "")}>
-          {saving ? "저장 중…" : jobTitle.trim() ? "저장" : "지우기"}
+      <div className="flex items-end gap-2">
+        <div className="flex-1">
+          <JobRoleSelect id="job-title" label="업무 역할" value={jobTitle} onChange={setJobTitle} />
+        </div>
+        <Button type="submit" variant="outline" disabled={saving || jobTitle === current}>
+          {saving ? "저장 중…" : "저장"}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground break-keep">2~12자, 한글·영문·숫자·띄어쓰기만 쓸 수 있어요. 이름표 아래 작게 보이며, 들어갈 수 있는 층(권한)은 바뀌지 않아요.</p>
+      <p className="text-xs text-muted-foreground break-keep">이름표 아래 작게 보이는 표시용 역할이에요. 어떤 역할을 골라도 들어갈 수 있는 층이나 권한은 바뀌지 않아요.</p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

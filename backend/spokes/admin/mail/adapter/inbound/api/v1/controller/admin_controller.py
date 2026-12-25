@@ -5,7 +5,7 @@ from ......domain.model.admin_model import (
     AdminRowsResponse,
     AdminSummaryResponse,
 )
-from ......use_cases.service.admin_service import AdminDataError, AdminService
+from ......use_cases.interactors.admin_service import AdminDataError, AdminService
 
 try:
     from shared.authz.adapter.inbound.api.v1.router.authz_router import require_owner_session

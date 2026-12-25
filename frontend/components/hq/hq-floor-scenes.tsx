@@ -2,16 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, BookUser, Check, Database, Lock, ShieldCheck, X } from "lucide-react";
-import { hqApi, type HqCharacter, type HqMe, type HqOffice, type HqOfficeDetail, type HqOfficeList, type HqPresence } from "@/lib/hq-api";
+import { ArrowRight, BookUser, Check, Lock, ShieldCheck, X } from "lucide-react";
+import { type HqCharacter, type HqMe, type HqOffice, type HqOfficeDetail, type HqOfficeList, type OfficeMember } from "@/lib/hq-api";
 import { findAgent } from "@/components/admin-office/agents";
 import { HqCharacterView, HqMessage, HqNameTag, nameTagColor, toSimplifiedSpec } from "./hq-common";
 import { DEFAULT_CHARACTER, NAME_TAG_COLORS, type OfficeType } from "./hq-types";
 import { OfficialCharacter, type OfficialArt } from "./official-character";
 import { useHqData } from "./use-hq-data";
+import { AgentStudioPanel } from "./agent-studio-panel";
+import { ExecutiveSecurityPanel } from "./executive-security-panel";
 import { HqOfficeRoom } from "./office/hq-office-room";
+import { useOfficeSync } from "./office/use-office-sync";
 import type { OfficePerson, OfficeSprite, OfficeVisitor } from "./office/office-engine";
 import type { FloorNumber } from "./office/office-floors";
+import { TeamChat, TeamFiles, TeamHqStatus } from "./office/team-hq-panel";
 
 // 2~5층 장면. 구성원·자리 정보는 서버(/hq/offices/{key})가 허락한 공개 필드만 그린다 (이메일 없음).
 
@@ -20,11 +24,11 @@ const SEAT_OFFICE: Record<number, { office_type: OfficeType; name: string }> = {
   3: { office_type: "project", name: "팀 작업장" },
 };
 
-const OFFICE_ASSET_BASE = "/hq/v1/office";
+export const OFFICE_ASSET_BASE = "/hq/v1/office";
 
 /** 1F 공용 로비: 내 캐릭터와 안내 캐릭터 마리 */
 export function LobbyBackdrop({ me }: { me: HqMe }) {
-  return <MyWalkRoom floorNumber={1} me={me} npcs={[{ id: "mari", name: "마리", sprite: { kind: "mari" } }]} />;
+  return <MyWalkRoom floorNumber={1} me={me} npcs={[{ id: "mari", name: "마리", sprite: { kind: "mari" }, crown: true }]} />;
 }
 
 /** 2F 회원 라운지 · 3F 팀 작업장: 위에는 내 캐릭터가 걷는 방, 아래에는 사무실 구성원 목록. */
@@ -38,9 +42,9 @@ export function MemberSeats({ floorNumber, list, me }: { floorNumber: 2 | 3; lis
 }
 
 /** 내 캐릭터. 오너는 용이, 회원은 자기가 고른 캐릭터의 앞·뒤 그림·캐릭터 이름·이름표 색, 둘 다 담당 역할. 비로그인은 null. */
-function officePlayer(me: HqMe | null): OfficePerson | null {
+export function officePlayer(me: HqMe | null): OfficePerson | null {
   if (!me) return null;
-  if (me.roles.some((role) => role.role_key === "owner")) return { id: "me", name: "용이", sprite: { kind: "yongi" }, subtitle: me.job_title };
+  if (me.roles.some((role) => role.role_key === "owner")) return { id: "me", name: "용이", sprite: { kind: "yongi" }, subtitle: me.job_title, crown: true };
   return { id: "me", name: me.character_name ?? "나", sprite: memberSprite(me.character), tagColor: nameTagColor(me.character), subtitle: me.job_title };
 }
 
@@ -52,21 +56,51 @@ function memberSprite(character: HqCharacter | null): OfficeSprite {
   return { kind: "simple", front: `${folder}/${front}.webp`, back: `${folder}/back.webp` };
 }
 
-/** 같은 층 다른 접속자: 오너는 용이, 회원은 자기 캐릭터. 이름표는 고른 색에 닉네임과 담당 역할 */
-function officeVisitor(item: HqPresence): OfficeVisitor {
+/** 같은 층 다른 접속자: 오너는 용이, 회원은 자기 캐릭터. 이름표는 고른 색에 닉네임과 담당 역할. 3층에서는 앉은 의자도 */
+export function officeVisitor(item: OfficeMember): OfficeVisitor {
   const person: OfficePerson = item.is_owner
-    ? { id: item.presence_id, name: item.character_name, sprite: { kind: "yongi" }, subtitle: item.job_title }
+    ? { id: item.presence_id, name: item.character_name, sprite: { kind: "yongi" }, subtitle: item.job_title, crown: true }
     : { id: item.presence_id, name: item.character_name, sprite: memberSprite(item.character), tagColor: nameTagColor(item.character), subtitle: item.job_title };
-  return { person, x: item.x, y: item.y };
+  return { person, x: item.x, y: item.y, seat: item.seat };
 }
 
-/** 오너·회원 모두 내 캐릭터로 걷는다. */
+/** 오너·회원 모두 내 캐릭터로 걷는다. 3층(Team Headquarters)은 개인 사무실·회의실 의자·채팅·파일 패널까지 함께 둔다. */
 function MyWalkRoom({ floorNumber, me, npcs = [], onSelect }: { floorNumber: FloorNumber; me: HqMe | null; npcs?: OfficePerson[]; onSelect?: (npcId: string) => void }) {
-  // 접속자 위치는 로그인한 구성원만 주고받는다 (층 권한은 서버가 매번 다시 확인한다)
-  const onPresence = me?.has_profile
-    ? (x: number, y: number) => hqApi.updatePresence(floorNumber, { x, y }).then((data) => data.items.map(officeVisitor))
-    : undefined;
-  return <HqOfficeRoom floor={floorNumber} assetBase={OFFICE_ASSET_BASE} player={officePlayer(me)} npcs={npcs} onSelect={onSelect} onPresence={onPresence} />;
+  // 접속자 위치는 로그인한 구성원만 실시간으로 주고받는다 (층 권한·사무실 범위·의자·채팅 자격은 서버가 다시 확인한다)
+  const sync = useOfficeSync(floorNumber, me?.has_profile ? officeVisitor : undefined);
+  const team = floorNumber === 3 && me?.has_profile;
+  const room = (
+    <HqOfficeRoom
+      floor={floorNumber}
+      assetBase={OFFICE_ASSET_BASE}
+      player={officePlayer(me)}
+      npcs={npcs}
+      onSelect={onSelect}
+      onSeat={team ? sync.onSeat : undefined}
+      onReady={sync.onReady}
+    />
+  );
+  return (
+    <div className="space-y-3">
+      {team && <TeamHqStatus sync={sync} />}
+      {sync.notice && (
+        <p role="alert" className="text-sm font-semibold text-destructive">
+          {sync.notice}
+        </p>
+      )}
+      {team ? (
+        <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+          {room}
+          <div className="space-y-4">
+            <TeamChat sync={sync} />
+            <TeamFiles isOwner={me?.roles.some((role) => role.role_key === "owner") ?? false} />
+          </div>
+        </div>
+      ) : (
+        room
+      )}
+    </div>
+  );
 }
 
 function OfficeMembers({ floorNumber, list }: { floorNumber: 2 | 3; list: HqOfficeList }) {
@@ -178,9 +212,12 @@ export function AgentRoom({ me }: { me: HqMe }) {
     );
   }
 
+  // 총괄 용마(code "orchestrator")는 허브 오케스트레이터(backend/hub/orchestrator, /hub/orchestrator)의 얼굴이다.
+  const commander = findAgent("orchestrator");
   const mailManager = findAgent("mail_manager");
   const personaManager = findAgent("persona_manager");
   const npcRoutes: { person: OfficePerson; href: string }[] = [
+    ...(commander ? [{ person: { id: "orchestrator", name: commander.nickname ?? commander.role, sprite: { kind: "mari" } }, href: commander.route } satisfies { person: OfficePerson; href: string }] : []),
     ...(mailManager ? [{ person: { id: "mail", name: mailManager.nickname ?? mailManager.role, sprite: { kind: "mari" } }, href: mailManager.route } satisfies { person: OfficePerson; href: string }] : []),
     ...(personaManager ? [{ person: { id: "persona", name: personaManager.nickname ?? personaManager.role, sprite: { kind: "mari" } }, href: personaManager.route } satisfies { person: OfficePerson; href: string }] : []),
     { person: { id: "agents", name: "에이전트들", sprite: { kind: "mari" } }, href: "/admin" },
@@ -194,7 +231,11 @@ export function AgentRoom({ me }: { me: HqMe }) {
     <section aria-label="AI 에이전트실" className="space-y-4 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
       <h2 className="text-lg font-black">AI 에이전트실</h2>
       <MyWalkRoom floorNumber={4} me={me} npcs={npcRoutes.map((item) => item.person)} onSelect={openNpc} />
+      <AgentStudioPanel isOwner={me.roles.some((role) => role.role_key === "owner")} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {commander && (
+          <AgentSeat href={commander.route} art={{ which: "mari", pose: "front34" }} name={commander.nickname ?? commander.role} role={commander.role} note="허브 오케스트레이터" />
+        )}
         {mailManager && (
           <AgentSeat href={mailManager.route} art={{ which: "mari", pose: "front" }} name={mailManager.nickname ?? mailManager.role} role={mailManager.role} note="메일 화면 열기" />
         )}
@@ -253,13 +294,7 @@ export function OwnerSuite({ me }: { me: HqMe }) {
   return (
     <section aria-label="총괄 · 데이터 보안실" className="space-y-4 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
       <MyWalkRoom floorNumber={5} me={me} />
-      <div className="flex items-start gap-3 rounded-2xl border border-border bg-background/60 p-4">
-        <Database aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
-        <p className="text-sm break-keep">
-          <span className="font-black">데이터 · 보안 자료</span>
-          <span className="block text-muted-foreground">자료는 서버가 오너인지 확인한 뒤 API로만 내려줍니다. 아직 연결된 자료가 없습니다.</span>
-        </p>
-      </div>
+      <ExecutiveSecurityPanel />
     </section>
   );
 }

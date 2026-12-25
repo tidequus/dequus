@@ -284,25 +284,26 @@ def test_invalid_token_is_401(hq):
 
 def test_me_for_team_member(hq):
     me = hq.get_me("token-tm")
-    assert me["accessible_floors"] == [1, 3]
+    assert me["accessible_floors"] == [1, 2, 3]
     assert me["current_floor"] == 3
     assert [r["role_key"] for r in me["roles"]] == ["team_member"]
     assert me["roles"][0]["scope_office_key"] == "dev_team"
     assert "email" not in me
 
 
-def test_unregistered_user_is_locked_out_of_every_floor(hq):
-    """신규 가입자(프로필·배정 없음)는 내 정보만 볼 수 있고, 1F를 포함한 모든 층과 변경 기능이 막힌다."""
+def test_unregistered_user_gets_only_public_floors(hq):
+    """신규 가입자(프로필·배정 없음)는 공용 층(1·2F)만 들어가고, 3~5F와 변경 기능은 막힌다."""
     me = hq.get_me("token-stranger")
-    assert me == {**me, "has_profile": False, "status": "none", "roles": [], "accessible_floors": [], "current_floor": None,
+    assert me == {**me, "has_profile": False, "status": "none", "roles": [], "accessible_floors": [1, 2], "current_floor": 1,
                   "can_access_admin": False}
     floors = {f["floor_number"]: f["is_locked"] for f in hq.list_floors("token-stranger")["items"]}
-    assert floors == {1: True, 2: True, 3: True, 4: True, 5: True}
-    for floor_number in (1, 3):
+    assert floors == {1: False, 2: False, 3: True, 4: True, 5: True}
+    assert hq.list_offices("token-stranger", 1)["floor_number"] == 1
+    assert hq.list_offices("token-stranger", 2)["floor_number"] == 2
+    assert hq.get_office("token-stranger", "welcome_lounge")["office"]["office_key"] == "welcome_lounge"
+    for floor_number in (3, 4, 5):
         with pytest.raises(AuthzNotFoundError):
             hq.list_offices("token-stranger", floor_number)
-    with pytest.raises(AuthzNotFoundError):
-        hq.get_office("token-stranger", "welcome_lounge")
     with pytest.raises(AuthzForbiddenError):
         hq.update_my_character("token-stranger", "dragon", LAYERS)
     with pytest.raises(AuthzForbiddenError):
@@ -317,7 +318,7 @@ def test_suspended_user_is_blocked_immediately(hq, store):
 
 def test_floor_list_locks(hq):
     floors = {f["floor_number"]: f["is_locked"] for f in hq.list_floors("token-guest")["items"]}
-    assert floors == {1: False, 2: True, 3: True, 4: True, 5: True}
+    assert floors == {1: False, 2: False, 3: True, 4: True, 5: True}
 
 
 # ---------------------------------------------------------------- 층·사무실 조회
@@ -341,9 +342,14 @@ def test_floor_offices_lock_other_teams_and_hide_members(hq):
     assert items["sales_team"]["member_count"] is None and items["sales_team"]["member_preview"] == []
 
 
-def test_admin_sees_inactive_offices(hq):
-    keys = {item["office_key"] for item in hq.list_offices("token-admin", 3)["items"]}
-    assert "old_team" in keys
+def test_admin_sees_inactive_offices(hq, store):
+    store.offices["o-old-course"] = {**OFFICES["course_room"], "id": "o-old-course", "office_key": "old_course", "is_active": False}
+    keys = {item["office_key"] for item in hq.list_offices("token-admin", 2)["items"]}
+    assert "old_course" in keys
+    # 3F는 관리자에게 열리지 않는다 (3F 5인 정책 P1·P2, 2026-12-25)
+    with pytest.raises(AuthzNotFoundError):
+        hq.list_offices("token-admin", 3)
+    assert "old_team" in {item["office_key"] for item in hq.list_offices("token-owner", 3)["items"]}
 
 
 def test_office_detail_permissions(hq):
@@ -367,11 +373,23 @@ def test_revoked_assignment_takes_effect_on_next_request(hq, store):
 
 # ---------------------------------------------------------------- 사무실 관리
 def test_admin_creates_and_updates_office(hq, store):
-    created = hq.create_office("token-admin", {"floor_number": 3, "office_key": "design_team", "name": "디자인팀", "office_type": "department", "capacity": 10, "guest_capacity": None, "sort_order": 3})
-    assert created["office_key"] == "design_team"
-    updated = hq.update_office("token-admin", "design_team", {"name": "브랜드팀", "capacity": None, "guest_capacity": None, "is_active": False, "sort_order": None})
-    assert updated["name"] == "브랜드팀" and updated["is_active"] is False
+    created = hq.create_office("token-admin", {"floor_number": 2, "office_key": "design_room", "name": "디자인실", "office_type": "project_room", "capacity": 10, "guest_capacity": None, "sort_order": 3})
+    assert created["office_key"] == "design_room"
+    updated = hq.update_office("token-admin", "design_room", {"name": "브랜드실", "capacity": None, "guest_capacity": None, "is_active": False, "sort_order": None})
+    assert updated["name"] == "브랜드실" and updated["is_active"] is False
     assert [a["action"] for a in store.audits if a["result"] == "allowed"] == ["office.create", "office.update"]
+
+
+def test_only_owner_creates_or_updates_team_floor_offices(hq, store):
+    """3F 사무실(방 키 hq3_room_n 포함)은 오너만 만들고 고친다. 관리자는 3F 자체가 숨겨진다 (P1·P2)."""
+    request = {"floor_number": 3, "office_key": "hq3_room_2", "name": "2호실", "office_type": "department", "capacity": 1, "guest_capacity": None, "sort_order": 0}
+    with pytest.raises(AuthzForbiddenError):
+        hq.create_office("token-admin", request)
+    with pytest.raises(AuthzNotFoundError):
+        hq.update_office("token-admin", "dev_team", {"name": "바뀜", "capacity": None, "guest_capacity": None, "is_active": None, "sort_order": None})
+    with pytest.raises(AuthzForbiddenError):
+        hq.update_office("token-dm", "dev_team", {"name": "바뀜", "capacity": None, "guest_capacity": None, "is_active": None, "sort_order": None})
+    assert hq.create_office("token-owner", request)["office_key"] == "hq3_room_2"
 
 
 def test_office_management_rules(hq, store):
@@ -381,9 +399,9 @@ def test_office_management_rules(hq, store):
     with pytest.raises(AuthzForbiddenError):
         hq.create_office("token-admin", {**base, "floor_number": 5, "office_type": "owner_room"})
     with pytest.raises(AuthzValidationError):
-        hq.create_office("token-admin", {**base, "floor_number": 3, "office_type": "lounge"})
+        hq.create_office("token-admin", {**base, "floor_number": 2, "office_type": "lounge"})
     with pytest.raises(AuthzConflictError):
-        hq.create_office("token-admin", {**base, "office_key": "dev_team", "floor_number": 3, "office_type": "department"})
+        hq.create_office("token-admin", {**base, "office_key": "course_room", "floor_number": 2, "office_type": "lecture_room"})
     with pytest.raises(AuthzValidationError):
         hq.update_office("token-admin", "welcome_lounge", {"name": None, "capacity": 10, "guest_capacity": None, "is_active": None, "sort_order": None})
     with pytest.raises(AuthzNotFoundError):
@@ -399,7 +417,7 @@ def invite(hq, token, **overrides):
 
 
 def test_invitation_flow_stores_only_hash(hq, store):
-    created = invite(hq, "token-dm", email="Newbie@Example.com")
+    created = invite(hq, "token-owner", email="Newbie@Example.com")
     assert created["status"] == "pending"
     row = store.invitations[created["invitation_id"]]
     assert row["token_hash"] == hash_token(created["invite_token"]) and created["invite_token"] not in str(row)
@@ -407,20 +425,20 @@ def test_invitation_flow_stores_only_hash(hq, store):
     result = hq.accept_invitation("token-newbie", created["invite_token"], "새 팀원")
     assert result["scope_office_key"] == "dev_team"
     assert store.profiles[UUIDS["newbie"]]["display_name"] == "새 팀원"
-    assert hq.get_me("token-newbie")["accessible_floors"] == [1, 3]
+    assert hq.get_me("token-newbie")["accessible_floors"] == [1, 2, 3]
     assert row["status"] == "accepted"
     with pytest.raises(AuthzConflictError):
         hq.accept_invitation("token-newbie", created["invite_token"], "새 팀원")
 
 
 def test_invitation_email_must_match(hq):
-    created = invite(hq, "token-dm", email="someone@example.com")
+    created = invite(hq, "token-owner", email="someone@example.com")
     with pytest.raises(AuthzForbiddenError):
         hq.accept_invitation("token-newbie", created["invite_token"], "x")
 
 
 def test_expired_link_and_unknown_token(hq, store):
-    created = invite(hq, "token-dm")
+    created = invite(hq, "token-owner")
     store.invitations[created["invitation_id"]]["link_expires_at"] = (NOW - timedelta(minutes=1)).isoformat()
     with pytest.raises(AuthzConflictError):
         hq.accept_invitation("token-newbie", created["invite_token"], "x")
@@ -428,17 +446,15 @@ def test_expired_link_and_unknown_token(hq, store):
         hq.accept_invitation("token-newbie", "x" * 43, "x")
 
 
-def test_team_leader_invite_needs_approval(hq, store):
-    created = invite(hq, "token-tl")
-    assert created["status"] == "pending_approval"
-    with pytest.raises(AuthzConflictError):
-        hq.accept_invitation("token-newbie", created["invite_token"], "x")
-    with pytest.raises(AuthzForbiddenError):
-        hq.approve_invitation("token-tl", created["invitation_id"])
-    listing = hq.list_invitations("token-dm")["items"]
-    assert listing[0]["can_approve"] is True
-    hq.approve_invitation("token-dm", created["invitation_id"])
-    hq.accept_invitation("token-newbie", created["invite_token"], "x")
+def test_team_floor_invitations_are_owner_only(hq, store):
+    """3F 구성원 초대는 오너만 만든다. 팀장의 초대 요청·부서 책임자·관리자의 초대 모두 거부된다 (P1·P2).
+    (department·project 사무실은 3F에만 있으므로 팀장 초대 요청 → 승인 흐름은 지금 쓰이지 않는다)"""
+    for token in ("token-tl", "token-dm", "token-admin"):
+        with pytest.raises((AuthzForbiddenError, AuthzNotFoundError)):
+            invite(hq, token)
+    assert store.invitations == {}
+    created = invite(hq, "token-owner")
+    assert created["status"] == "pending"
 
 
 def test_invitation_permission_denials(hq, store):
@@ -453,10 +469,12 @@ def test_invitation_permission_denials(hq, store):
 
 
 def test_revoked_invitation_cannot_be_used(hq):
-    created = invite(hq, "token-dm")
+    created = invite(hq, "token-owner")
     with pytest.raises(AuthzForbiddenError):
         hq.revoke_invitation("token-tm", created["invitation_id"])
-    hq.revoke_invitation("token-dm", created["invitation_id"])
+    with pytest.raises(AuthzForbiddenError):
+        hq.revoke_invitation("token-dm", created["invitation_id"])
+    hq.revoke_invitation("token-owner", created["invitation_id"])
     with pytest.raises(AuthzConflictError):
         hq.accept_invitation("token-newbie", created["invite_token"], "x")
 
@@ -477,13 +495,18 @@ def assign(hq, token, **overrides):
 
 
 def test_department_manager_delegates_and_revokes(hq):
-    created = assign(hq, "token-dm")
+    # 3F 배정 부여·회수는 오너만 (P1). 부서 책임자는 자기 사무실에서도 부여·회수하지 못한다
+    with pytest.raises(AuthzForbiddenError):
+        assign(hq, "token-dm")
+    created = assign(hq, "token-owner")
     assert created["role_key"] == "team_leader"
     listing = hq.list_role_assignments("token-dm", "dev_team")["items"]
     assert any(item["assignment_id"] == created["assignment_id"] for item in listing)
-    hq.revoke_role_assignment("token-dm", created["assignment_id"])
-    with pytest.raises(AuthzNotFoundError):
+    with pytest.raises(AuthzForbiddenError):
         hq.revoke_role_assignment("token-dm", created["assignment_id"])
+    hq.revoke_role_assignment("token-owner", created["assignment_id"])
+    with pytest.raises(AuthzNotFoundError):
+        hq.revoke_role_assignment("token-owner", created["assignment_id"])
 
 
 def test_role_assignment_denials(hq, store):
@@ -679,55 +702,66 @@ def test_presence_over_http(monkeypatch, store):
     assert client.post("/hq/floors/3/presence", json={"x": 10, "y": 10}).status_code == 401
 
 
-# ---------------------------------------------------------------- 담당 역할 (profiles.job_title)
+# ---------------------------------------------------------------- 업무 역할 (profiles.job_title)
 def test_member_sets_own_job_title(hq, store):
-    assert hq.set_my_job_title("token-tm", "  백엔드   개발 ") == {"job_title": "백엔드 개발"}
-    assert hq.get_me("token-tm")["job_title"] == "백엔드 개발"
+    assert hq.set_my_job_title("token-tm", "  developer ") == {"job_title": "Developer"}
+    assert hq.get_me("token-tm")["job_title"] == "Developer"
     assert store.audits[-1]["action"] == "profile.job_title_self" and store.audits[-1]["result"] == "allowed"
+    for role in ("Architect", "DBA", "Developer", "Operator", "Publisher"):
+        assert hq.set_my_job_title("token-tm", role) == {"job_title": role}
     assert hq.set_my_job_title("token-tm", "") == {"job_title": None}
 
 
 def test_member_cannot_change_others_job_title(hq, store):
     with pytest.raises(AuthzForbiddenError):
-        hq.set_member_job_title("token-tl", UUIDS["tm"], "디자이너")
+        hq.set_member_job_title("token-tl", UUIDS["tm"], "DBA")
     assert store.profiles[UUIDS["tm"]]["job_title"] is None
     assert store.audits[-1]["result"] == "denied" and store.audits[-1]["resource_id"] == UUIDS["tm"]
     # 관리자 배정(administrator)도 오너가 아니므로 남의 역할은 못 바꾼다
     with pytest.raises(AuthzForbiddenError):
-        hq.set_member_job_title("token-admin", UUIDS["tm"], "디자이너")
+        hq.set_member_job_title("token-admin", UUIDS["tm"], "DBA")
     with pytest.raises(AuthzForbiddenError):
         hq.list_members("token-admin")
 
 
 def test_owner_changes_member_job_title(hq, store):
-    assert hq.set_member_job_title("token-owner", UUIDS["tm"], "디자이너") == {"job_title": "디자이너"}
-    assert store.profiles[UUIDS["tm"]]["job_title"] == "디자이너"
+    assert hq.set_member_job_title("token-owner", UUIDS["tm"], "Publisher") == {"job_title": "Publisher"}
+    assert store.profiles[UUIDS["tm"]]["job_title"] == "Publisher"
     assert store.audits[-1]["action"] == "profile.job_title" and store.audits[-1]["actor_id"] == UUIDS["owner"]
     members = {m["user_id"]: m for m in hq.list_members("token-owner")["items"]}
-    assert members[UUIDS["tm"]]["job_title"] == "디자이너"
+    assert members[UUIDS["tm"]]["job_title"] == "Publisher"
     assert all("display_name" not in m and "email" not in m for m in members.values())
     with pytest.raises(AuthzNotFoundError):
-        hq.set_member_job_title("token-owner", UUIDS["stranger"], "디자이너")
+        hq.set_member_job_title("token-owner", UUIDS["stranger"], "Publisher")
 
 
-@pytest.mark.parametrize("bad", ["오너", "총괄 관리자", "대표이사", "운 영 자", "Admin팀", "OWNER", "x", "가" * 13, "개발!", "dev_ops"])
+@pytest.mark.parametrize("bad", ["오너", "관리자", "admin", "owner", "Designer", "백엔드 개발", "DBA팀", "x", "Dev"])
 def test_job_title_rules(hq, store, bad):
     with pytest.raises(AuthzValidationError):
         hq.set_my_job_title("token-tm", bad)
     assert store.profiles[UUIDS["tm"]]["job_title"] is None
 
 
-def test_job_title_does_not_change_floor_access(hq, store):
+@pytest.mark.parametrize("role", ["Architect", "DBA", "Developer", "Operator", "Publisher"])
+def test_job_title_does_not_change_floor_access(hq, store, role):
     before = hq.get_me("token-tm")
-    hq.set_my_job_title("token-tm", "팀장 대행")
-    hq.set_member_job_title("token-owner", UUIDS["tm"], "부서장 역할")
+    hq.set_my_job_title("token-tm", role)
+    hq.set_member_job_title("token-owner", UUIDS["tm"], role)
     after = hq.get_me("token-tm")
-    assert after["accessible_floors"] == before["accessible_floors"] == [1, 3]
+    assert after["job_title"] == role
+    assert after["accessible_floors"] == before["accessible_floors"] == [1, 2, 3]
     assert after["roles"] == before["roles"]
     assert after["can_access_admin"] is False
-    assert {f["floor_number"] for f in hq.list_floors("token-tm")["items"] if not f["is_locked"]} == {1, 3}
+    assert {f["floor_number"] for f in hq.list_floors("token-tm")["items"] if not f["is_locked"]} == {1, 2, 3}
     with pytest.raises(AuthzNotFoundError):
         hq.list_offices("token-tm", 4)
+    # DBA·Operator를 골라도 오너 전용 기능(회원 목록·감사 로그·남의 역할 변경)은 여전히 막힌다
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_members("token-tm")
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_audit_logs("token-tm", 10)
+    with pytest.raises(AuthzForbiddenError):
+        hq.set_member_job_title("token-tm", UUIDS["tl"], role)
 
 
 def test_job_title_over_http(monkeypatch, store):
@@ -738,13 +772,54 @@ def test_job_title_over_http(monkeypatch, store):
     client = TestClient(app)
     tm = {"Authorization": "Bearer token-tm"}
     owner = {"Authorization": "Bearer token-owner"}
-    assert client.put("/hq/me/job-title", headers=tm, json={"job_title": "기획"}).json() == {"job_title": "기획"}
-    assert client.get("/hq/me", headers=tm).json()["job_title"] == "기획"
+    assert client.put("/hq/me/job-title", headers=tm, json={"job_title": "Architect"}).json() == {"job_title": "Architect"}
+    assert client.get("/hq/me", headers=tm).json()["job_title"] == "Architect"
     assert client.put("/hq/me/job-title", headers=tm, json={"job_title": "관리자"}).status_code == 400
-    assert client.put(f"/hq/members/{UUIDS['tl']}/job-title", headers=tm, json={"job_title": "기획"}).status_code == 403
-    assert client.put(f"/hq/members/{UUIDS['tm']}/job-title", headers=owner, json={"job_title": "QA"}).json() == {"job_title": "QA"}
+    assert client.put("/hq/me/job-title", headers=tm, json={"job_title": None}).json() == {"job_title": None}
+    assert client.put(f"/hq/members/{UUIDS['tl']}/job-title", headers=tm, json={"job_title": "DBA"}).status_code == 403
+    assert client.put(f"/hq/members/{UUIDS['tm']}/job-title", headers=owner, json={"job_title": "dba"}).json() == {"job_title": "DBA"}
     assert client.get("/hq/members", headers=tm).status_code == 403
     assert client.get("/hq/members", headers=owner).status_code == 200
+
+
+# ---------------------------------------------------------------- 오너가 정하는 회원 닉네임
+def test_owner_sets_member_nickname(hq, store):
+    before = hq.get_me("token-tm")
+    assert hq.set_member_character_name("token-owner", UUIDS["tm"], "바다별") == {"character_name": "바다별"}
+    assert store.profiles[UUIDS["tm"]]["character_name"] == "바다별"
+    assert store.audits[-1]["action"] == "character.rename_member" and store.audits[-1]["actor_id"] == UUIDS["owner"]
+    members = {m["user_id"]: m for m in hq.list_members("token-owner")["items"]}
+    assert members[UUIDS["tm"]]["character_name"] == "바다별"
+    after = hq.get_me("token-tm")
+    assert after["accessible_floors"] == before["accessible_floors"] and after["roles"] == before["roles"]
+    with pytest.raises(AuthzNotFoundError):
+        hq.set_member_character_name("token-owner", UUIDS["stranger"], "구름별")
+    with pytest.raises(AuthzValidationError):
+        hq.set_member_character_name("token-owner", UUIDS["tm"], "운영자")
+
+
+def test_only_owner_sets_member_nickname(hq, store):
+    for token in ("token-tl", "token-admin", "token-tm"):
+        with pytest.raises(AuthzForbiddenError):
+            hq.set_member_character_name(token, UUIDS["tm"] if token != "token-tm" else UUIDS["tl"], "바다별")
+        assert store.audits[-1]["result"] == "denied"
+    assert store.profiles[UUIDS["tm"]].get("character_name") != "바다별"
+    # 오너 자신의 이름표(용이)는 이 경로로도 바꾸지 못한다
+    with pytest.raises(AuthzForbiddenError):
+        hq.set_member_character_name("token-owner", UUIDS["owner"], "다른이름")
+
+
+def test_member_nickname_over_http(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    client = TestClient(app)
+    tm = {"Authorization": "Bearer token-tm"}
+    owner = {"Authorization": "Bearer token-owner"}
+    assert client.put(f"/hq/members/{UUIDS['tm']}/character-name", headers=owner, json={"character_name": "바다별"}).json() == {"character_name": "바다별"}
+    assert client.put(f"/hq/members/{UUIDS['tl']}/character-name", headers=tm, json={"character_name": "구름별"}).status_code == 403
+    assert client.put("/hq/members/not-a-uuid/character-name", headers=owner, json={"character_name": "구름별"}).status_code == 422
 
 
 def test_audit_logs_owner_only(hq):
@@ -763,7 +838,7 @@ def test_router_maps_errors_and_validates(monkeypatch, store):
     assert client.get("/hq/me").status_code == 401
     assert client.get("/hq/me", headers={"Authorization": "Basic token-tm"}).status_code == 401
     auth = {"Authorization": "Bearer token-tm"}
-    assert client.get("/hq/me", headers=auth).json()["accessible_floors"] == [1, 3]
+    assert client.get("/hq/me", headers=auth).json()["accessible_floors"] == [1, 2, 3]
     assert client.get("/hq/floors/3/offices", headers=auth).status_code == 200
     assert client.get("/hq/floors/4/offices", headers=auth).status_code == 404
     assert client.get("/hq/floors/9/offices", headers=auth).status_code == 404
@@ -806,7 +881,7 @@ def test_session_cookie_login_and_logout(monkeypatch, store):
     assert "httponly" in cookie and "samesite=lax" in cookie and "path=/;" in cookie and "max-age=1800" in cookie
 
     # 헤더 없이 쿠키만으로 조회된다
-    assert client.get("/hq/me").json()["accessible_floors"] == [1, 3]
+    assert client.get("/hq/me").json()["accessible_floors"] == [1, 2, 3]
     # 쿠키로 인증하는 변경 요청은 신뢰하는 출처에서만 (CSRF 방어)
     body = {"base_key": "horse", "layers": LAYERS}
     assert client.put("/hq/me/character", json=body).status_code == 403
@@ -831,7 +906,7 @@ class FakeMailService:
     calls: list[tuple[str, str]] = []
 
     def _check(self, access_token: str) -> None:
-        from backend.spokes.admin.mail.use_cases.service.mail_service import MailAuthError, MailForbiddenError
+        from backend.spokes.admin.mail.use_cases.interactors.mail_service import MailAuthError, MailForbiddenError
 
         if not access_token:
             raise MailAuthError("관리자 로그인이 필요합니다.")
@@ -892,7 +967,7 @@ def test_session_rejects_expired_token(store):
 
 
 # ---------------------------------------------------------------- 감사 로그와 업무의 일관성
-OFFICE_REQUEST = {"floor_number": 3, "office_key": "design_team", "name": "디자인팀", "office_type": "department",
+OFFICE_REQUEST = {"floor_number": 2, "office_key": "design_room", "name": "디자인실", "office_type": "project_room",
                   "capacity": 10, "guest_capacity": None, "sort_order": 3}
 
 
@@ -900,9 +975,9 @@ OFFICE_REQUEST = {"floor_number": 3, "office_key": "design_team", "name": "디�
     ("label", "action"),
     [
         ("사무실 생성", lambda hq: hq.create_office("token-admin", OFFICE_REQUEST)),
-        ("사무실 수정", lambda hq: hq.update_office("token-admin", "dev_team", {"name": "바뀜", "capacity": None, "guest_capacity": None, "is_active": None, "sort_order": None})),
-        ("초대 생성", lambda hq: invite(hq, "token-dm")),
-        ("역할 부여", lambda hq: assign(hq, "token-dm")),
+        ("사무실 수정", lambda hq: hq.update_office("token-owner", "dev_team", {"name": "바뀜", "capacity": None, "guest_capacity": None, "is_active": None, "sort_order": None})),
+        ("초대 생성", lambda hq: invite(hq, "token-owner")),
+        ("역할 부여", lambda hq: assign(hq, "token-owner")),
         ("내 캐릭터", lambda hq: hq.update_my_character("token-tm", "horse", LAYERS)),
     ],
 )
@@ -918,7 +993,7 @@ def test_commit_failure_leaves_no_business_change_and_no_audit(hq, store, label,
 
 
 def test_accept_commit_failure_keeps_invitation_usable(hq, store):
-    created = invite(hq, "token-dm")
+    created = invite(hq, "token-owner")
     store.fail_commit = True
     with pytest.raises(AuthzStoreError):
         hq.accept_invitation("token-newbie", created["invite_token"], "새 팀원")
@@ -942,7 +1017,7 @@ def test_successful_change_has_exactly_one_audit(hq, store):
     created = hq.create_office("token-admin", OFFICE_REQUEST)
     allowed = [a for a in store.audits if a["result"] == "allowed"]
     assert len(allowed) == 1 and allowed[0]["resource_id"] == created["office_key"]
-    invitation = invite(hq, "token-dm")
+    invitation = invite(hq, "token-owner")
     assert store.audits[-1]["action"] == "invitation.create" and store.audits[-1]["resource_id"] == invitation["invitation_id"]
 
 
@@ -955,22 +1030,22 @@ ROLE_TOKENS = {
     "부서장": "token-dm",
     "오너": "token-owner",
 }
-# 층별 사무실 목록 조회: True = 200, False = 404(존재 숨김)
+# 층별 사무실 목록 조회: True = 200, False = 404(존재 숨김). 확정 정책: 1·2F 공용, 4·5F 오너 전용
 FLOOR_ACCESS = {
-    "일반 사용자(팀원)": {1: True, 2: False, 3: True, 4: False, 5: False},
+    "일반 사용자(팀원)": {1: True, 2: True, 3: True, 4: False, 5: False},
     "교육 참여자": {1: True, 2: True, 3: False, 4: False, 5: False},
-    "외부 방문자": {1: True, 2: False, 3: False, 4: False, 5: False},
-    "관리자": {1: True, 2: True, 3: True, 4: True, 5: False},
-    "부서장": {1: True, 2: False, 3: True, 4: True, 5: False},
+    "외부 방문자": {1: True, 2: True, 3: False, 4: False, 5: False},
+    "관리자": {1: True, 2: True, 3: False, 4: False, 5: False},  # 관리자 지위로는 3F에 못 들어간다 (P2)
+    "부서장": {1: True, 2: True, 3: True, 4: False, 5: False},
     "오너": {1: True, 2: True, 3: True, 4: True, 5: True},
 }
 # 사무실 상세: 200 / 403(층은 보이나 사무실 권한 없음) / 404(층 자체가 숨김)
 OFFICE_ACCESS = {
-    "일반 사용자(팀원)": {"welcome_lounge": 200, "course_room": 404, "dev_team": 200, "sales_team": 403, "management_hall": 404, "owner_room": 404},
+    "일반 사용자(팀원)": {"welcome_lounge": 200, "course_room": 200, "dev_team": 200, "sales_team": 403, "management_hall": 404, "owner_room": 404},
     "교육 참여자": {"welcome_lounge": 200, "course_room": 200, "dev_team": 404, "sales_team": 404, "management_hall": 404, "owner_room": 404},
-    "외부 방문자": {"welcome_lounge": 200, "course_room": 404, "dev_team": 404, "sales_team": 404, "management_hall": 404, "owner_room": 404},
-    "관리자": {"welcome_lounge": 200, "course_room": 200, "dev_team": 200, "sales_team": 200, "management_hall": 200, "owner_room": 404},
-    "부서장": {"welcome_lounge": 200, "course_room": 404, "dev_team": 200, "sales_team": 403, "management_hall": 200, "owner_room": 404},
+    "외부 방문자": {"welcome_lounge": 200, "course_room": 200, "dev_team": 404, "sales_team": 404, "management_hall": 404, "owner_room": 404},
+    "관리자": {"welcome_lounge": 200, "course_room": 200, "dev_team": 404, "sales_team": 404, "management_hall": 404, "owner_room": 404},
+    "부서장": {"welcome_lounge": 200, "course_room": 200, "dev_team": 200, "sales_team": 403, "management_hall": 404, "owner_room": 404},
     "오너": {"welcome_lounge": 200, "course_room": 200, "dev_team": 200, "sales_team": 200, "management_hall": 200, "owner_room": 200},
 }
 
@@ -1000,14 +1075,14 @@ def test_role_floor_and_office_matrix(hq, role):
         ("일반 사용자(팀원)", False, False, False),
         ("교육 참여자", False, False, False),
         ("외부 방문자", False, False, False),
-        ("관리자", True, True, False),
-        ("부서장", False, True, False),
+        ("관리자", False, False, False),  # 3F 사무실·구성원 관리는 오너만 (P1·P2)
+        ("부서장", False, False, False),
         ("오너", True, True, True),
     ],
 )
 def test_role_management_matrix(hq, role, can_manage_3f, can_invite_dev, can_view_audit):
     token = ROLE_TOKENS[role]
-    request = {**OFFICE_REQUEST, "office_key": f"room_{list(ROLE_TOKENS).index(role)}"}
+    request = {**OFFICE_REQUEST, "floor_number": 3, "office_type": "department", "office_key": f"room_{list(ROLE_TOKENS).index(role)}"}
     assert (status_of(lambda: hq.create_office(token, request)) == 200) is can_manage_3f
     assert (status_of(lambda: invite(hq, token)) == 200) is can_invite_dev
     assert (status_of(lambda: hq.list_audit_logs(token, 10)) == 200) is can_view_audit
@@ -1018,11 +1093,12 @@ def test_ai_agent_is_separate_principal_without_human_login(hq, store):
     store.grant("agent", "ai_agent", "office", office="sales_team", principal_type="agent", allowed_actions=["enter", "view"])
     store.tokens["token-agent"] = {"user_id": UUIDS["agent"], "email": None}  # 에이전트 UUID로 사람 로그인을 시도해도
     me = hq.get_me("token-agent")
-    assert me["status"] == "none" and me["accessible_floors"] == []  # user 주체로는 배정이 없어 모든 층 잠김
+    # user 주체로는 배정이 없어 공용 층(1·2F)만. 에이전트의 3F 배정은 물려받지 않는다
+    assert me["status"] == "none" and me["accessible_floors"] == [1, 2]
     with pytest.raises(AuthzNotFoundError):  # 사람 주체로는 3F가 숨겨져 사무실 존재도 알 수 없다
         hq.get_office("token-agent", "sales_team")
-    # 에이전트는 사무실 구성원 목록에 AI로 따로 표시된다
-    members = hq.get_office("token-admin", "sales_team")["members"]
+    # 에이전트는 사무실 구성원 목록에 AI로 따로 표시된다 (3F 배정 에이전트는 3F에 들어가지 못하지만 배정 기록은 보인다)
+    members = hq.get_office("token-owner", "sales_team")["members"]
     assert [m["principal_type"] for m in members] == ["agent"]
 
 
@@ -1098,3 +1174,207 @@ def test_suspended_or_revoked_owner_cannot_use_owner_apis(monkeypatch, store):
     client = TestClient(main_module.app, base_url="http://127.0.0.1:8080")
     store.profiles[UUIDS["owner"]]["status"] = "suspended"
     assert client.get("/admin", headers={"Authorization": "Bearer token-owner"}).status_code == 403
+
+
+# ---------------------------------------------------------------- 업무 역할 ≠ 권한 (확정 정책 2026-12-25)
+@pytest.mark.parametrize("token", ["token-admin", "token-dm", "token-tm", "token-guest"])
+@pytest.mark.parametrize("role", ["Architect", "DBA", "Developer", "Operator", "Publisher", None])
+def test_job_title_never_opens_owner_floors_or_owner_powers(hq, store, token, role):
+    before = hq.get_me(token)
+    hq.set_my_job_title(token, role)
+    after = hq.get_me(token)
+    assert after["job_title"] == role
+    assert after["accessible_floors"] == before["accessible_floors"]
+    assert 4 not in after["accessible_floors"] and 5 not in after["accessible_floors"]
+    assert after["roles"] == before["roles"] and after["can_access_admin"] is False
+    for floor_number in (4, 5):
+        with pytest.raises(AuthzNotFoundError):
+            hq.list_offices(token, floor_number)
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_audit_logs(token, 10)
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_members(token)
+
+
+def test_forged_role_fields_in_request_body_are_ignored(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    client = TestClient(app)
+    auth = {"Authorization": "Bearer token-admin"}
+    before = client.get("/hq/me", headers=auth).json()
+    # 업무 역할 요청에 권한 필드를 섞어 보내도 업무 역할만 바뀐다
+    forged = {"job_title": "DBA", "role_key": "owner", "accessible_floors": [4, 5], "is_owner": True, "user_id": UUIDS["owner"]}
+    assert client.put("/hq/me/job-title", headers=auth, json=forged).json() == {"job_title": "DBA"}
+    after = client.get("/hq/me", headers=auth).json()
+    assert after["accessible_floors"] == before["accessible_floors"] == [1, 2]  # 관리자 지위로는 3F가 열리지 않는다 (P2)
+    assert after["roles"] == before["roles"] and after["can_access_admin"] is False
+    # 목록에 없는 역할 값은 거부된다
+    assert client.put("/hq/me/job-title", headers=auth, json={"job_title": "Owner"}).status_code == 400
+    # 관리자 역할로 4·5층 API를 직접 불러도 막힌다
+    assert client.get("/hq/floors/4/offices", headers=auth).status_code == 404
+    assert client.get("/hq/floors/5/offices", headers=auth).status_code == 404
+    assert client.get("/hq/offices/management_hall", headers=auth).status_code == 404
+    assert client.get("/hq/audit-logs", headers=auth).status_code == 403
+    assert client.get("/hq/members", headers=auth).status_code == 403
+    assert client.post("/hq/floors/4/presence", headers=auth, json={"x": 100, "y": 100}).status_code == 404
+
+
+def test_second_floor_is_shared_for_every_signed_in_person(hq):
+    """2F(Education & Career Center)는 공용: 배정이 없어도 모든 공간이 열린다. 공개 필드만 내려가고 이메일은 없다."""
+    for token in ("token-stranger", "token-guest", "token-tm", "token-dm", "token-admin"):
+        listing = hq.list_offices(token, 2)
+        assert listing["items"] and all(not item["is_locked"] for item in listing["items"] if item["is_active"])
+        detail = hq.get_office(token, "course_room")
+        assert "email" not in str(detail)
+    # 공용 열람이 관리 권한을 주지는 않는다
+    assert hq.list_offices("token-stranger", 2)["can_manage"] is False
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_role_assignments("token-tm", "course_room")
+
+
+# ---------------------------------------------------------------- 3F 5인 경계 (2026-12-25, plan 2.1 P1·P2, 2.2 S-O4·S-O5)
+# 고정값: 3F 구성원은 dm·tl·tm 3명 (모두 dev_team). 오너는 3F 사무실 배정이 없다.
+def team_floor_members(store) -> set[str]:
+    ids = {o["id"] for o in store.offices.values() if o["floor_number"] == 3}
+    return {r["principal_id"] for r in store.assignments
+            if r["principal_type"] == "user" and r["scope_office_id"] in ids and not r["revoked_at"]}
+
+
+def add_person(store, name: str) -> str:
+    uid = f"00000000-0000-0000-0001-{len(store.profiles):012d}"
+    store.tokens[f"token-{name}"] = {"user_id": uid, "email": f"{name}@example.com"}
+    store.profiles[uid] = {"user_id": uid, "display_name": name, "job_title": None, "public_bio": None, "status": "active"}
+    return uid
+
+
+def test_fifth_team_member_is_rejected(hq, store):
+    # 4번째 구성원은 들어가고, 5번째(오너 포함 6번째 계정)는 거부된다
+    assign(hq, "token-owner", principal_id=UUIDS["edu"], role_key="team_member", scope_office_key="sales_team")
+    assert len(team_floor_members(store)) == 4
+    extra = add_person(store, "extra")
+    before = len(store.assignments)
+    with pytest.raises(AuthzConflictError):
+        assign(hq, "token-owner", principal_id=extra, role_key="team_member", scope_office_key="sales_team")
+    assert len(store.assignments) == before and len(team_floor_members(store)) == 4
+    # 이미 구성원인 사람에게 프로젝트 배정을 더 주는 것은 인원을 늘리지 않는다
+    store.offices["o-proj"] = {"id": "o-proj", "floor_number": 3, "office_key": "team_project", "name": "프로젝트", "office_type": "project",
+                               "capacity": 5, "guest_capacity": None, "is_active": True, "sort_order": 9}
+    assign(hq, "token-owner", principal_id=UUIDS["edu"], role_key="team_member", scope_office_key="team_project")
+    assert len(team_floor_members(store)) == 4
+
+
+def test_fifth_team_member_cannot_join_through_invitation(hq, store):
+    assign(hq, "token-owner", principal_id=UUIDS["edu"], role_key="team_member", scope_office_key="sales_team")
+    created = invite(hq, "token-owner", scope_office_key="sales_team")
+    with pytest.raises(AuthzConflictError):
+        hq.accept_invitation("token-newbie", created["invite_token"], "새 팀원")
+    # 거부되면 초대는 그대로 남는다 (사용 횟수 차감 없음)
+    assert store.invitations[created["invitation_id"]]["use_count"] == 0
+    assert UUIDS["newbie"] not in team_floor_members(store)
+
+
+def test_inactive_team_office_assignment_still_counts(hq, store):
+    # 비활성 사무실 배정도 3F 출입을 주므로 정원에 센다
+    store.grant("edu", "team_member", "office", office="old_team")
+    extra = add_person(store, "extra")
+    with pytest.raises(AuthzConflictError):
+        assign(hq, "token-owner", principal_id=extra, role_key="team_member", scope_office_key="sales_team")
+
+
+def test_duplicate_department_office_is_rejected(hq, store):
+    with pytest.raises(AuthzConflictError):
+        assign(hq, "token-owner", principal_id=UUIDS["tm"], role_key="team_member", scope_office_key="sales_team")
+    with pytest.raises(AuthzConflictError):  # 같은 사무실에 두 번째 배정도 거부
+        assign(hq, "token-owner", principal_id=UUIDS["tm"], role_key="team_leader", scope_office_key="dev_team")
+
+
+def test_agents_and_admins_get_no_team_floor_access_by_role(hq, store):
+    # 에이전트는 3F 범위 배정 자체가 거부된다
+    with pytest.raises(AuthzForbiddenError):
+        assign(hq, "token-owner", principal_type="agent", principal_id=UUIDS["agent"], role_key="ai_agent",
+               allowed_actions=["enter", "view"], scope_office_key="sales_team")
+    with pytest.raises(AuthzForbiddenError):
+        assign(hq, "token-owner", principal_type="agent", principal_id=UUIDS["agent"], role_key="ai_agent",
+               allowed_actions=["enter"], scope_type="floor", scope_floor=3, scope_office_key=None)
+    # 관리자는 관리자 지위로 3F에 못 들어가고, 오너가 사람 구성원으로 따로 승인해야만 들어간다
+    assert 3 not in hq.get_me("token-admin")["accessible_floors"]
+    assign(hq, "token-owner", principal_id=UUIDS["admin"], role_key="team_member", scope_office_key="sales_team")
+    assert 3 in hq.get_me("token-admin")["accessible_floors"]
+
+
+def test_job_title_and_display_name_never_grant_team_floor(hq, store):
+    hq.set_member_job_title("token-owner", UUIDS["edu"], "Architect")
+    store.profiles[UUIDS["edu"]]["display_name"] = "owner"
+    assert hq.get_me("token-edu")["accessible_floors"] == [1, 2]
+
+
+def test_concurrent_grants_cannot_exceed_limit_in_one_process(store):
+    """같은 프로세스 안의 동시 부여는 잠금으로 줄 세워 정원을 넘지 않는다.
+    서버 인스턴스가 여럿이면 이 잠금으로 막지 못한다 (DB 함수 잠금은 오너 승인 대기)."""
+    import threading
+    import time
+    people = [add_person(store, f"racer{n}") for n in range(4)]
+    read = store.list_office_assignments
+
+    def slow_read(office_ids):  # 실제 DB처럼 읽기와 저장 사이에 시간이 걸리게 해서 경쟁이 실제로 일어나게 한다
+        rows = read(office_ids)
+        time.sleep(0.05)
+        return rows
+
+    store.list_office_assignments = slow_read
+    barrier = threading.Barrier(len(people))
+    results: list[str] = []
+
+    def run(uid):
+        hq_local = HqInteractor(store, store, clock=lambda: NOW)
+        barrier.wait()
+        try:
+            assign(hq_local, "token-owner", principal_id=uid, role_key="team_member", scope_office_key="sales_team")
+            results.append("ok")
+        except AuthzConflictError:
+            results.append("full")
+
+    threads = [threading.Thread(target=run, args=(uid,)) for uid in people]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results.count("ok") == 1 and results.count("full") == 3
+    assert len(team_floor_members(store)) == 4
+
+
+def test_remove_from_team_floor_revokes_all_team_floor_access_and_keeps_history(hq, store):
+    store.offices["o-proj"] = {"id": "o-proj", "floor_number": 3, "office_key": "team_project", "name": "프로젝트", "office_type": "project",
+                               "capacity": 5, "guest_capacity": None, "is_active": True, "sort_order": 9}
+    store.assignments.append({"id": store.next_id("ra"), "principal_type": "user", "principal_id": UUIDS["tm"], "role_key": "team_member",
+                              "scope_type": "office", "scope_floor": None, "scope_office_id": "o-proj", "allowed_actions": None,
+                              "starts_at": None, "expires_at": None, "revoked_at": None})
+    store.grant("tm", "external_guest", "office", office="welcome_lounge")  # 다른 층 권한
+    audits_before = list(store.audits)
+    result = hq.remove_from_team_floor("token-owner", UUIDS["tm"])
+    assert result == {"revoked_count": 2}
+    assert UUIDS["tm"] not in team_floor_members(store)
+    me = hq.get_me("token-tm")
+    assert 3 not in me["accessible_floors"]
+    assert [r["role_key"] for r in me["roles"]] == ["external_guest"]  # 1F 배정은 그대로
+    # 감사 로그는 지우지 않고 회수 기록만 더한다
+    assert store.audits[:len(audits_before)] == audits_before
+    removed = [a for a in store.audits[len(audits_before):] if a["action"] == "role.revoke"]
+    assert len(removed) == 2 and all(a["detail"]["reason"] == "team_floor.remove" for a in removed)
+    with pytest.raises(AuthzNotFoundError):  # 다시 실행하면 남은 배정이 없다
+        hq.remove_from_team_floor("token-owner", UUIDS["tm"])
+
+
+@pytest.mark.parametrize("token", ["token-admin", "token-dm", "token-tl", "token-tm"])
+def test_only_owner_removes_from_team_floor(hq, store, token):
+    with pytest.raises(AuthzForbiddenError):
+        hq.remove_from_team_floor(token, UUIDS["tm"])
+    assert UUIDS["tm"] in team_floor_members(store)
+    assert store.audits[-1]["action"] == "team_floor.remove" and store.audits[-1]["result"] == "denied"
+
+
+def test_owner_cannot_remove_self_from_team_floor(hq):
+    with pytest.raises(AuthzValidationError):
+        hq.remove_from_team_floor("token-owner", UUIDS["owner"])

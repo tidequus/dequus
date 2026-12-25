@@ -57,8 +57,8 @@ export function MyCharacterButton({ me, onChange }: MyCharacterButtonProps) {
             <DialogTitle>{firstVisit && needsSetup ? "본사에서 쓸 이름과 캐릭터를 정해 주세요" : "내 캐릭터"}</DialogTitle>
             <DialogDescription className="break-keep">
               {isOwner
-                ? "오너의 이름표는 용이로 고정되어 있습니다. 담당 역할만 바꿀 수 있어요."
-                : "다른 회원에게는 실명 대신 이 이름표와 담당 역할이 보여요. 저장하면 바로 방에 반영됩니다."}
+                ? "오너의 이름표는 용이로 고정되어 있습니다. 업무 역할만 바꿀 수 있어요."
+                : "다른 회원에게는 실명 대신 이 이름표와 업무 역할이 보여요. 저장하면 바로 방에 반영됩니다."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
