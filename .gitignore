@@ -95,3 +95,7 @@ design/characters/simplified/04_simplified_reference.png
 /TIDEQUUS_ClaudeCode_통합개발패키지_*.md
 design/hq/prod-snapshot-*.json
 /hq-floors.zip
+
+# 내부 개발자료는 공개 저장소에 올리지 않는다 (PRIVATE_LOCAL_ONLY)
+design/
+docs/
