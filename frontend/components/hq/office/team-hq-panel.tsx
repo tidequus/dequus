@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { DoorOpen, FileUp, Lock, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,8 +13,10 @@ const CHAT_MAX_LENGTH = 300;
 
 /** 3층 Team Headquarters 상태: 내 사무실과 사무실 다섯 곳 (이름은 오너가 만든 사무실 이름, 들어갈 수 있는지는 서버 판정) */
 export function TeamHqStatus({ sync }: { sync: OfficeSyncState }) {
-  const status = sync.revoked
-    ? "3층 권한을 다시 확인하지 못해 연결이 끊겼습니다. 권한이 있다면 페이지를 새로고침해 주세요."
+  const status = sync.sessionExpired
+    ? "로그인이 만료되어 연결이 끊겼습니다. 다시 로그인해 주세요."
+    : sync.revoked
+    ? "3층 접근 권한이 회수되어 연결이 끊겼습니다. 권한이 다시 주어지면 페이지를 새로고침해 주세요."
     : !sync.connected
     ? "Team Headquarters에 연결하는 중입니다…"
     : sync.homeRoom !== null
@@ -23,6 +26,11 @@ export function TeamHqStatus({ sync }: { sync: OfficeSyncState }) {
     <section aria-label="3층 사무실 안내" className="space-y-2 rounded-2xl border border-border bg-card/85 px-4 py-3">
       <p role="status" className="text-sm font-semibold">
         {status}
+        {sync.sessionExpired && (
+          <Link href="/login?next=/hq/3" className="ml-2 underline">
+            로그인
+          </Link>
+        )}
         {sync.inMeeting && <span className="ml-2 rounded-full bg-[#dfe6f2] px-2 py-0.5 text-xs font-bold text-[#3d4f73]">회의실 안</span>}
       </p>
       {sync.rooms.length > 0 && (

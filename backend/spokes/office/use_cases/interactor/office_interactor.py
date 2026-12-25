@@ -13,20 +13,26 @@ from ..ports.office_state_port import OfficeStatePort
 try:
     from shared.authz.domain.entities.authz_entity import AuthzEntity, OfficeRef
     from shared.authz.domain.entities.authz_error import (
+        AuthzAuthError,
+        AuthzConfigError,
         AuthzConflictError,
         AuthzError,
         AuthzForbiddenError,
         AuthzNotFoundError,
+        AuthzStoreError,
         AuthzValidationError,
     )
     from shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
 except ImportError:
     from backend.shared.authz.domain.entities.authz_entity import AuthzEntity, OfficeRef
     from backend.shared.authz.domain.entities.authz_error import (
+        AuthzAuthError,
+        AuthzConfigError,
         AuthzConflictError,
         AuthzError,
         AuthzForbiddenError,
         AuthzNotFoundError,
+        AuthzStoreError,
         AuthzValidationError,
     )
     from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
@@ -35,7 +41,16 @@ NOT_FOUND = "요청한 공간을 찾을 수 없습니다."
 
 
 class OfficeAccessRevokedError(AuthzForbiddenError):
-    """연결 중 다시 확인한 권한이 없거나 확인할 수 없음. 라우터는 이 오류를 받으면 소켓을 닫는다 (fail-closed)."""
+    """연결 중 다시 확인한 권한이 없거나 확인할 수 없음. 라우터는 이 오류를 받으면 소켓을 닫는다 (fail-closed).
+    이 클래스 자체는 권한 회수. 아래 두 하위 클래스로 세션 만료와 확인 실패를 구분한다 (닫을 때 이유만 다르다)."""
+
+
+class OfficeSessionExpiredError(OfficeAccessRevokedError):
+    """로그인(토큰)이 만료되었거나 유효하지 않음. 권한 회수가 아니므로 다시 로그인하라고 안내한다."""
+
+
+class OfficeAccessCheckFailedError(OfficeAccessRevokedError):
+    """네트워크·데이터 서버·내부 오류로 권한을 확인하지 못함. 허용하지 않고 닫되 권한 회수로 표시하지 않는다."""
 
 
 def utc_now() -> datetime:
@@ -150,7 +165,8 @@ class OfficeInteractor:
 
     def revalidate(self, floor_number: int, member: dict) -> None:
         """연결 중 권한 다시 확인 (저장소를 부르므로 동기 함수). 토큰·계정 상태·층 권한을 매번 새로 읽는다.
-        권한이 없거나, 토큰이 만료됐거나, 확인 자체가 실패하면 OfficeAccessRevokedError (fail-closed).
+        권한이 없으면 OfficeAccessRevokedError, 토큰이 만료됐으면 OfficeSessionExpiredError,
+        확인 자체가 실패하면 OfficeAccessCheckFailedError (모두 fail-closed: 연결을 닫는다).
         3층은 들어갈 수 있는 방을 새로 계산해 member에 반영한다."""
         try:
             principal = self.authz.authenticate(self.access_token)
@@ -163,10 +179,14 @@ class OfficeInteractor:
                 and self.authz.can_enter_floor(principal, floor_number, now)
             )
             rooms = self._team_rooms(principal, self.authz.is_owner(principal, now), now) if allowed and floor_number == O.ZONED_FLOOR else None
+        except AuthzAuthError as error:  # 토큰 만료·무효: 권한이 바뀐 것이 아니라 다시 로그인해야 한다
+            raise OfficeSessionExpiredError("로그인이 만료되어 연결을 끊습니다. 다시 로그인해 주세요.") from error
+        except (AuthzStoreError, AuthzConfigError) as error:  # 데이터 서버 연결·응답·설정 문제: 확인 실패
+            raise OfficeAccessCheckFailedError("권한을 확인하지 못해 연결을 끊습니다. 잠시 후 다시 들어와 주세요.") from error
         except AuthzError as error:
             raise OfficeAccessRevokedError("권한이 바뀌어 연결을 끊습니다. 다시 들어와 주세요.") from error
         except Exception as error:  # 권한을 확인할 수 없으면 허용하지 않는다
-            raise OfficeAccessRevokedError("권한을 확인하지 못해 연결을 끊습니다. 잠시 후 다시 들어와 주세요.") from error
+            raise OfficeAccessCheckFailedError("권한을 확인하지 못해 연결을 끊습니다. 잠시 후 다시 들어와 주세요.") from error
         if not allowed:
             raise OfficeAccessRevokedError("이 층에 들어올 권한이 없어져 연결을 끊습니다.")
         if rooms is not None:
