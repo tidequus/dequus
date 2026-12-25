@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from backend.shared.authz.domain.entities.authz_error import AuthzAuthError
+from backend.shared.authz.domain.entities.authz_error import AuthzAuthError, AuthzStoreError
 from backend.spokes.office.adapter.inbound.api.v1.router import office_router as module
 from backend.spokes.office.adapter.outbound.messaging.memory_office_broadcast import MemoryOfficeBroadcast
 from backend.spokes.office.adapter.outbound.repositories.memory_office_state_repository import MemoryOfficeStateRepository
@@ -23,6 +23,8 @@ ROOM_KEYS = tuple(f"hq3_room_{n}" for n in range(1, 6))
 # 연결 중 권한 회수·확인 실패를 흉내 낸다 (fixture가 테스트마다 비운다)
 REVOKED: set[str] = set()
 AUTH_DOWN: list[bool] = []
+EXPIRED: set[str] = set()  # 토큰이 만료된 사용자 (Supabase가 401을 돌려준 것과 같다)
+STORE_DOWN: list[bool] = []  # 데이터 서버에 연결하지 못함 (네트워크 오류: AuthzStoreError)
 # user-1은 오너, user-2~4는 자기 방(2~4번 사무실)에 배정, user-5~9는 배정이 없다
 SCOPES = {"user-2": "office-2", "user-3": "office-3", "user-4": "office-4"}
 OWNER = "token-1"
@@ -50,7 +52,9 @@ class FakeAuthz:
     def authenticate(self, token):
         if AUTH_DOWN:
             raise RuntimeError("Supabase 연결 실패")
-        if not token.startswith("token-"):
+        if STORE_DOWN:
+            raise AuthzStoreError("데이터 서버에 연결할 수 없습니다.")
+        if not token.startswith("token-") or token.replace("token", "user") in EXPIRED:
             raise AuthzAuthError("로그인이 만료되었거나 유효하지 않습니다.")
         user_id = token.replace("token", "user")
         scope = SCOPES.get(user_id)
@@ -96,11 +100,11 @@ class FakeRepository(OfficeRepositoryPort):
 
 @pytest.fixture
 def repository():
-    REVOKED.clear()
-    AUTH_DOWN.clear()
+    for flags in (REVOKED, AUTH_DOWN, EXPIRED, STORE_DOWN):
+        flags.clear()
     yield FakeRepository()
-    REVOKED.clear()
-    AUTH_DOWN.clear()
+    for flags in (REVOKED, AUTH_DOWN, EXPIRED, STORE_DOWN):
+        flags.clear()
 
 
 @pytest.fixture
@@ -405,6 +409,13 @@ def assert_closed_for_revocation(socket):
     assert (closed.value.code, closed.value.reason) == (1008, "access_revoked")
 
 
+def assert_closed(socket, code: int, reason: str):
+    with pytest.raises(WebSocketDisconnect) as closed:
+        for _ in range(60):
+            socket.receive_json()
+    assert (closed.value.code, closed.value.reason) == (code, reason)
+
+
 def test_chat_after_revocation_closes_socket_and_reconnect_is_refused(client):
     with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
         a.receive_json()
@@ -460,7 +471,7 @@ def test_authorization_check_failure_closes_socket(client):
         a.receive_json()
         AUTH_DOWN.append(True)
         a.send_json({"type": "chat", "channel": "team", "body": "x"})
-        assert_closed_for_revocation(a)
+        assert_closed(a, 1011, "access_check_failed")
 
 
 def test_losing_own_office_keeps_floor_but_blocks_that_room(client, monkeypatch):
@@ -557,8 +568,8 @@ def test_idle_revoked_member_gets_no_more_chat_broadcasts(watch_client):
 def test_idle_check_failure_closes_socket(watch_client):
     with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
         a.receive_json()
-        AUTH_DOWN.append(True)  # 권한을 확인할 수 없음 (저장소 오류): fail-closed
-        assert_closed_for_revocation(a)
+        AUTH_DOWN.append(True)  # 권한을 확인할 수 없음 (내부 오류): fail-closed, 회수로 표시하지 않는다
+        assert_closed(a, 1011, "access_check_failed")
 
 
 def test_revoked_member_seat_and_meeting_state_are_released(watch_client):
@@ -608,3 +619,100 @@ def test_no_periodic_check_remains_after_connection_ends(watch_client, revoke):
     time.sleep(WATCH_SECONDS * 8)
     assert CHECKS.count("user-2") == count  # 연결이 끝난 뒤에는 재확인이 더 일어나지 않는다
     assert watch_client.broadcast.subscribers == {} and watch_client.state.rooms.get(3, {}) == {}
+
+
+# ---------------------------------------------------------------- 세션 만료와 권한 회수 구분 (W1)
+def test_expired_session_closes_idle_connection_as_session_expired(watch_client):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        EXPIRED.add("user-2")  # 메시지를 보내지 않는 연결: 주기 재확인이 만료를 찾는다
+        assert_closed(a, 1008, "session_expired")
+    assert watch_client.broadcast.subscribers == {} and watch_client.state.rooms.get(3, {}) == {}
+
+
+def test_expired_session_on_action_closes_as_session_expired_and_message_is_not_delivered(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-3")) as watcher:
+        watcher.receive_json()
+        with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+            a.receive_json()
+            EXPIRED.add("user-2")
+            a.send_json({"type": "chat", "channel": "team", "body": "만료 후 메시지"})
+            assert_closed(a, 1008, "session_expired")
+        watcher.send_json({"type": "chat", "channel": "team", "body": "확인"})
+        assert receive_until(watcher, "chat")["message"]["body"] == "확인"  # 만료 후 메시지는 전달되지 않았다
+
+
+def test_expired_session_gets_no_protected_data(watch_client):
+    """만료되면 닫히고, 같은 만료 토큰으로는 다시 들어와도 첫 상태(보호된 데이터)를 받지 못한다."""
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-3")) as watcher:
+        watcher.receive_json()
+        with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+            a.receive_json()
+            EXPIRED.add("user-2")
+            assert_closed(a, 1008, "session_expired")
+        assert len(watch_client.broadcast.subscribers) == 1  # 만료된 연결의 구독이 사라졌다
+        watcher.send_json({"type": "chat", "channel": "team", "body": "만료 후"})
+        assert receive_until(watcher, "chat")["message"]["body"] == "만료 후"
+    with pytest.raises(WebSocketDisconnect):
+        with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as again:
+            again.receive_json()
+
+
+def test_revocation_is_still_access_revoked(watch_client):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        REVOKED.add("user-2")
+        assert_closed(a, 1008, "access_revoked")
+
+
+def test_new_login_does_not_restore_revoked_access(client):
+    """재연결 차단은 서버가 한다: 회수된 사람은 새로 로그인(만료되지 않은 토큰)해도 연결할 때 다시 거부된다."""
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        REVOKED.add("user-2")
+        EXPIRED.add("user-2")  # 회수와 만료가 함께 있어도
+        a.send_json({"type": "chat", "channel": "team", "body": "x"})
+        assert_closed(a, 1008, "session_expired")
+    EXPIRED.discard("user-2")  # 다시 로그인했다
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(OFFICE, headers=headers("token-2")) as again:
+            again.receive_json()
+
+
+@pytest.mark.parametrize("failure", [STORE_DOWN, AUTH_DOWN], ids=["network", "internal"])
+def test_check_failure_is_not_reported_as_revocation_or_expiry(watch_client, failure):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        failure.append(True)
+        assert_closed(a, 1011, "access_check_failed")
+    assert watch_client.broadcast.subscribers == {} and watch_client.state.rooms.get(3, {}) == {}
+    failure.clear()  # 서버가 회복되면 권한이 그대로인 사람은 다시 들어올 수 있다 (처음부터 다시 확인)
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as again:
+        assert again.receive_json()["type"] == "snapshot"
+
+
+def test_member_with_valid_session_stays_connected_while_others_expire(watch_client):
+    client = watch_client.client
+    with client.websocket_connect(OFFICE, headers=headers("token-3")) as member, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as expired:
+        member.receive_json()
+        expired.receive_json()
+        EXPIRED.add("user-2")
+        assert_closed(expired, 1008, "session_expired")
+        time.sleep(WATCH_SECONDS * 4)
+        member.send_json({"type": "chat", "channel": "team", "body": "아직 연결됨"})
+        assert receive_until(member, "chat")["message"]["body"] == "아직 연결됨"
+
+
+@pytest.mark.parametrize(("error", "expected"), [
+    ("expired", (1008, "session_expired")),
+    ("revoked", (1008, "access_revoked")),
+    ("check_failed", (1011, "access_check_failed")),
+    ("unknown", (1011, "access_check_failed")),
+    ("none", (1011, "access_check_failed")),
+])
+def test_close_reason_mapping(error, expected):
+    from backend.spokes.office.use_cases.interactor import office_interactor as oi
+    errors = {"expired": oi.OfficeSessionExpiredError("x"), "revoked": oi.OfficeAccessRevokedError("x"),
+              "check_failed": oi.OfficeAccessCheckFailedError("x"), "unknown": RuntimeError("x"), "none": None}
+    assert module.closing_for(errors[error]) == expected

@@ -12,7 +12,12 @@ from ....websocket.office_connection_manager import OfficeConnectionManager
 from ......adapter.outbound.messaging.memory_office_broadcast import MemoryOfficeBroadcast
 from ......adapter.outbound.repositories.memory_office_state_repository import MemoryOfficeStateRepository
 from ......adapter.outbound.repositories.supabase_office_repository import SupabaseOfficeRepository
-from ......use_cases.interactor.office_interactor import OfficeAccessRevokedError, OfficeInteractor
+from ......use_cases.interactor.office_interactor import (
+    OfficeAccessCheckFailedError,
+    OfficeAccessRevokedError,
+    OfficeInteractor,
+    OfficeSessionExpiredError,
+)
 
 try:
     from shared.authz.adapter.inbound.api.v1.router.authz_router import SESSION_COOKIE, TRUSTED_ORIGINS
@@ -28,7 +33,19 @@ except ImportError:
 # 라우터는 연결 수락·거절, 입력 검증, 유스케이스 호출, 결과 전달만 한다.
 router = APIRouter()
 REJECT = 1008  # 수락 전에 닫으면 브라우저에는 연결 실패(HTTP 403)로 보인다
-REVOKED_REASON = "access_revoked"  # 연결 중 권한을 다시 확인하지 못해 닫을 때의 이유 (화면은 다시 연결하지 않는다)
+REVOKED_REASON = "access_revoked"  # 연결 중 권한이 회수되어 닫을 때의 이유 (화면은 다시 연결하지 않는다)
+EXPIRED_REASON = "session_expired"  # 로그인이 만료되어 닫을 때 (화면은 다시 연결하지 않고 다시 로그인하라고 안내한다)
+CHECK_FAILED = 1011  # 권한을 확인하지 못해 닫을 때 (서버 쪽 문제: 정책 위반 1008이 아니다)
+CHECK_FAILED_REASON = "access_check_failed"  # 화면은 평소처럼 다시 연결하고, 다시 연결할 때 권한을 처음부터 확인한다
+
+
+def closing_for(error: BaseException | None) -> tuple[int, str]:
+    """연결 중 확인이 실패한 이유를 닫는 코드·이유로 바꾼다. 알 수 없는 실패는 확인 실패로 닫는다 (허용하지 않음)."""
+    if isinstance(error, OfficeSessionExpiredError):
+        return REJECT, EXPIRED_REASON
+    if isinstance(error, OfficeAccessRevokedError) and not isinstance(error, OfficeAccessCheckFailedError):
+        return REJECT, REVOKED_REASON
+    return CHECK_FAILED, CHECK_FAILED_REASON
 
 # 서버 하나 기준 상태와 알림 (Redis로 바꿀 때는 이 두 줄의 어댑터만 바꾼다)
 state = MemoryOfficeStateRepository()
@@ -64,15 +81,15 @@ async def office_socket(websocket: WebSocket, floor_number: int):
     # 메시지가 없어도 권한을 주기적으로 다시 확인한다 (R-56). 회수·확인 실패면 이 작업이 오류로 끝나고 연결을 닫는다
     watcher = asyncio.create_task(use_case.watch_access(floor_number, member))
     receiver: asyncio.Task | None = None
-    revoked = False
+    closing: tuple[int, str] | None = None
     try:
         while True:
             # 메시지 받기·보내기 끝남·권한 회수 중 먼저 일어난 것을 처리한다 (받기에 시간 제한을 두지 않아 가만히 있는 정상 연결은 끊지 않는다)
             receiver = asyncio.create_task(websocket.receive_text())
             done, _ = await asyncio.wait({receiver, writer, watcher}, return_when=asyncio.FIRST_COMPLETED)
             if watcher in done:
-                watcher.exception()  # 오류를 꺼내 둔다 (끝났다는 것 자체가 회수 또는 확인 실패: fail-closed)
-                revoked = True
+                # 끝났다는 것 자체가 회수·만료·확인 실패다 (fail-closed). 오류 종류로 닫는 이유만 고른다
+                closing = closing_for(watcher.exception())
                 break
             if receiver not in done:
                 break
@@ -91,8 +108,8 @@ async def office_socket(websocket: WebSocket, floor_number: int):
                     await use_case.stand(floor_number, member)
             except (ValueError, ValidationError):
                 connection.push(OfficePresenter.error("잘못된 메시지 형식입니다."))
-            except OfficeAccessRevokedError:
-                revoked = True
+            except OfficeAccessRevokedError as error:
+                closing = closing_for(error)
                 break
             except AuthzError as error:
                 connection.push(OfficePresenter.error(str(error)))
@@ -110,6 +127,6 @@ async def office_socket(websocket: WebSocket, floor_number: int):
             if task is not None:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
-        if revoked:
+        if closing is not None:
             with contextlib.suppress(Exception):
-                await websocket.close(code=REJECT, reason=REVOKED_REASON)
+                await websocket.close(code=closing[0], reason=closing[1])

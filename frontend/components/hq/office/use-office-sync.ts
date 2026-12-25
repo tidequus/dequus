@@ -13,9 +13,11 @@ const RETRY_MAX_MS = 10_000;
 const NOTICE_MS = 3_000;
 /** 채팅을 화면에 남기는 개수 (서버도 최근 50개만 둔다) */
 const CHAT_LIMIT = 50;
-/** 연결 중 서버가 권한을 다시 확인하지 못해 닫았을 때 (backend office_router REJECT·REVOKED_REASON과 같아야 한다) */
+/** 연결 중 서버가 권한 회수·로그인 만료로 닫았을 때 (backend office_router REJECT·REVOKED_REASON·EXPIRED_REASON과 같아야 한다).
+ * 권한 확인 실패(1011 access_check_failed)와 그 밖의 끊김은 평소처럼 다시 연결한다: 다시 연결할 때 서버가 권한을 처음부터 확인한다 */
 const REVOKED_CODE = 1008;
 const REVOKED_REASON = "access_revoked";
+const SESSION_EXPIRED_REASON = "session_expired";
 
 export interface OfficeSyncState {
   /** 방 그림이 준비되면 HqOfficeRoom이 부른다 */
@@ -24,8 +26,10 @@ export interface OfficeSyncState {
   onSeat: (seatIndex: number) => void;
   /** 서버가 처음 상태를 보냈는가 (연결됨) */
   connected: boolean;
-  /** 연결 중 권한이 회수되었거나 확인되지 않아 서버가 끊었는가. 이때는 다시 연결하지 않는다 */
+  /** 연결 중 권한이 회수되어 서버가 끊었는가. 이때는 다시 연결하지 않는다 */
   revoked: boolean;
+  /** 연결 중 로그인이 만료되어 서버가 끊었는가. 다시 연결하지 않고 다시 로그인하라고 안내한다 */
+  sessionExpired: boolean;
   /** 3층 내 사무실 방 번호. 배정이 없으면 null */
   homeRoom: number | null;
   /** 3층 개인 사무실 5개 (이름·들어갈 수 있는가) */
@@ -63,6 +67,7 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
   const seatsRef = useRef<{ mine: number | null; taken: Map<number, string> }>({ mine: null, taken: new Map() });
   const [connected, setConnected] = useState(false);
   const [revoked, setRevoked] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [homeRoom, setHomeRoom] = useState<number | null>(null);
   const [rooms, setRooms] = useState<OfficeRoom[]>([]);
   const [teamChats, setTeamChats] = useState<OfficeChat[]>([]);
@@ -245,6 +250,10 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
           setRevoked(true);
           return;
         }
+        if (event.code === REVOKED_CODE && event.reason === SESSION_EXPIRED_REASON) {
+          setSessionExpired(true);
+          return;
+        }
         retryTimer = window.setTimeout(connect, Math.min(RETRY_MAX_MS, 1000 * 2 ** retry));
         retry += 1;
       };
@@ -283,5 +292,5 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
   }, [enabled, floor, apply]);
 
   const meetingNames = meetingIds.map((id) => names[id] ?? "접속자");
-  return { onReady, onSeat, connected, revoked, homeRoom, rooms, teamChats, meetingChats, inMeeting, meetingNames, notice, sendChat };
+  return { onReady, onSeat, connected, revoked, sessionExpired, homeRoom, rooms, teamChats, meetingChats, inMeeting, meetingNames, notice, sendChat };
 }
