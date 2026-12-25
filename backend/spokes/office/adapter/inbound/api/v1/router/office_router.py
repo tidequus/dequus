@@ -61,10 +61,23 @@ async def office_socket(websocket: WebSocket, floor_number: int):
     member = entered["member"]
     connection.push(OfficePresenter.snapshot(entered))
     writer = asyncio.create_task(connection.run_writer())
+    # 메시지가 없어도 권한을 주기적으로 다시 확인한다 (R-56). 회수·확인 실패면 이 작업이 오류로 끝나고 연결을 닫는다
+    watcher = asyncio.create_task(use_case.watch_access(floor_number, member))
+    receiver: asyncio.Task | None = None
     revoked = False
     try:
-        while not writer.done():
-            raw = await websocket.receive_text()
+        while True:
+            # 메시지 받기·보내기 끝남·권한 회수 중 먼저 일어난 것을 처리한다 (받기에 시간 제한을 두지 않아 가만히 있는 정상 연결은 끊지 않는다)
+            receiver = asyncio.create_task(websocket.receive_text())
+            done, _ = await asyncio.wait({receiver, writer, watcher}, return_when=asyncio.FIRST_COMPLETED)
+            if watcher in done:
+                watcher.exception()  # 오류를 꺼내 둔다 (끝났다는 것 자체가 회수 또는 확인 실패: fail-closed)
+                revoked = True
+                break
+            if receiver not in done:
+                break
+            raw = receiver.result()
+            receiver = None
             try:
                 message = OfficeClientMessage.validate_python(json.loads(raw))
                 if isinstance(message, OfficeMoveMessage):
@@ -88,10 +101,15 @@ async def office_socket(websocket: WebSocket, floor_number: int):
     finally:
         use_case.unsubscribe(subscription_id)
         await use_case.leave(floor_number, member)
-        writer.cancel()
+        # 주기 재확인·받기·보내기 작업을 모두 멈춘다: 연결이 끝난 뒤 남아 도는 작업이 없게 한다
+        for task in (watcher, receiver, writer):
+            if task is not None:
+                task.cancel()
         # 연결이 이미 끊겨 writer가 보내다 실패한 경우도 여기서 정리만 한다 (상태는 위에서 이미 비웠다)
-        with contextlib.suppress(asyncio.CancelledError, Exception):
-            await writer
+        for task in (watcher, receiver, writer):
+            if task is not None:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
         if revoked:
             with contextlib.suppress(Exception):
                 await websocket.close(code=REJECT, reason=REVOKED_REASON)

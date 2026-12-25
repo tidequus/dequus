@@ -6,6 +6,10 @@ class OfficeConstants:
     ROOM_HEIGHT = 1200
     # 이동은 화면이 초당 10번 보낸다. 그보다 훨씬 잦은 요청(초당 20번 초과)은 버린다.
     MIN_MOVE_INTERVAL_SECONDS = 0.05
+    # 연결 중 권한 주기 재확인 (R-56): 메시지가 없는 연결도 이 간격마다 토큰·계정 상태·층 권한을 다시 읽는다.
+    # 3층(최대 5명, 민감)은 30초, 다른 층은 DB 조회를 줄이려고 60초. 그 사이 다른 동작으로 이미 확인했으면 건너뛴다
+    REVALIDATE_SECONDS_TEAM_FLOOR = 30
+    REVALIDATE_SECONDS = 60
     OWNER_TAG_NAME = "용이"
     UNNAMED = "회원"
 
