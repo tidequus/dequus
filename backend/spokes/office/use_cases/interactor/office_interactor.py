@@ -67,6 +67,7 @@ class OfficeInteractor:
         authz: AuthzInteractor,
         clock: Callable[[], datetime] = utc_now,
         monotonic: Callable[[], float] = time.monotonic,
+        revalidate_seconds: float | None = None,
     ):
         self.repository = repository
         self.state = state
@@ -84,6 +85,10 @@ class OfficeInteractor:
         self.access_token = ""
         # 마지막으로 받아들인 위치의 구역 ("room:n" / "meeting" / "corridor"). 구역이 바뀔 때 권한을 다시 확인한다
         self.zone: str | None = None
+        # 주기 재확인 간격 (None이면 층별 기본값). 재확인은 한 번에 하나만 돌고, 마지막으로 확인한 시각(이벤트 루프 시계)을 남긴다
+        self.revalidate_seconds = revalidate_seconds
+        self.revalidate_lock = asyncio.Lock()
+        self.last_revalidated_at: float | None = None
 
     # ------------------------------------------------------------ 입장
     def authorize(self, access_token: str, floor_number: int) -> dict:
@@ -167,6 +172,32 @@ class OfficeInteractor:
         if rooms is not None:
             member.update(rooms)
 
+    def revalidate_interval(self, floor_number: int) -> float:
+        if self.revalidate_seconds is not None:
+            return self.revalidate_seconds
+        return O.REVALIDATE_SECONDS_TEAM_FLOOR if floor_number == O.ZONED_FLOOR else O.REVALIDATE_SECONDS
+
+    async def _recheck(self, floor_number: int, member: dict) -> None:
+        """revalidate를 이벤트 루프 밖에서 실행한다. 동작 때 확인과 주기 확인이 겹쳐 돌지 않게 한 번에 하나만."""
+        async with self.revalidate_lock:
+            await asyncio.to_thread(self.revalidate, floor_number, member)
+            self.last_revalidated_at = asyncio.get_running_loop().time()
+
+    async def watch_access(self, floor_number: int, member: dict) -> None:
+        """연결이 살아 있는 동안 권한을 주기적으로 다시 확인한다 (R-56: 메시지가 없는 연결도 포함).
+        끝나지 않고, 권한이 없거나 확인할 수 없으면 OfficeAccessRevokedError로 끝난다. 라우터가 연결을 닫으며 취소한다.
+        그 사이 채팅·앉기·구역 이동으로 이미 확인했으면 그 시각부터 다시 센다 (불필요한 DB 조회를 줄인다)."""
+        loop = asyncio.get_running_loop()
+        while True:
+            interval = self.revalidate_interval(floor_number)
+            last = self.last_revalidated_at if self.last_revalidated_at is not None else loop.time()
+            self.last_revalidated_at = last
+            remaining = interval - (loop.time() - last)
+            if remaining > 0:
+                await asyncio.sleep(remaining)
+                continue
+            await self._recheck(floor_number, member)
+
     def subscribe(self, floor_number: int, handler: Callable[[dict], None]) -> str:
         """이 연결이 받을 알림을 구독한다. 회의실 채팅은 회의실 안에 있을 때만 넘긴다."""
         def deliver(event: dict) -> None:
@@ -188,6 +219,8 @@ class OfficeInteractor:
         """접속을 등록하고 처음 보낼 전체 상태를 돌려준다.
         {"member", "members", "home_room", "areas", "start", "rooms", "chats", "meeting_members"} — 자리는 첫 위치를 받을 때 알린다."""
         member = await self.state.add_connection(floor_number, member)
+        # authorize가 방금 권한을 확인했다: 주기 재확인은 여기서부터 센다
+        self.last_revalidated_at = asyncio.get_running_loop().time()
         zoned = floor_number == O.ZONED_FLOOR
         home = member.get("home_room")
         start = (O.ROOM_STARTS[home] if home else O.CORRIDOR_START) if zoned else None
@@ -236,7 +269,7 @@ class OfficeInteractor:
         if floor_number == O.ZONED_FLOOR:
             zone = self._zone(x, y)
             if self.zone is not None and zone != self.zone and zone != "corridor":
-                await asyncio.to_thread(self.revalidate, floor_number, member)
+                await self._recheck(floor_number, member)
         await self._check_position(floor_number, member, x, y)
         if floor_number == O.ZONED_FLOOR:
             self.zone = zone
@@ -277,7 +310,7 @@ class OfficeInteractor:
         if not 0 <= seat < len(O.SEAT_ROOMS):
             raise AuthzValidationError("없는 의자입니다.")
         room = O.SEAT_ROOMS[seat]
-        await asyncio.to_thread(self.revalidate, floor_number, member)
+        await self._recheck(floor_number, member)
         if room != O.MEETING_ROOM and room not in member.get("allowed_rooms", []):
             raise AuthzForbiddenError("다른 사람의 사무실 의자에는 앉을 수 없습니다.")
         if not await self.state.take_seat(floor_number, member["user_id"], seat):
@@ -302,7 +335,7 @@ class OfficeInteractor:
         if self.last_chat_at is not None and now - self.last_chat_at < O.MIN_CHAT_INTERVAL_SECONDS:
             raise AuthzValidationError("메시지를 너무 빨리 보내고 있습니다. 잠시 후 다시 보내 주세요.")
         self.last_chat_at = now
-        await asyncio.to_thread(self.revalidate, floor_number, member)
+        await self._recheck(floor_number, member)
         message = {
             "message_id": uuid.uuid4().hex,
             "presence_id": member["presence_id"],

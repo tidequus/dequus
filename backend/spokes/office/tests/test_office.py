@@ -1,3 +1,4 @@
+import time
 from contextlib import ExitStack
 from types import SimpleNamespace
 
@@ -472,3 +473,138 @@ def test_losing_own_office_keeps_floor_but_blocks_that_room(client, monkeypatch)
         assert receive_until(a, "error")["detail"] == "다른 사람의 사무실에는 들어갈 수 없습니다."
         go(a, IN_MEETING)  # 층 권한은 남아 있어 회의실은 그대로 쓴다
         assert receive_until(a, "meeting")["inside"] is True
+
+
+# ---- R-56: 연결 중 주기 재확인 (메시지가 없는 연결도 회수되면 닫힌다)
+CHECKS: list[str] = []  # 권한 확인(authenticate)이 일어날 때마다 user_id를 남긴다
+WATCH_SECONDS = 0.05  # 시험용 짧은 재확인 간격 (운영은 3층 30초, 다른 층 60초)
+
+
+class CountingAuthz(FakeAuthz):
+    def authenticate(self, token):
+        CHECKS.append(token.replace("token", "user"))
+        return super().authenticate(token)
+
+
+@pytest.fixture
+def watch_client(monkeypatch, repository):
+    """재확인 간격이 짧은 클라이언트. 상태·알림 저장소를 함께 돌려줘 정리 여부를 확인한다."""
+    CHECKS.clear()
+    state, broadcast = MemoryOfficeStateRepository(), MemoryOfficeBroadcast()
+    ticks = iter(range(100_000))
+    monkeypatch.setattr(module, "interactor", lambda: OfficeInteractor(
+        repository, state, broadcast, CountingAuthz(), monotonic=lambda: float(next(ticks)),
+        revalidate_seconds=WATCH_SECONDS))
+    app = FastAPI()
+    app.include_router(module.router)
+    with TestClient(app) as test_client:
+        yield SimpleNamespace(client=test_client, state=state, broadcast=broadcast)
+    CHECKS.clear()
+
+
+def test_production_intervals_are_within_policy():
+    from backend.spokes.office.domain.constants.office_constants import OfficeConstants as O
+    interactor = OfficeInteractor(FakeRepository(), MemoryOfficeStateRepository(), MemoryOfficeBroadcast(), FakeAuthz())
+    assert interactor.revalidate_interval(3) == O.REVALIDATE_SECONDS_TEAM_FLOOR == 30
+    assert interactor.revalidate_interval(1) == O.REVALIDATE_SECONDS == 60
+
+
+def test_idle_member_with_access_stays_connected(watch_client):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        time.sleep(WATCH_SECONDS * 8)  # 메시지 없이 여러 번 재확인되는 동안
+        assert CHECKS.count("user-2") >= 3  # 입장 1번 + 주기 재확인 여러 번
+        a.send_json({"type": "chat", "channel": "team", "body": "아직 연결됨"})
+        assert receive_until(a, "chat")["message"]["body"] == "아직 연결됨"
+
+
+def test_idle_revoked_member_is_disconnected(watch_client):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        REVOKED.add("user-2")  # 이 연결은 아무 메시지도 보내지 않는다
+        assert_closed_for_revocation(a)
+
+
+def test_idle_revoked_member_stops_receiving_positions(watch_client):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-3")) as watcher:
+        watcher.receive_json()
+        with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+            a.receive_json()
+            go(watcher, IN_CORRIDOR)
+            assert receive_until(a, "joined")["member"]["character_name"] == "회원3"  # 회수 전에는 받는다
+            REVOKED.add("user-2")
+            assert_closed_for_revocation(a)
+        assert len(watch_client.broadcast.subscribers) == 1  # 회수된 연결의 구독이 사라졌다
+        go(watcher, (IN_CORRIDOR[0] + 40, IN_CORRIDOR[1]))
+        assert receive_until(watcher, "moved")["x"] == IN_CORRIDOR[0] + 40
+
+
+def test_idle_revoked_member_gets_no_more_chat_broadcasts(watch_client):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-3")) as watcher:
+        watcher.receive_json()
+        with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+            a.receive_json()
+            watcher.send_json({"type": "chat", "channel": "team", "body": "회수 전"})
+            assert receive_until(a, "chat")["message"]["body"] == "회수 전"
+            REVOKED.add("user-2")
+            assert_closed_for_revocation(a)
+        assert len(watch_client.broadcast.subscribers) == 1
+        watcher.send_json({"type": "chat", "channel": "team", "body": "회수 후"})
+        assert receive_until(watcher, "chat")["message"]["body"] == "회수 전"  # 자기 앞 메시지
+        assert receive_until(watcher, "chat")["message"]["body"] == "회수 후"
+
+
+def test_idle_check_failure_closes_socket(watch_client):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        AUTH_DOWN.append(True)  # 권한을 확인할 수 없음 (저장소 오류): fail-closed
+        assert_closed_for_revocation(a)
+
+
+def test_revoked_member_seat_and_meeting_state_are_released(watch_client):
+    state = watch_client.state
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-3")) as watcher:
+        watcher.receive_json()
+        with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+            a.receive_json()
+            go(a, IN_MEETING)
+            receive_until(a, "meeting", inside=True)
+            a.send_json({"type": "sit", "seat": MEETING_SEAT})
+            seated = receive_until(watcher, "seated")
+            assert state.seats[3] == {MEETING_SEAT: "user-2"} and state.meeting[3] == ["user-2"]
+            REVOKED.add("user-2")
+            assert_closed_for_revocation(a)
+        assert receive_until(watcher, "left")["presence_id"] == seated["presence_id"]
+        assert receive_until(watcher, "meeting_members")["presence_ids"] == []
+        assert state.seats[3] == {} and state.meeting[3] == [] and "user-2" not in state.rooms[3]
+
+
+def test_revocation_closes_only_that_connection(watch_client):
+    client = watch_client.client
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as member, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as revoked:
+        for socket in (owner, member, revoked):
+            socket.receive_json()
+        REVOKED.add("user-2")
+        assert_closed_for_revocation(revoked)
+        time.sleep(WATCH_SECONDS * 4)  # 남은 두 연결도 그동안 여러 번 재확인된다
+        assert len(watch_client.broadcast.subscribers) == 2
+        owner.send_json({"type": "chat", "channel": "team", "body": "남은 사람에게"})
+        assert receive_until(member, "chat")["message"]["body"] == "남은 사람에게"
+        assert receive_until(owner, "chat")["message"]["body"] == "남은 사람에게"
+
+
+@pytest.mark.parametrize("revoke", [False, True], ids=["client-left", "revoked"])
+def test_no_periodic_check_remains_after_connection_ends(watch_client, revoke):
+    with watch_client.client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        time.sleep(WATCH_SECONDS * 3)
+        if revoke:
+            REVOKED.add("user-2")
+            assert_closed_for_revocation(a)
+    time.sleep(WATCH_SECONDS * 2)  # 닫히는 중이던 확인이 끝나기를 기다린다
+    count = CHECKS.count("user-2")
+    time.sleep(WATCH_SECONDS * 8)
+    assert CHECKS.count("user-2") == count  # 연결이 끝난 뒤에는 재확인이 더 일어나지 않는다
+    assert watch_client.broadcast.subscribers == {} and watch_client.state.rooms.get(3, {}) == {}
