@@ -7,7 +7,7 @@ export default function FeaturesPage() {
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-tight">피처작업</h1>
           <p className="text-sm text-muted-foreground">
-            피처 작업에 사용할 데이터 파일을 업로드합니다.
+            피처 작업에 사용할 데이터 파일을 업로드합니다. 오너로 로그인해야 하며, 파일은 4MB 이하의 CSV·엑셀만 받습니다.
           </p>
         </div>
         <FileUpload />

@@ -1,5 +1,10 @@
 /** 층별 사무실 화면 엔진: 걷기, 앉기, 가구 앞뒤 가림. 외부 라이브러리 없음. */
-import { ROOM_HEIGHT, ROOM_WIDTH, type Box, type FloorPlan, type Pt, type Seat } from "./office-floors";
+import { ROOM_HEIGHT, ROOM_WIDTH, type Box, type Decor, type FloorPlan, type Pt, type Seat } from "./office-floors";
+import type { ActorFrame, LobbyScene } from "./office-lobby-3d";
+import { CROWN_FITS, drawCrown, type CrownFit } from "./crown-art";
+
+/** 다른 접속자가 이만큼(방 좌표) 넘게 떨어져 있으면 걸어가지 않고 바로 옮긴다 */
+const VISITOR_JUMP_DISTANCE = 900;
 
 type Dir = "f" | "s" | "b";
 
@@ -17,6 +22,8 @@ export interface OfficePerson {
   tagColor?: string;
   /** 이름표 아래 줄의 작은 글씨 (담당 역할). 없으면 이름만 보여 준다 */
   subtitle?: string | null;
+  /** 왕관(용이)·여왕관(마리)을 씌운다. 오너 계정과 1층 안내 NPC 마리에게만 켠다 */
+  crown?: boolean;
 }
 
 /** 같은 층 다른 접속자: 받은 위치까지 걸어가고, 스스로 돌아다니지 않는다 */
@@ -24,6 +31,8 @@ export interface OfficeVisitor {
   person: OfficePerson;
   x: number;
   y: number;
+  /** 회의실 의자 번호(plan.seats 순서). 있으면 그 의자로 가서 앉는다 */
+  seat?: number | null;
 }
 
 export interface OfficeOptions {
@@ -35,6 +44,8 @@ export interface OfficeOptions {
   /** 스스로 돌아다니는 캐릭터. 3명 이하 권장 */
   npcs: OfficePerson[];
   onSelect?: (npcId: string) => void;
+  /** 넘기면 의자를 눌렀을 때 바로 걸어가지 않고 이 함수를 부른다 (서버가 허락하면 sitPlayer로 앉힌다) */
+  onSeat?: (seatIndex: number) => void;
 }
 
 export interface OfficeHandle {
@@ -47,6 +58,18 @@ export interface OfficeHandle {
   getPlayerPosition: () => Pt | null;
   /** 다른 접속자 목록을 통째로 넘긴다: 새 사람은 추가, 있던 사람은 그 위치로 걸어가고, 빠진 사람은 지운다 */
   setVisitors: (visitors: OfficeVisitor[]) => Promise<void>;
+  /** 내 캐릭터가 다닐 수 있는 칸들 [왼쪽, 위, 오른쪽, 아래]. 어느 한 칸 안이면 걸을 수 있다. null이면 방 전체 */
+  setPlayerBounds: (bounds: Box[] | null) => void;
+  /** 3층 방 명패의 이름 {방 번호: 닉네임}. 3D가 아닌 화면과 다른 층에서는 아무것도 하지 않는다 */
+  setPlaques: (names: Record<number, string>) => void;
+  /** 내 캐릭터를 그 자리 가까운 빈 곳으로 바로 옮긴다 (앉아 있었으면 일어난다) */
+  placePlayer: (x: number, y: number) => void;
+  /** 내 캐릭터를 그 의자로 걸어가 앉힌다 */
+  sitPlayer: (seatIndex: number) => void;
+  /** 앉아 있거나 앉으러 가던 내 캐릭터를 일으킨다 */
+  standPlayer: () => void;
+  /** 내가 앉았거나 앉으러 가는 의자 번호. 없으면 null */
+  getPlayerSeat: () => number | null;
 }
 
 interface Rig {
@@ -223,6 +246,11 @@ async function loadLook(sprite: OfficeSprite, base: string): Promise<Look> {
   };
 }
 
+/** 왕관은 그림 종류가 아니라 사람(person.crown)을 보고 씌운다 */
+function crownOf(person: OfficePerson): CrownFit | undefined {
+  return person.crown && person.sprite.kind !== "simple" ? CROWN_FITS[person.sprite.kind] : undefined;
+}
+
 const inBox = (x: number, y: number, b: Box) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
 
 /** 층마다 다른 가구를 기준으로 길을 찾는 도구 */
@@ -321,13 +349,27 @@ return { isFree, nearestFree, findRoute };
 
 /** 화면을 시작하고, 정리 함수를 돌려준다. */
 export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOptions): Promise<OfficeHandle> {
-  const { plan, assetBase: base, player, npcs, onSelect } = options;
+  const { plan, assetBase: base, player, npcs, onSelect, onSeat } = options;
   const { isFree, nearestFree, findRoute } = createNavigator(plan);
   const { furniture: placed, seats } = plan;
   const scaleAt = (y: number) => 0.4 + ((y - FLOOR_TOP) / (FLOOR_BOTTOM - FLOOR_TOP)) * 0.26;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("이 브라우저에서는 화면을 그릴 수 없습니다.");
-  const g = ctx;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 3D 층: 그림은 three.js가 그리고, 캐릭터는 작은 그림판에 하나씩 그려 넘긴다. 3D를 못 그리면 그림 배경으로 그린다.
+  const lobby3d = plan.scene === "3d" ? await import("./office-lobby-3d") : null;
+  const scene3d: LobbyScene | null =
+    lobby3d && lobby3d.canUseWebGL()
+      ? await lobby3d.createLobbyScene(canvas, plan, { assetBase: base, floorTop: FLOOR_TOP, floorBottom: FLOOR_BOTTOM, calm })
+      : null;
+  const actorSize = lobby3d?.ACTOR_CANVAS;
+  const found = scene3d && actorSize ? makeCanvas(1, 1)[1] : canvas.getContext("2d");
+  if (!found) {
+    scene3d?.dispose();
+    throw new Error("이 브라우저에서는 화면을 그릴 수 없습니다.");
+  }
+  const ctx: CanvasRenderingContext2D = found;
+  /** 지금 그리는 그림판. 3D 층에서는 캐릭터마다 잠깐 바꿔 그린다 */
+  let g = ctx;
+  if (scene3d) canvas.style.touchAction = "pan-y";
 
   // 화면에 보이는 크기. 휴대폰은 세로로 넓게 보여준다.
   const view = { w: 1672, h: 941, x: 0, y: 0, zoom: 1 };
@@ -337,21 +379,29 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     const narrow = (canvas.parentElement?.clientWidth ?? 1000) < 700;
     view.w = narrow ? 860 : 1672;
     view.h = narrow ? 1000 : 941;
-    canvas.width = view.w;
-    canvas.height = view.h;
+    if (scene3d) scene3d.setSize(view.w, view.h);
+    else {
+      canvas.width = view.w;
+      canvas.height = view.h;
+    }
     settled = false;
   }
   resize();
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const people = player ? [player, ...npcs] : npcs;
   const names = [...new Set(placed.map(([name]) => name))];
   const [room, furniture, looks] = await Promise.all([
-    loadImage(`${base}/room-${plan.floor}.webp`),
-    Promise.all(names.map(async (name) => [name, await loadImage(`${base}/${name}.webp`)] as const)),
+    scene3d ? null : loadImage(`${base}/room-${plan.art ?? plan.floor}.webp`),
+    // 그림 파일이 없는 가구(3D 전용 가구)는 그림 배경 화면에서 건너뛴다
+    scene3d ? [] : Promise.all(names.map(async (name) => [name, await loadImage(`${base}/${name}.webp`).catch(() => null)] as const)),
     Promise.all(people.map(async (p) => ({ person: p, look: await loadLook(p.sprite, base) }))),
-  ]);
-  const pieces = new Map(furniture);
+  ]).catch((error: unknown) => {
+    // 3D 장면을 만든 뒤 그림을 못 불러오면 화면 핸들이 만들어지지 않아 stop()이 불리지 않으므로 여기서 정리한다
+    scene3d?.dispose();
+    throw error;
+  });
+  const pieces = new Map(furniture.flatMap(([name, im]) => (im ? [[name, im] as const] : [])));
+  const decor = plan.decor ?? [];
 
   const actors: Actor[] = looks.map(({ person, look }, i) => {
     const spot = player ? i - 1 : i;
@@ -369,6 +419,11 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   let time = 0;
   let hover: Actor | null = null;
   let mark: { at: Pt; t: number } | null = null;
+  /** 내 캐릭터가 다닐 수 있는 칸들 (서버가 정해 준 복도·회의실·내 사무실). null이면 제한 없음 */
+  let bounds: Box[] | null = null;
+  const inBounds = (x: number, y: number) => !bounds || bounds.some((b) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]);
+  /** 누를 수 있는 이름표(id가 있는 label)의 마지막으로 그린 자리 [왼쪽, 위, 오른쪽, 아래] */
+  const spots: { id: string; box: Box }[] = [];
   const keys = new Set<string>();
 
   const taken = (seat: Seat, self: Actor) =>
@@ -416,7 +471,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       a.want = null;
       return;
     }
-    a.dir = "f";
+    a.dir = seat.back ? "b" : "f";
     a.hop = {
       t: 0,
       from: [a.x, a.y, scaleAt(a.y), a.y],
@@ -445,12 +500,19 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       const len = Math.hypot(kx, ky * 0.7);
       dx = (kx / len) * speed;
       dy = ((ky * 0.7) / len) * speed;
-      if (!isFree(a.x + dx, a.y + dy)) {
-        if (isFree(a.x + dx, a.y)) dy = 0;
-        else if (isFree(a.x, a.y + dy)) dx = 0;
+      const ok = (x: number, y: number) => isFree(x, y) && inBounds(x, y);
+      if (!ok(a.x + dx, a.y + dy)) {
+        if (ok(a.x + dx, a.y)) dy = 0;
+        else if (ok(a.x, a.y + dy)) dx = 0;
         else dx = dy = 0;
       }
     } else if (goal) {
+      // 내 구역 밖으로 나가는 길이면 그 자리에서 멈춘다
+      if (a === me && !inBounds(goal[0], goal[1])) {
+        a.path = [];
+        a.want = null;
+        return;
+      }
       const d = Math.hypot(goal[0] - a.x, goal[1] - a.y);
       if (d <= speed) {
         [a.x, a.y] = goal;
@@ -539,26 +601,31 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     g.drawImage(im, 0, y0, mid, legH, 0, y0, mid, legH * (1 - l * 0.3));
     g.drawImage(im, mid, y0, im.width - mid, legH, mid, y0, im.width - mid, legH * (1 - r * 0.3));
     if (blink && !isBack && look.rig) eyelids(look.rig);
+    const crown = crownOf(a.person);
+    if (crown) drawCrown(g, crown, isBack ? "back" : "front");
   }
 
-  function drawActor(a: Actor) {
+  /** still: 3D 층용. 그림자·숨쉬기·타자 흔들림은 3D 화면이 따로 처리한다 */
+  function drawActor(a: Actor, still = false) {
     const { look } = a;
+    const crown = crownOf(a.person);
     const s = sizeOf(a);
     const swing = Math.sin(a.phase);
     const jump = a.hop ? Math.sin(a.hop.t * Math.PI) * 46 : 0;
     const bob = a.moving ? Math.abs(swing) * 7 * s : 0;
-    if (!a.seat) shadow(a.x, a.y - 4, 118 * s * (1 - bob / 60), 30 * s, a.hop ? 0.22 : 0.42);
-    const breath = calm || a.moving ? 1 : 1 + Math.sin(time * 2.4 + a.seed) * 0.009;
+    if (!a.seat && !still) shadow(a.x, a.y - 4, 118 * s * (1 - bob / 60), 30 * s, a.hop ? 0.22 : 0.42);
+    const breath = calm || a.moving || still ? 1 : 1 + Math.sin(time * 2.4 + a.seed) * 0.009;
     const blink = !calm && (time + a.seed) % 3.7 < 0.13;
     const seat = a.hop ? null : a.seat;
     g.save();
     g.translate(a.x, a.y - bob - jump);
     g.scale(s, s * breath);
-    if (seat?.typing && !calm) g.translate(0, Math.sin(time * 13) * 1.5);
+    if (seat?.typing && !calm && !still) g.translate(0, Math.sin(time * 13) * 1.5);
     if (seat?.legs && look.sit) {
       g.translate(-look.split, -400);
       g.drawImage(look.sit, 0, 0);
       if (blink && look.rig) eyelids(look.rig);
+      if (crown) drawCrown(g, crown, "front");
     } else if (a.dir === "s" && !a.hop && look.side && look.rig) {
       const { side, rig } = look;
       const angle = a.moving ? swing * 0.5 : 0;
@@ -576,6 +643,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       leg(side.far, -angle);
       g.drawImage(side.body, 0, 0);
       leg(side.near, angle);
+      if (crown) drawCrown(g, crown, "side");
     } else {
       if (a.moving) g.rotate(swing * 0.045);
       drawStanding(a, swing, blink);
@@ -597,7 +665,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     }
     w += 30;
     const h = sub ? 52 : 33;
-    const bottom = a.y - 410 * sizeOf(a) - 3;
+    const bottom = a.y - (crownOf(a.person) ? 426 : 410) * sizeOf(a) - 3;
     const top = bottom - h;
     g.fillStyle = a === hover ? "#5b45d6" : "rgba(255,255,255,0.94)";
     g.beginPath();
@@ -636,22 +704,257 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     settled = true;
   }
 
+  /** 바닥(러그·엠블럼)과 공중(홀로그램) 장식. 가구와 캐릭터보다 먼저 그린다. */
+  function drawFlat(d: Exclude<Decor, { kind: "star" }>, t: number) {
+    g.save();
+    if (d.kind === "rug") {
+      g.fillStyle = d.color;
+      g.beginPath();
+      g.ellipse(d.x, d.y, d.rx, d.ry, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "rgba(255,255,255,0.7)";
+      g.lineWidth = 6;
+      g.beginPath();
+      g.ellipse(d.x, d.y, d.rx - 18, d.ry - 7, 0, 0, Math.PI * 2);
+      g.stroke();
+    } else if (d.kind === "emblem") {
+      const glow = 0.55 + 0.15 * Math.sin(t * 1.6);
+      const halo = g.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.rx * 1.15);
+      halo.addColorStop(0, `rgba(190,210,255,${0.45 * glow})`);
+      halo.addColorStop(1, "rgba(190,210,255,0)");
+      g.fillStyle = halo;
+      g.beginPath();
+      g.ellipse(d.x, d.y, d.rx * 1.15, d.ry * 1.15, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "rgba(236,238,255,0.85)";
+      g.beginPath();
+      g.ellipse(d.x, d.y, d.rx, d.ry, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = `rgba(243,201,120,${0.6 + 0.3 * glow})`;
+      g.lineWidth = 7;
+      g.stroke();
+      g.strokeStyle = "rgba(150,170,240,0.55)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.ellipse(d.x, d.y, d.rx - 26, d.ry - 9, 0, 0, Math.PI * 2);
+      g.stroke();
+      // 가운데 별 네 개와 글자: 원근에 맞춰 세로로 눌러 바닥에 새긴 것처럼 그린다
+      g.translate(d.x, d.y);
+      g.scale(1, d.ry / d.rx);
+      g.fillStyle = `rgba(255,214,140,${0.55 + 0.25 * glow})`;
+      for (let i = 0; i < 4; i++) {
+        const a = t * 0.25 + (i * Math.PI) / 2;
+        const px = Math.cos(a) * d.rx * 0.72;
+        const py = Math.sin(a) * d.rx * 0.72;
+        g.beginPath();
+        for (let j = 0; j < 8; j++) {
+          const rr = j % 2 === 0 ? 26 : 9;
+          const b = (j * Math.PI) / 4;
+          g.lineTo(px + Math.cos(b) * rr, py + Math.sin(b) * rr);
+        }
+        g.closePath();
+        g.fill();
+      }
+      g.font = '900 68px system-ui, "Malgun Gothic", sans-serif';
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "rgba(92,110,214,0.42)";
+      g.fillText(d.text, 0, 0);
+    } else if (d.kind === "stage") {
+      g.fillStyle = "rgba(247,246,255,0.95)";
+      g.strokeStyle = "rgba(156,196,255,0.9)";
+      g.lineWidth = 8;
+      g.beginPath();
+      g.ellipse(d.x, d.y, d.rx, d.ry, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    } else {
+      const { x, y, r } = d;
+      const pulse = 0.8 + 0.2 * Math.sin(t * 2);
+      const beam = g.createLinearGradient(x, y + r, x, FLOOR_TOP);
+      beam.addColorStop(0, `rgba(170,215,255,${0.22 * pulse})`);
+      beam.addColorStop(1, "rgba(170,215,255,0)");
+      g.fillStyle = beam;
+      g.beginPath();
+      g.moveTo(x - r * 0.5, y + r * 0.6);
+      g.lineTo(x + r * 0.5, y + r * 0.6);
+      g.lineTo(x + r * 1.4, FLOOR_TOP);
+      g.lineTo(x - r * 1.4, FLOOR_TOP);
+      g.fill();
+      const halo = g.createRadialGradient(x, y, r * 0.3, x, y, r * 1.9);
+      halo.addColorStop(0, `rgba(200,230,255,${0.5 * pulse})`);
+      halo.addColorStop(1, "rgba(200,230,255,0)");
+      g.fillStyle = halo;
+      g.beginPath();
+      g.arc(x, y, r * 1.9, 0, Math.PI * 2);
+      g.fill();
+      const ring = (tilt: number, spin: number, color: string, back: boolean) => {
+        g.strokeStyle = color;
+        g.lineWidth = 6;
+        g.beginPath();
+        g.ellipse(x, y, r * 1.7, r * 0.42, tilt, back ? Math.PI + spin : spin, back ? Math.PI * 2 + spin : Math.PI + spin);
+        g.stroke();
+      };
+      ring(-0.18, 0, "rgba(255,226,170,0.55)", true);
+      const body = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+      body.addColorStop(0, "rgba(245,252,255,0.95)");
+      body.addColorStop(1, "rgba(140,190,250,0.55)");
+      g.fillStyle = body;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = "rgba(255,255,255,0.75)";
+      g.lineWidth = 2.5;
+      for (let i = 0; i < 4; i++) {
+        // 도는 경도선: 가로 폭을 시간에 따라 바꿔 자전하는 것처럼 보이게 한다
+        const k = Math.cos(t * 0.7 + (i * Math.PI) / 4);
+        g.beginPath();
+        g.ellipse(x, y, Math.abs(k) * r, r, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      for (const v of [-0.5, 0, 0.5]) {
+        g.beginPath();
+        g.ellipse(x, y + v * r, r * Math.sqrt(1 - v * v), r * 0.16, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      ring(-0.18, 0, "rgba(255,226,170,0.85)", false);
+      g.fillStyle = "rgba(255,250,230,0.95)";
+      for (let i = 0; i < 3; i++) {
+        // 링 위를 도는 작은 빛 (링과 같은 기울기로 돌린다)
+        const a = t * 0.9 + (i * Math.PI * 2) / 3;
+        const dx = Math.cos(a) * r * 1.7;
+        const dy = Math.sin(a) * r * 0.42;
+        g.beginPath();
+        g.arc(x + dx * Math.cos(-0.18) - dy * Math.sin(-0.18), y + dx * Math.sin(-0.18) + dy * Math.cos(-0.18), 7, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.restore();
+  }
+
+  /** 별 조명: 은은하게 숨쉬듯 밝아졌다 어두워진다 */
+  function drawStar(d: Extract<Decor, { kind: "star" }>, t: number) {
+    const x = d.x;
+    const y = d.y - d.lift;
+    const s = d.s * 26;
+    const glow = 0.7 + 0.3 * Math.sin(t * 2.2 + x);
+    g.save();
+    const halo = g.createRadialGradient(x, y - s, 0, x, y - s, s * 3);
+    halo.addColorStop(0, `rgba(255,231,150,${0.55 * glow})`);
+    halo.addColorStop(1, "rgba(255,231,150,0)");
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(x, y - s, s * 3, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#fff3c2";
+    g.strokeStyle = "#f2c25b";
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? s : s * 0.45;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      g.lineTo(x + Math.cos(a) * rr, y - s + Math.sin(a) * rr);
+    }
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
+  }
+
+  /** 3D 층: 바뀐 캐릭터만 각자 그림판에 다시 그려 3D 화면에 넘긴다 */
+  const actorCanvases = new WeakMap<Actor, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; sig: string; look: Look | null }>();
+  let frameDt = 0;
+  function render3d(sc: LobbyScene, size: { w: number; h: number; foot: number; res: number }, seatLift: number) {
+    const frames: ActorFrame[] = actors.map((a) => {
+      let c = actorCanvases.get(a);
+      if (!c) {
+        const [el, cx] = makeCanvas(Math.round(size.w * size.res), Math.round(size.h * size.res));
+        c = { canvas: el, ctx: cx, sig: "", look: null };
+        actorCanvases.set(a, c);
+      }
+      const blink = !calm && (time + a.seed) % 3.7 < 0.13;
+      // 걷는 그림은 한 걸음(약 0.74초)에 8장만 다시 그린다 (여러 명일 때 그림 올리기 부담을 줄인다)
+      const sig = [a.dir, a.flip, a.moving ? Math.round(a.phase / (Math.PI / 4)) : "-", blink, a.seat ? seats.indexOf(a.seat) : "", a.hop ? Math.round(a.hop.t * 24) : "", crownOf(a.person) ? "c" : ""].join("|");
+      const dirty = sig !== c.sig || c.look !== a.look;
+      if (dirty) {
+        c.sig = sig;
+        c.look = a.look;
+        g = c.ctx;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, c.canvas.width, c.canvas.height);
+        g.scale(size.res, size.res);
+        g.translate(size.w / 2, size.foot);
+        const s = sizeOf(a);
+        g.scale(1 / s, 1 / s);
+        g.translate(-a.x, -a.y);
+        drawActor(a, true);
+        g = ctx;
+      }
+      // 소파·1인 소파에 앉으면 방석 높이만큼 올린다 (앉고 일어나는 동안은 사이 값)
+      const seatOf = a.hop ? (a.hop.out ? a.seat : a.want) : a.seat;
+      const full = seatOf?.legs ? seatLift * (seatOf.s / 0.68) : 0;
+      const e = a.hop ? a.hop.t * a.hop.t * (3 - 2 * a.hop.t) : 1;
+      const lift = a.hop ? (a.hop.out ? 1 - e : e) * full : full;
+      // 책상·테이블 의자: 2D 앉는 자리(at)는 의자보다 뒤라서, 3D에서는 의자 앞(z)으로 당겨 의자에 앉은 것처럼 보이게 한다
+      const pull = seatOf && !seatOf.legs ? seatOf.z - seatOf.at[1] : 0;
+      const depth = a.y + pull * (a.hop ? (a.hop.out ? 1 - e : e) : 1);
+      const breath = calm || a.moving ? 1 : 1 + Math.sin(time * 2.4 + a.seed) * 0.009;
+      return {
+        key: a,
+        canvas: c.canvas,
+        dirty,
+        x: a.x,
+        y: depth,
+        lift,
+        breath,
+        shadow: !a.seat && !a.hop,
+        tag: {
+          name: a === me ? `${a.person.name} (나)` : a.person.name,
+          sub: a.person.subtitle?.trim() || null,
+          color: a.person.tagColor,
+          hover: a === hover,
+        },
+      };
+    });
+    sc.render({
+      actors: frames,
+      mark: mark ? { at: mark.at, age: time - mark.t } : null,
+      focus: me ? [me.x, me.y] : null,
+      overview,
+      dt: frameDt,
+      time,
+      snap: !settled,
+    });
+    settled = true;
+  }
+
   function render() {
+    if (scene3d && actorSize && lobby3d) {
+      render3d(scene3d, actorSize, lobby3d.SEAT_LIFT);
+      return;
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = "#eeeafd";
     g.fillRect(0, 0, view.w, view.h);
     g.setTransform(view.zoom, 0, 0, view.zoom, -view.x * view.zoom, -view.y * view.zoom);
-    g.drawImage(room, 0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+    if (room) g.drawImage(room, 0, 0, ROOM_WIDTH, ROOM_HEIGHT);
     const layers: { z: number; draw: () => void }[] = [];
+    const t = calm ? 0 : time;
+    for (const d of decor) {
+      if (d.kind === "star") layers.push({ z: d.y, draw: () => drawStar(d, t) });
+      else drawFlat(d, t);
+    }
     for (const [name, x, y, k] of placed) {
       const im = pieces.get(name);
       if (!im) continue;
       shadow(x + 6, y - 8, im.width * k * 0.56, 34 * k + 8, 0.42);
       layers.push({ z: y, draw: () => g.drawImage(im, x - (im.width * k) / 2, y - im.height * k, im.width * k, im.height * k) });
     }
-    for (const { text, x, y, color } of plan.labels) {
+    spots.length = 0;
+    for (const { text, x, y, color, id } of plan.labels) {
       g.font = '700 22px system-ui, "Malgun Gothic", sans-serif';
       const w = g.measureText(text).width + 34;
+      if (id) spots.push({ id, box: [x - w / 2, y - 18, x + w / 2, y + 18] });
       g.fillStyle = color;
       g.beginPath();
       g.roundRect(x - w / 2, y - 18, w, 36, 18);
@@ -703,26 +1006,82 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     return hits.sort((a, b) => b.y - a.y)[0] ?? null;
   }
 
-  const onClick = (e: MouseEvent) => {
+  /** 누른 곳: 바닥 위치(방 좌표), 누른 NPC, 누른 의자, 누른 이름표 */
+  function target(e: MouseEvent): { point: Pt | null; npc: Actor | null; seat: Seat | undefined; spot: string | null } {
+    if (scene3d) {
+      const hit = scene3d.pick(e.clientX, e.clientY);
+      const f = hit.furniture;
+      const floor = hit.floor;
+      // 의자 다리 사이로 바닥을 눌렀어도, 앉는 자리 바로 옆이면 그 의자로 본다
+      const seat = f
+        ? [...seats].reverse().find((s) => inBox(f.x, f.footY - 10, s.hit))
+        : floor
+          ? seats.find((s) => inBox(floor[0], floor[1], s.hit) && Math.hypot(s.at[0] - floor[0], s.at[1] - floor[1]) < 80)
+          : undefined;
+      // 앉을 수 없는 가구를 누르면 그 가구 앞으로 걸어간다
+      const point: Pt | null = f ? [f.x, f.footY + 40] : floor;
+      return { point, npc: others.find((a) => a === hit.actor) ?? null, seat, spot: null };
+    }
     const p = pointAt(e);
-    const npc = npcAt(p);
+    return {
+      point: p,
+      npc: npcAt(p),
+      seat: [...seats].reverse().find((s) => inBox(p[0], p[1], s.hit)),
+      spot: spots.find(({ box }) => inBox(p[0], p[1], box))?.id ?? null,
+    };
+  }
+
+  /** 3D 층: 끌어서 돌려 보기. 끌고 난 뒤의 클릭은 무시한다 */
+  let down: { x: number; y: number } | null = null;
+  let dragged = false;
+  const onDown = (e: PointerEvent) => {
+    down = { x: e.clientX, y: e.clientY };
+    dragged = false;
+  };
+  const onUp = () => {
+    down = null;
+  };
+
+  const onClick = (e: MouseEvent) => {
+    if (dragged) {
+      dragged = false;
+      return;
+    }
+    const { point, npc, seat, spot } = target(e);
+    if (spot && onSelect) {
+      onSelect(spot);
+      return;
+    }
     if (npc && onSelect) {
       onSelect(npc.person.id);
       return;
     }
     if (!me) return;
-    const seat = [...seats].reverse().find((s) => inBox(p[0], p[1], s.hit));
+    if (seat && onSeat) {
+      onSeat(seats.indexOf(seat));
+      return;
+    }
     if (seat && seat === me.seat) return;
     if (seat && !taken(seat, me)) {
       go(me, seat.from, seat);
       return;
     }
-    const to = nearestFree(p[0], p[1]);
+    if (!point) return;
+    const to = nearestFree(point[0], point[1]);
+    if (!inBounds(to[0], to[1])) return;
     mark = { at: to, t: time };
     go(me, to, null);
   };
   const onMove = (e: PointerEvent) => {
-    hover = e.pointerType === "mouse" && onSelect ? npcAt(pointAt(e)) : null;
+    if (scene3d && down) {
+      if (!dragged && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) dragged = true;
+      if (dragged) {
+        scene3d.rotate(e.clientX - down.x);
+        down = { x: e.clientX, y: e.clientY };
+        return;
+      }
+    }
+    hover = e.pointerType === "mouse" && onSelect ? target(e).npc : null;
   };
   const onLeave = () => {
     hover = null;
@@ -744,6 +1103,9 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   });
   if (canvas.parentElement) observer.observe(canvas.parentElement);
   canvas.addEventListener("click", onClick);
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onUp);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", onLeave);
   canvas.addEventListener("keydown", onKeyDown);
@@ -774,8 +1136,15 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     if (index >= 0) actors.splice(index, 1);
     if (hover === a) hover = null;
   }
+  /** 사무실(회의실 밖)에서는 서버가 의자를 알려 주지 않는다: 의자 자리에 멈춘 접속자는 그 의자에 앉은 것으로 본다 */
+  function seatOf(v: OfficeVisitor): number | null {
+    if (v.seat != null) return v.seat;
+    const index = seats.findIndex((s) => Math.hypot(s.at[0] - v.x, s.at[1] - v.y) < 3);
+    return index >= 0 ? index : null;
+  }
   async function updateVisitor(v: OfficeVisitor) {
     const id = v.person.id;
+    const seatIndex = seatOf(v);
     const look = await lookFor(v.person.sprite);
     if (stopped || !wantedIds.has(id)) return;
     const [tx, ty] = nearestFree(v.x, v.y);
@@ -787,10 +1156,30 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       };
       visitors.set(id, actor);
       actors.push(actor);
+      const firstSeat = seatIndex != null ? seats[seatIndex] : undefined;
+      if (firstSeat) go(actor, firstSeat.from, firstSeat);
       return;
     }
     a.person = v.person;
     a.look = look;
+    // 회의실 의자: 서버가 앉았다고 하면 그 의자로 가서 앉고, 일어났다고 하면 일어난다
+    const seat = seatIndex != null ? seats[seatIndex] : undefined;
+    if (seat) {
+      if (a.seat !== seat && a.want !== seat) go(a, seat.from, seat);
+      return;
+    }
+    if (a.seat || a.want) {
+      a.want = null;
+      leave(a);
+      return;
+    }
+    // 아주 멀리 떨어져 있으면(다시 연결 직후 등) 걸어가지 않고 바로 옮긴다
+    if (Math.hypot(a.x - tx, a.y - ty) > VISITOR_JUMP_DISTANCE) {
+      a.x = tx;
+      a.y = ty;
+      a.path = [];
+      return;
+    }
     const last = a.path[a.path.length - 1] ?? [a.x, a.y];
     if (Math.hypot(last[0] - tx, last[1] - ty) > 6) a.path = findRoute([a.x, a.y], [tx, ty]);
   }
@@ -799,6 +1188,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     time += dt;
+    frameDt = dt;
     others.forEach(wander);
     actors.forEach((a) => step(a, dt));
     moveCamera(dt);
@@ -811,11 +1201,15 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     observer.disconnect();
     cancelAnimationFrame(frame);
     canvas.removeEventListener("click", onClick);
+    canvas.removeEventListener("pointerdown", onDown);
+    canvas.removeEventListener("pointerup", onUp);
+    canvas.removeEventListener("pointercancel", onUp);
     canvas.removeEventListener("pointermove", onMove);
     canvas.removeEventListener("pointerleave", onLeave);
     canvas.removeEventListener("keydown", onKeyDown);
     canvas.removeEventListener("keyup", onKeyUp);
     canvas.removeEventListener("blur", onBlur);
+    scene3d?.dispose();
   };
   return {
     stop,
@@ -830,6 +1224,40 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       me.look = look;
     },
     getPlayerPosition: () => (me ? [Math.min(ROOM_WIDTH, Math.max(0, me.x)), Math.min(ROOM_HEIGHT, Math.max(0, me.y))] : null),
+    setPlayerBounds: (boxes) => {
+      bounds = boxes;
+    },
+    setPlaques: (names) => {
+      scene3d?.setPlaques(names);
+    },
+    placePlayer: (x, y) => {
+      if (!me) return;
+      const [tx, ty] = nearestFree(x, y);
+      me.seat = null;
+      me.want = null;
+      me.hop = null;
+      me.next = null;
+      me.path = [];
+      me.x = tx;
+      me.y = ty;
+      settled = false;
+    },
+    sitPlayer: (seatIndex) => {
+      const seat = seats[seatIndex];
+      if (!me || !seat || me.seat === seat) return;
+      go(me, seat.from, seat);
+    },
+    standPlayer: () => {
+      if (!me) return;
+      me.want = null;
+      me.next = null;
+      leave(me);
+    },
+    getPlayerSeat: () => {
+      if (!me) return null;
+      const seat = me.seat ?? me.want;
+      return seat ? seats.indexOf(seat) : null;
+    },
     setVisitors: async (list) => {
       wantedIds = new Set(list.map((v) => v.person.id));
       for (const id of [...visitors.keys()]) if (!wantedIds.has(id)) removeVisitor(id);

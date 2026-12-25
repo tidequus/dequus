@@ -1,6 +1,6 @@
 import os
 
-from .....admin.mail.use_cases.service.mail_service import (
+from .....admin.mail.use_cases.interactors.mail_service import (
     MailConfigError,
     MailSendError,
     MailStoreError,

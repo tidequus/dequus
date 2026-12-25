@@ -50,6 +50,9 @@ export type HqPresence = {
 /** 오너의 담당 역할 관리용 회원 (실명·이메일 없음) */
 export type HqMemberJobTitle = { user_id: string; character_name: string; job_title: string | null; is_me: boolean };
 
+/** 업무 역할 다섯 가지 (서버 HqConstants.JOB_ROLES와 같다). 시스템 권한과는 관계없는 표시용이며, 목록 검사는 서버가 한다 */
+export const JOB_ROLES = ["Architect", "DBA", "Developer", "Operator", "Publisher"] as const;
+
 export type HqFloor = { floor_number: number; floor_key: string; name: string; is_locked: boolean };
 
 export type HqMember = {
@@ -250,6 +253,11 @@ export const hqApi = {
   setMyJobTitle: (body: { job_title: string | null }) => hqRequest<{ job_title: string | null }>("/me/job-title", { method: "PUT", body }),
   setMemberJobTitle: (userId: string, body: { job_title: string | null }) =>
     hqRequest<{ job_title: string | null }>(`/members/${encodeURIComponent(userId)}/job-title`, { method: "PUT", body }),
+  setMemberCharacterName: (userId: string, body: { character_name: string }) =>
+    hqRequest<{ character_name: string }>(`/members/${encodeURIComponent(userId)}/character-name`, { method: "PUT", body }),
+  /** 오너 전용: 그 회원의 3층 배정을 모두 회수한다 (회의 기록·감사 로그·다른 층 권한은 그대로) */
+  removeFromTeamFloor: (userId: string) =>
+    hqRequest<{ revoked_count: number }>(`/members/${encodeURIComponent(userId)}/remove-from-team-floor`, { method: "POST" }),
 };
 
 /** 실패를 화면 문장으로. */
@@ -293,4 +301,50 @@ export function takeLoginNext(): string | null {
 export function startGoogleLogin(next: string): void {
   rememberLoginNext(next);
   window.location.assign(GOOGLE_LOGIN_URL);
+}
+
+// ---- 가상 사무실 실시간 싱크 (WebSocket /ws/office/{층}). 모양은 backend/spokes/office/.../presenter/office_presenter.py와 같아야 한다.
+/** 3층 채팅 채널: team은 3층 전체, meeting은 회의실 안에 있는 사람만 */
+export type OfficeChatChannel = "team" | "meeting";
+
+/** 실시간 싱크 접속자: 3층 의자 번호(앉지 않았으면 null) */
+export type OfficeMember = HqPresence & { seat: number | null };
+
+/** 채팅 한 줄. body는 일반 글자로만 보여 준다 */
+export type OfficeChat = { message_id: string; presence_id: string; character_name: string; body: string; created_at: string };
+
+/** 3층 개인 사무실 하나: 방 번호(1~5), 사무실 이름(오너가 만든 사무실, 없으면 null), 내가 들어갈 수 있는가 */
+/** 3층 방: name은 오너가 만든 사무실 이름, occupant는 명패에 올릴 사람의 닉네임 (없으면 null) */
+export type OfficeRoom = { room: number; name: string | null; allowed: boolean; occupant: string | null };
+
+export type OfficeServerEvent =
+  | {
+      type: "snapshot";
+      me: string;
+      /** 3층 내 사무실 방 번호. 배정이 없으면 null */
+      home_room: number | null;
+      /** 내가 걸을 수 있는 칸들 [왼쪽, 위, 오른쪽, 아래]. 비어 있으면 방 전체 */
+      areas: [number, number, number, number][];
+      start: { x: number; y: number } | null;
+      rooms: OfficeRoom[];
+      members: OfficeMember[];
+      /** 팀 공용 채팅 최근 기록 */
+      chats: OfficeChat[];
+      /** 회의실 안에 있는 사람의 presence_id */
+      meeting_members: string[];
+    }
+  | { type: "joined"; member: OfficeMember }
+  | { type: "moved"; presence_id: string; x: number; y: number }
+  | { type: "left"; presence_id: string }
+  | { type: "seated"; presence_id: string; seat: number }
+  | { type: "stood"; presence_id: string }
+  | { type: "chat"; channel: OfficeChatChannel; message: OfficeChat }
+  | { type: "meeting_members"; presence_ids: string[] }
+  /** 나에게만: 회의실에 들어감(최근 회의실 채팅)·나감 */
+  | { type: "meeting"; inside: boolean; chats: OfficeChat[] }
+  | { type: "error"; detail: string };
+
+/** 층 싱크 소켓 주소. 공통 세션 쿠키가 실리도록 sessionApiBase()와 같은 호스트를 쓴다 */
+export function officeSocketUrl(floorNumber: number): string {
+  return `${sessionApiBase().replace(/^http/, "ws")}/ws/office/${floorNumber}`;
 }

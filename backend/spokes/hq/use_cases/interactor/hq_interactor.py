@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import secrets
+import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
@@ -41,6 +42,13 @@ NOT_FOUND = "요청한 공간을 찾을 수 없습니다."
 INVALID_INVITATION = "유효하지 않은 초대입니다."
 OWNER_NAME_FIXED = "오너의 이름표는 용이로 고정되어 있습니다."
 OWNER_OFFICIAL_ONLY = "오너는 공식 캐릭터 용이를 씁니다. 본사 관리(/admin/hq)에서 용이를 지정해 주세요."
+TEAM_FLOOR_FULL = "3층 구성원 정원(오너 + 4명)이 찼습니다. 먼저 다른 구성원을 3층에서 내보내 주세요."
+TEAM_FLOOR_DUPLICATE_OFFICE = "이미 3층 개인 사무실이 배정된 사람입니다. 한 사람에게 개인 사무실은 하나만 배정합니다."
+TEAM_FLOOR_HUMANS_ONLY = "3층에는 오너가 승인한 사람 구성원만 배정할 수 있습니다."
+
+# 3층 정원 확인과 배정 저장 사이를 이 프로세스 안에서 한 줄로 세운다.
+# 서버 인스턴스가 여러 개면 막지 못한다 (DB 함수에서 잠그는 변경은 오너 승인 대기: 실행 보고서 참고)
+TEAM_FLOOR_LOCK = threading.Lock()
 
 
 def utc_now() -> datetime:
@@ -119,6 +127,39 @@ class HqInteractor:
         if not row:
             raise AuthzNotFoundError(NOT_FOUND)
         return row
+
+    def _team_floor_assignments(self, now: datetime) -> tuple[dict[str, dict], list[dict]]:
+        """3층 사무실 전체(비활성 포함)와 그 사무실들에 지금 유효한 사람 배정. 비활성 사무실 배정도 3층 출입을 주므로 함께 센다."""
+        offices = {str(o["id"]): o for o in self.repository.list_offices(C.TEAM_FLOOR)}
+        rows = [
+            r for r in self.repository.list_office_assignments(sorted(offices))
+            if r["principal_type"] == "user" and self.mapper.to_assignment(r).is_active(now)
+        ]
+        return offices, rows
+
+    def _check_team_floor_seat(self, principal_type: str, principal_id: str, office: OfficeRef | None, now: datetime) -> None:
+        """3층 배정 전 확인: 사람만, 오너 제외 최대 4명, 개인(department) 사무실은 한 사람에 하나.
+        TEAM_FLOOR_LOCK 안에서 부르고, 배정 저장까지 같은 잠금 안에서 끝낸다."""
+        if office is None or office.floor_number != C.TEAM_FLOOR:
+            return
+        if principal_type != "user":
+            raise AuthzForbiddenError(TEAM_FLOOR_HUMANS_ONLY)
+        offices, rows = self._team_floor_assignments(now)
+        mine = [r for r in rows if r["principal_id"] == principal_id]
+        if office.office_type == "department" and any(offices.get(str(r["scope_office_id"]), {}).get("office_type") == "department" for r in mine):
+            raise AuthzConflictError(TEAM_FLOOR_DUPLICATE_OFFICE)
+        if mine:
+            return  # 이미 3층 구성원이면 인원은 늘지 않는다
+        people = sorted({r["principal_id"] for r in rows} | {principal_id})
+        owners = {
+            r["principal_id"] for r in self.repository.list_owner_assignments(people)
+            if self.mapper.to_assignment(r).is_active(now)
+        }
+        if principal_id in owners:
+            return
+        members = {r["principal_id"] for r in rows} - owners
+        if len(members) >= C.TEAM_MEMBER_LIMIT:
+            raise AuthzConflictError(TEAM_FLOOR_FULL)
 
     def _members(self, office_ids: list[str], now: datetime, viewer_id: str | None = None) -> dict[str, list[dict]]:
         """사무실별 공개 구성원 정보 (유효한 배정만, 활성 프로필·에이전트만). is_me는 보는 사람 본인인지 (걷는 방에서 내 자리를 빼려고)."""
@@ -456,14 +497,16 @@ class HqInteractor:
             raise AuthzConflictError("이미 같은 권한을 가지고 있습니다.")
 
         # 사용 횟수 차감·프로필·역할 배정·감사 로그를 한 트랜잭션으로 (동시 수락은 expected_use_count로 막는다)
-        self.repository.accept_invitation(
-            str(row["id"]),
-            int(row["use_count"]),
-            principal.principal_id,
-            display_name if principal.status == "none" else None,
-            self._audit_row(principal, "invitation.accept", "allowed", resource_type="invitation", resource_id=str(row["id"]),
-                            floor_number=floor, detail={"role_key": row["role_key"]}),
-        )
+        with TEAM_FLOOR_LOCK:
+            self._check_team_floor_seat(principal.principal_type, principal.principal_id, office, now)
+            self.repository.accept_invitation(
+                str(row["id"]),
+                int(row["use_count"]),
+                principal.principal_id,
+                display_name if principal.status == "none" else None,
+                self._audit_row(principal, "invitation.accept", "allowed", resource_type="invitation", resource_id=str(row["id"]),
+                                floor_number=floor, detail={"role_key": row["role_key"]}),
+            )
         return {"role_key": row["role_key"], "scope_floor": row.get("scope_floor"), "scope_office_key": office_key}
 
     # ================================================================ 역할 배정
@@ -547,19 +590,21 @@ class HqInteractor:
             target = next(iter(self.repository.get_agents([principal_id])), None)
             if not target or target.get("status") != "active":
                 raise AuthzNotFoundError("대상 AI 에이전트를 찾을 수 없습니다.")
-        row = self.repository.grant_role({
-            "principal_type": principal_type,
-            "principal_id": principal_id,
-            "role_key": role_key,
-            "scope_type": request["scope_type"],
-            "scope_floor": scope_floor,
-            "scope_office_id": office.id if office else None,
-            "allowed_actions": actions if principal_type == "agent" else None,
-            "starts_at": iso(starts_at),
-            "expires_at": iso(expires_at),
-            "granted_by": principal.principal_id,
-        }, self._audit_row(principal, "role.grant", "allowed", resource_type="role_assignment", floor_number=target_floor,
-                           detail={"role_key": role_key, "principal_type": principal_type, "principal_id": principal_id}))
+        with TEAM_FLOOR_LOCK:
+            self._check_team_floor_seat(principal_type, principal_id, office, now)
+            row = self.repository.grant_role({
+                "principal_type": principal_type,
+                "principal_id": principal_id,
+                "role_key": role_key,
+                "scope_type": request["scope_type"],
+                "scope_floor": scope_floor,
+                "scope_office_id": office.id if office else None,
+                "allowed_actions": actions if principal_type == "agent" else None,
+                "starts_at": iso(starts_at),
+                "expires_at": iso(expires_at),
+                "granted_by": principal.principal_id,
+            }, self._audit_row(principal, "role.grant", "allowed", resource_type="role_assignment", floor_number=target_floor,
+                               detail={"role_key": role_key, "principal_type": principal_type, "principal_id": principal_id}))
         return {
             "assignment_id": str(row["id"]),
             "principal_type": principal_type,
@@ -597,6 +642,32 @@ class HqInteractor:
         )
         return {"ok": True}
 
+    def remove_from_team_floor(self, access_token: str, user_id: str) -> dict:
+        """오너 전용: 한 사람의 3층 배정(개인 사무실·프로젝트 사무실)을 모두 회수한다.
+        배정만 회수하고 회의 기록·작성물·감사 로그·다른 층 권한은 그대로 둔다.
+        배정마다 회수 RPC를 한 번씩 부른다. 중간에 실패하면 이미 회수된 배정은 그대로 두고 오류를 돌려준다
+        (다시 실행하면 남은 배정만 회수한다)."""
+        principal = self._principal(access_token)
+        now = self.clock()
+        if not self.authz.is_owner(principal, now):
+            self._deny(principal, "team_floor.remove", resource_type="profile", resource_id=user_id, floor_number=C.TEAM_FLOOR)
+            raise AuthzForbiddenError("3층 구성원 관리는 오너만 할 수 있습니다.")
+        if user_id == principal.principal_id:
+            raise AuthzValidationError("오너 자신은 3층에서 내보낼 수 없습니다.")
+        _, rows = self._team_floor_assignments(now)
+        mine = [r for r in rows if r["principal_id"] == user_id]
+        if not mine:
+            raise AuthzNotFoundError("3층에 배정된 구성원이 아닙니다.")
+        for r in mine:
+            self.repository.revoke_role(
+                str(r["id"]),
+                principal.principal_id,
+                self._audit_row(principal, "role.revoke", "allowed", resource_type="role_assignment", resource_id=str(r["id"]),
+                                floor_number=C.TEAM_FLOOR,
+                                detail={"role_key": r["role_key"], "principal_id": user_id, "reason": "team_floor.remove"}),
+            )
+        return {"revoked_count": len(mine)}
+
     # ================================================================ 캐릭터
     def update_my_character(self, access_token: str, base_key: str, layers: dict) -> dict:
         principal = self._principal(access_token)
@@ -632,6 +703,30 @@ class HqInteractor:
             name,
             self._audit_row(principal, "character.rename_self", "allowed", resource_type="profile",
                             resource_id=principal.principal_id, detail={"character_name": name}),
+        )
+        return {"character_name": saved["character_name"]}
+
+    def set_member_character_name(self, access_token: str, user_id: str, character_name: str) -> dict:
+        """오너가 승인된 회원의 닉네임(이름표)을 정한다. 오너 자신의 이름표(용이)는 바꾸지 못한다.
+        닉네임은 표시용이며 권한(role_assignments)은 바뀌지 않는다."""
+        principal = self._principal(access_token)
+        if not self.authz.is_owner(principal, self.clock()):
+            self._deny(principal, "character.rename_member", resource_type="profile", resource_id=user_id, detail={"reason": "not_owner"})
+            raise AuthzForbiddenError("다른 회원의 닉네임은 오너만 정할 수 있습니다.")
+        if user_id == principal.principal_id:
+            raise AuthzForbiddenError(OWNER_NAME_FIXED)
+        try:
+            name = CharacterName(character_name).value
+        except ValueError as error:
+            raise AuthzValidationError(str(error)) from error
+        target = next(iter(self.repository.get_profiles([user_id])), None)
+        if not target or target.get("status") != "active":
+            raise AuthzNotFoundError("대상 회원을 찾을 수 없습니다.")
+        saved = self.repository.set_character_name(
+            user_id,
+            name,
+            self._audit_row(principal, "character.rename_member", "allowed", resource_type="profile",
+                            resource_id=user_id, detail={"character_name": name}),
         )
         return {"character_name": saved["character_name"]}
 
@@ -672,10 +767,10 @@ class HqInteractor:
             })
         return {"items": items}
 
-    # ================================================================ 담당 역할 (profiles.job_title, 층 권한과 무관)
+    # ================================================================ 업무 역할 (profiles.job_title, 시스템 권한과 무관)
     @staticmethod
     def _job_title(raw: str | None) -> str | None:
-        """빈 값이면 지운다(None). 그 밖에는 JobTitle 규칙으로 검사한다."""
+        """빈 값이면 미지정(None). 그 밖에는 정해진 다섯 역할(JobTitle) 중 하나여야 한다."""
         if raw is None or not raw.strip():
             return None
         try:

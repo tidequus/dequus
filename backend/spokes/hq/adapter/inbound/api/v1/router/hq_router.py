@@ -30,6 +30,7 @@ from ..schema.hq_schema import (
     RoleAssignmentListResponse,
     SessionCreateRequest,
     SessionResponse,
+    TeamFloorRemovalResponse,
     UUID_PATTERN,
 )
 from ......adapter.outbound.repositories.supabase_hq_repository import SupabaseHqRepository
@@ -199,6 +200,14 @@ def revoke_role_assignment(assignment_id: str, access_token: str = Depends(reque
         raise http_error(error) from error
 
 
+@router.post("/members/{user_id}/remove-from-team-floor", response_model=TeamFloorRemovalResponse)
+def remove_from_team_floor(user_id: str = Path(pattern=UUID_PATTERN), access_token: str = Depends(request_token)):
+    try:
+        return interactor().remove_from_team_floor(access_token, user_id)
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
 @router.put("/me/character", response_model=CharacterSpec)
 def update_my_character(request: MyCharacterUpdateRequest, access_token: str = Depends(request_token)):
     try:
@@ -211,6 +220,14 @@ def update_my_character(request: MyCharacterUpdateRequest, access_token: str = D
 def set_my_character_name(request: CharacterNameUpdateRequest, access_token: str = Depends(request_token)):
     try:
         return interactor().set_my_character_name(access_token, request.character_name)
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
+@router.put("/members/{user_id}/character-name", response_model=CharacterNameResponse)
+def set_member_character_name(request: CharacterNameUpdateRequest, user_id: str = Path(pattern=UUID_PATTERN), access_token: str = Depends(request_token)):
+    try:
+        return interactor().set_member_character_name(access_token, user_id, request.character_name)
     except AuthzError as error:
         raise http_error(error) from error
 

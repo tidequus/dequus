@@ -19,7 +19,7 @@ import {
   type HqOfficeList,
   type HqRoleAssignment,
 } from "@/lib/hq-api";
-import { HqLoginRequired, HqMessage, OptionSelect } from "./hq-common";
+import { HqLoginRequired, HqMessage, JobRoleSelect, OptionSelect } from "./hq-common";
 import { OfficialCharacter } from "./official-character";
 import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
@@ -82,14 +82,16 @@ export function HqAdmin() {
   );
 }
 
-/** 오너 전용: 회원 담당 역할(이름표 아래 작은 글씨) 바꾸기. 층 권한(구성원 배정)과는 관계없다. */
+/** 오너 전용: 승인된 회원의 닉네임(이름표)과 업무 역할 정하기. 둘 다 표시용이며 층 권한(구성원 배정)은 바뀌지 않는다. 이메일은 보이지 않는다. */
 function MemberJobTitleAdmin() {
   const members = useHqData<{ items: HqMemberJobTitle[] }>("/members");
   return (
-    <section aria-label="회원 담당 역할" className="space-y-3 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
+    <section aria-label="회원 닉네임과 업무 역할" className="space-y-3 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
       <div>
-        <h2 className="text-xl font-black">회원 담당 역할</h2>
-        <p className="text-sm text-muted-foreground break-keep">이름표 아래 작게 보이는 글씨입니다. 들어갈 수 있는 층(권한)은 아래 구성원 배정으로만 바뀝니다.</p>
+        <h2 className="text-xl font-black">회원 닉네임 · 업무 역할</h2>
+        <p className="text-sm text-muted-foreground break-keep">
+          닉네임은 사무실 명패·캐릭터 이름표·회의 참석자·채팅에 보입니다. 업무 역할(Architect·DBA·Developer·Operator·Publisher)은 표시용이며, 들어갈 수 있는 층(권한)은 아래 구성원 배정으로만 바뀝니다.
+        </p>
       </div>
       {members.error ? (
         <HqMessage tone="error">{members.error}</HqMessage>
@@ -100,7 +102,7 @@ function MemberJobTitleAdmin() {
       ) : (
         <ul className="divide-y divide-border">
           {members.data.items.map((member) => (
-            <MemberJobTitleRow key={`${member.user_id}|${member.job_title ?? ""}`} member={member} onSaved={members.reload} />
+            <MemberJobTitleRow key={`${member.user_id}|${member.character_name}|${member.job_title ?? ""}`} member={member} onSaved={members.reload} />
           ))}
         </ul>
       )}
@@ -109,37 +111,75 @@ function MemberJobTitleAdmin() {
 }
 
 function MemberJobTitleRow({ member, onSaved }: { member: HqMemberJobTitle; onSaved: () => void }) {
-  const [jobTitle, setJobTitle] = useState(member.job_title ?? "");
+  const [nickname, setNickname] = useState(member.character_name);
+  const [jobTitle, setJobTitle] = useState<string | null>(member.job_title);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const inputId = `job-title-${member.user_id}`;
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const nameId = `nickname-${member.user_id}`;
+  const nameChanged = !member.is_me && nickname.trim() !== member.character_name;
+  const roleChanged = jobTitle !== member.job_title;
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      await hqApi.setMemberJobTitle(member.user_id, { job_title: jobTitle.trim() || null });
+      if (nameChanged) await hqApi.setMemberCharacterName(member.user_id, { character_name: nickname.trim() });
+      if (roleChanged) await hqApi.setMemberJobTitle(member.user_id, { job_title: jobTitle });
       onSaved();
     } catch (caught) {
-      setError(hqErrorMessage(caught, "담당 역할을 저장하지 못했습니다."));
+      setError(hqErrorMessage(caught, "회원 정보를 저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }
   };
 
+  // 3층에서 내보내기: 두 번 눌러야 실행된다. 서버가 오너인지 다시 확인하고 배정마다 감사 로그를 남긴다
+  const removeFromTeamFloor = async () => {
+    if (!confirmRemove) {
+      setConfirmRemove(true);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setRemoved(null);
+    try {
+      const result = await hqApi.removeFromTeamFloor(member.user_id);
+      setRemoved(`3층 배정 ${result.revoked_count}건을 회수했습니다.`);
+    } catch (caught) {
+      setError(hqErrorMessage(caught, "3층 배정을 회수하지 못했습니다."));
+    } finally {
+      setConfirmRemove(false);
+      setSaving(false);
+    }
+  };
+
   return (
-    <li className="py-2">
-      <form onSubmit={save} className="flex flex-wrap items-center gap-2">
-        <Label htmlFor={inputId} className="w-36 shrink-0 truncate font-bold">
-          {member.character_name}
-          {member.is_me && " (나)"}
-        </Label>
-        <Input id={inputId} value={jobTitle} maxLength={12} onChange={(event) => setJobTitle(event.target.value)} placeholder="담당 역할 없음" autoComplete="off" className="w-48" />
-        <Button type="submit" variant="outline" size="sm" disabled={saving || jobTitle.trim() === (member.job_title ?? "")}>
-          {saving ? "저장 중…" : jobTitle.trim() ? "저장" : "지우기"}
+    <li className="py-3">
+      <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor={nameId}>닉네임{member.is_me && " (나 · 고정)"}</Label>
+          <Input id={nameId} value={nickname} maxLength={12} disabled={member.is_me} onChange={(event) => setNickname(event.target.value)} autoComplete="off" className="w-40" />
+        </div>
+        <div className="w-44">
+          <JobRoleSelect id={`job-title-${member.user_id}`} label="업무 역할" value={jobTitle} onChange={setJobTitle} />
+        </div>
+        <Button type="submit" variant="outline" size="sm" disabled={saving || (!nameChanged && !roleChanged)}>
+          {saving ? "저장 중…" : "저장"}
         </Button>
+        {!member.is_me && (
+          <Button type="button" variant={confirmRemove ? "destructive" : "outline"} size="sm" disabled={saving} onClick={removeFromTeamFloor}>
+            <UserMinus aria-hidden="true" /> {confirmRemove ? "한 번 더 누르면 3층에서 내보냅니다" : "3층에서 내보내기"}
+          </Button>
+        )}
       </form>
+      {removed && (
+        <p role="status" className="mt-1 text-sm text-muted-foreground">
+          {removed}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-1 text-sm text-destructive">
           {error}

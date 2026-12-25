@@ -86,7 +86,7 @@ class PresenceListResponse(BaseModel):
 
 
 class JobTitleUpdateRequest(BaseModel):
-    """담당 역할. 빈 값이나 null이면 지운다. 글자 규칙은 서버 유스케이스(JobTitle)가 검사한다."""
+    """업무 역할(Architect·DBA·Developer·Operator·Publisher). 빈 값이나 null이면 미지정. 목록 검사는 서버 유스케이스(JobTitle)가 한다."""
 
     job_title: str | None = Field(default=None, max_length=40)
 
@@ -286,6 +286,10 @@ class RoleAssignmentListResponse(BaseModel):
 
 class OkResponse(BaseModel):
     ok: bool
+
+
+class TeamFloorRemovalResponse(BaseModel):
+    revoked_count: int
 
 
 # ---------------------------------------------------------------- 감사 로그

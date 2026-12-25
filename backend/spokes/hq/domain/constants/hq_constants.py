@@ -57,12 +57,9 @@ class HqConstants:
     PRESENCE_UNNAMED = "회원"
     OWNER_TAG_NAME = "용이"
 
-    # 담당 역할(profiles.job_title): 이름표 아래 작은 글씨. 층 권한(role_assignments.role_key)과는 관계없다.
-    JOB_TITLE_MIN = 2
-    JOB_TITLE_MAX = 12
-    JOB_TITLE_PATTERN = r"[가-힣A-Za-z0-9 ]+"
-    # 권한으로 오해할 수 있는 말 (띄어쓰기를 빼고 어디에 들어 있어도 거부)
-    JOB_TITLE_RESERVED = ("오너", "관리자", "대표", "운영자", "admin", "owner")
+    # 업무 역할(profiles.job_title): 이름표 아래 작은 글씨. 다섯 가지 중 하나이며 고르지 않으면 미지정(null).
+    # 시스템 권한(role_assignments.role_key)과는 완전히 별개다. 어떤 역할을 골라도 권한이 생기거나 오르지 않는다.
+    JOB_ROLES = ("Architect", "DBA", "Developer", "Operator", "Publisher")
 
     def __init__(self):
         pass

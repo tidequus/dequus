@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { HqCharacter } from "@/lib/hq-api";
+import { JOB_ROLES, type HqCharacter } from "@/lib/hq-api";
 import { CHARACTER_OPTIONS, NAME_TAG_COLORS, type SimplifiedCharacterSpec } from "./hq-types";
 import { CHARACTER_IMAGE_SIZE, officialCharacterSrc } from "./official-character";
 import { SimplifiedCharacter } from "./simplified-character";
@@ -103,6 +103,19 @@ export function HqNameTag({ name, color, className }: { name: string; color: str
 }
 
 /** 정해진 값 중 하나를 고르는 선택 상자 */
+const NO_ROLE = "none";
+
+/** 업무 역할 고르기 (다섯 가지 + 미지정). 목록에 없는 예전 값은 "(예전 값)"으로 보여 주고, 다시 저장하려면 목록에서 골라야 한다 */
+export function JobRoleSelect({ id, label, value, onChange }: { id: string; label: string; value: string | null; onChange: (value: string | null) => void }) {
+  const legacy = value !== null && !(JOB_ROLES as readonly string[]).includes(value) ? value : null;
+  const options = [
+    { value: NO_ROLE, label: "미지정" },
+    ...JOB_ROLES.map((role) => ({ value: role as string, label: role as string })),
+    ...(legacy ? [{ value: legacy, label: `${legacy} (예전 값)` }] : []),
+  ];
+  return <OptionSelect id={id} label={label} value={value ?? NO_ROLE} options={options} onChange={(next) => onChange(next === NO_ROLE ? null : next)} />;
+}
+
 export function OptionSelect<V extends string>({
   id,
   label,
