@@ -25,7 +25,7 @@ export interface OfficePerson {
   subtitle?: string | null;
   /** 왕관을 씌운다. 오너 계정(용이)에게만 켠다 */
   crown?: boolean;
-  /** 금메달 목걸이를 건다. 1층 안내 NPC와 4층 에이전트 마리에게만 켠다 (회원·팀원·접속자는 켜지 않는다) */
+  /** 금메달 목걸이를 건다. 1층 안내 NPC와 4층 마리(에이전트·관리자 입구)에게만 켠다 (회원·팀원·접속자는 켜지 않는다) */
   medal?: boolean;
   /** 서 있을 자리 (방 좌표). 있으면 그 자리에 서 있고 스스로 돌아다니지 않으며, 담당 역할(subtitle)은 마우스를 올렸을 때만 보여 준다 */
   at?: Pt;
@@ -825,6 +825,20 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       g.ellipse(d.x, d.y, d.rx, d.ry, 0, 0, Math.PI * 2);
       g.fill();
       g.stroke();
+    } else if (d.kind === "link") {
+      // 허브 연결선: 바닥의 빛 띠와, 허브에서 구역 쪽으로 흐르는 빛 점 (동작 줄이기면 t = 0이라 멈춘다)
+      g.strokeStyle = "rgba(111,157,255,0.6)";
+      g.lineWidth = 14;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(d.x, d.y);
+      g.lineTo(d.x2, d.y2);
+      g.stroke();
+      const p = (t * 0.35 + (d.x2 + d.y2) * 0.001) % 1;
+      g.fillStyle = "rgba(75,116,255,0.95)";
+      g.beginPath();
+      g.arc(d.x + (d.x2 - d.x) * p, d.y + (d.y2 - d.y) * p, 9, 0, Math.PI * 2);
+      g.fill();
     } else {
       const { x, y, r } = d;
       const pulse = 0.8 + 0.2 * Math.sin(t * 2);

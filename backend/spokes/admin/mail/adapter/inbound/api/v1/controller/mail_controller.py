@@ -11,11 +11,13 @@ from ......use_cases.interactors.mail_service import (
 )
 
 try:
-    from shared.authz.adapter.inbound.api.v1.router.authz_router import request_token
+    from shared.authz.adapter.inbound.api.v1.router.authz_router import request_token, require_owner_session
 except ImportError:
-    from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import request_token
+    from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import request_token, require_owner_session
 
-router = APIRouter(prefix="/mails")
+# 입구는 다른 관리자 API와 같이 오너 역할(role_assignments의 owner)로 막는다.
+# MailService의 관리자 이메일 확인은 그 뒤에 남는다: DB(mails RLS)가 아직 이메일 기준이라 어긋나면 빈 목록 대신 403으로 알린다.
+router = APIRouter(prefix="/mails", dependencies=[Depends(require_owner_session)])
 
 ERROR_STATUS = (
     (MailAuthError, 401),

@@ -5,7 +5,7 @@ import { ArrowRight, Bot, ClipboardCheck, Clock, Plug, ScrollText, ShieldCheck, 
 import { Button } from "@/components/ui/button";
 import type { HqAuditLog } from "@/lib/hq-api";
 import { AGENTS, agentLabel } from "@/components/admin-office/agents";
-import { STUDIO_ZONE_LABELS, studioRoster, type StudioZone } from "./agent-studio-layout";
+import { STUDIO_ADMIN, STUDIO_ZONE_LABELS, studioRoster, type StudioZone } from "./agent-studio-layout";
 import { HqMessage } from "./hq-common";
 import { useHqData } from "./use-hq-data";
 
@@ -66,6 +66,17 @@ export function AgentStudioPanel({ isOwner }: { isOwner: boolean }) {
               </li>
             ))}
           </ul>
+          {/* 관리자 화면 입구: 에이전트가 아니라 레지스트리 수에 넣지 않는다. 열 때 /admin이 서버(/hq/me)로 오너를 다시 확인한다 */}
+          <Link
+            href={STUDIO_ADMIN.route}
+            className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:bg-secondary/60 focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none"
+          >
+            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: STUDIO_ADMIN.color }} />
+            <span className="font-bold">관리자 화면</span>
+            <span className="truncate text-xs text-muted-foreground">에이전트 아님 · 관리자 화면 입구</span>
+            <StudioPlace zone="security" character />
+            <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">오너 전용</span>
+          </Link>
           {orchestrator && (
             <Link href={orchestrator.route} className="inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline">
               오케스트레이션 허브 열기 ({orchestrator.nickname ?? orchestrator.role})

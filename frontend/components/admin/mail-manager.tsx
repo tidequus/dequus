@@ -403,9 +403,9 @@ export function MailManager() {
           </div>
         </div>
         <Button asChild variant="outline">
-          <Link href="/admin">
+          <Link href="/hq/4">
             <ArrowLeft aria-hidden="true" />
-            사무실로
+            4층 AI Agent Studio로
           </Link>
         </Button>
       </header>

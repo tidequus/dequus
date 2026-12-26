@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { PERSONA_ITEMS } from "@/components/persona/persona-data";
 import { PersonaVisualArt } from "@/components/persona/persona-visual";
 
-// 관리자 사무실의 페르소나 캐릭터(파수)가 여는 화면: /persona 서비스 현황판 (서버 컴포넌트).
+// 4층 AI Agent Studio의 페르소나 캐릭터(파수)가 여는 화면: /persona 서비스 현황판 (서버 컴포넌트).
 // 서비스 목록과 상태는 /persona와 같은 persona-data.ts를 읽으므로 두 화면이 항상 같다.
 
 export const metadata: Metadata = {
@@ -20,9 +20,9 @@ export default function PersonaAdminPage() {
     <div className="min-h-[calc(100svh-5rem)] w-full bg-background px-6 py-8 md:px-10">
       <div className="mx-auto max-w-5xl space-y-6">
         <Button asChild variant="ghost" size="sm">
-          <Link href="/admin">
+          <Link href="/hq/4">
             <ArrowLeft aria-hidden="true" />
-            사무실로 돌아가기
+            4층 AI Agent Studio로 돌아가기
           </Link>
         </Button>
 

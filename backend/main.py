@@ -29,13 +29,13 @@ except ImportError:
     from backend.spokes.launcher.contact.use_cases.service.contact_service import validate_contact_config
 
 try:
-    from shared.authz.adapter.inbound.api.v1.router.authz_router import request_token
+    from shared.authz.adapter.inbound.api.v1.router.authz_router import request_token, require_owner_session
     from spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, raise_mail_http_error
     from spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import router as mail_router
     from spokes.admin.mail.domain.model.mail_model import MailSendRequest, MailSendResponse
     from spokes.admin.mail.use_cases.interactors.mail_service import MailService
 except ImportError:
-    from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import request_token
+    from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import request_token, require_owner_session
     from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, raise_mail_http_error
     from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import router as mail_router
     from backend.spokes.admin.mail.domain.model.mail_model import MailSendRequest, MailSendResponse
@@ -285,9 +285,11 @@ def chat(data: Question):
 
     return {"answer": "해당 정보가 없습니다."}
 
-@app.post("/send-email", response_model=MailSendResponse)
+@app.post("/send-email", response_model=MailSendResponse, dependencies=[Depends(require_owner_session)])
 def send_email(request: MailSendRequest, access_token: str = Depends(request_token)):
     """관리자 메일 쓰기: 메일 관리 화면에서 작성한 메일을 보낸다.
+
+    입구는 다른 관리자 API와 같이 오너 역할(require_owner_session)로 먼저 막는다.
 
     관리자 확인, Resend 발송, Supabase 기록은 MailService.send_mail()이 맡는다.
     로그인 토큰은 Authorization 헤더 또는 공통 세션 쿠키에서 받는다 (쿠키일 때는 신뢰 출처만 허용).

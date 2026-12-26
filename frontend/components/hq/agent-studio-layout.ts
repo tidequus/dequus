@@ -49,6 +49,7 @@ const ZONE_SPOTS: Record<StudioZone, readonly Pt[]> = {
   tools: [[2090, 600], [2270, 600], [2180, 720], [2360, 720], [2090, 840], [2270, 840]],
   vault: [[1420, 650], [1550, 700], [1794, 700], [1924, 650]],
   sandbox: [[230, 1100], [430, 1100], [630, 1100], [830, 1100], [1000, 990], [1060, 1140], [1230, 1040]],
+  // 세 번째 자리 [2780, 1165]는 관리자 캐릭터(STUDIO_ADMIN) 몫이라 에이전트 자리에는 넣지 않는다
   security: [[2420, 1080], [3130, 1040]],
 };
 
@@ -75,6 +76,45 @@ export function studioRoster(): StudioAgent[] {
     used[zone] = index + 1;
     return [{ agent, zone, at: ZONE_SPOTS[zone][index] ?? null }];
   });
+}
+
+/** 오케스트레이션 허브 가운데 (방 좌표): 4층 평면의 허브 단(hub-platform) 자리. 총괄 용마의 허브는 4층에 고정한다 (5층은 에이전트 금지) */
+export const STUDIO_HUB_CENTER: Pt = [1672, 900];
+
+/**
+ * 허브에서 각 구역으로 가는 연결선: 허브를 뺀 구역마다 하나, 끝점은 그 구역에 실제로 선 에이전트 자리들의 가운데.
+ * 명단(studioRoster)에서 계산하므로 에이전트가 늘거나 구역이 바뀌면 선도 따라 바뀐다. 표시일 뿐 실행 상태가 아니다.
+ */
+export function studioHubLinks(roster: StudioAgent[] = studioRoster()): { zone: StudioZone; to: Pt }[] {
+  const zones = Object.keys(STUDIO_ZONE_LABELS) as StudioZone[];
+  return zones.flatMap((zone) => {
+    if (zone === "hub") return [];
+    const spots = roster.flatMap((item) => (item.zone === zone && item.at ? [item.at] : []));
+    if (spots.length === 0) return [];
+    const x = spots.reduce((sum, [px]) => sum + px, 0) / spots.length;
+    const y = spots.reduce((sum, [, py]) => sum + py, 0) / spots.length;
+    return [{ zone, to: [Math.round(x), Math.round(y)] }];
+  });
+}
+
+/**
+ * 관리자 화면(/admin) 입구 캐릭터: 4층 보안 관제실의 세 번째 자리(관제 책상 앞 가운데, 보안 감시·비용 관리 사이).
+ * 에이전트가 아니라서 레지스트리·허브 연결선·허브 명단에 넣지 않는다 (4층 패널에는 레지스트리 아래 별도 줄로 보인다).
+ * 외형은 4층 캐릭터와 같게 마리 + 금메달로 맞추고, 빨간 이름표로 구분한다. 4층은 오너 전용이고 /admin도 서버로 오너를 다시 확인한다.
+ */
+export const STUDIO_ADMIN = { id: "admin_console", route: "/admin", at: [2780, 1165] as Pt, color: "#e5484d" };
+
+export function studioAdminPerson(): OfficePerson {
+  return {
+    id: STUDIO_ADMIN.id,
+    name: "관리자",
+    sprite: { kind: "mari" },
+    medal: true,
+    tagColor: STUDIO_ADMIN.color,
+    subtitle: "관리자 화면 · 보안 관제실",
+    at: STUDIO_ADMIN.at,
+    size: AGENT_SIZE,
+  };
 }
 
 /**
