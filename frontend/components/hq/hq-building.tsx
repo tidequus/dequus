@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { hqApi, hqErrorMessage, type HqCharacter, type HqMe } from "@/lib/hq-api";
-import { HqCharacterView, HqNameTag, OptionSelect, toSimplifiedSpec } from "./hq-common";
+import { hqApi, hqErrorMessage, type HqCharacter, type HqMe, type HqMemberFigure } from "@/lib/hq-api";
+import { cn } from "@/lib/utils";
+import { HqCharacterView, HqNameTag, JobRoleSelect, memberFigure, OptionSelect, toSimplifiedSpec } from "./hq-common";
+import { CHARACTER_IMAGE_SIZE, officialCharacterSrc } from "./official-character";
 import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, NAME_TAG_COLORS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
-import { SimplifiedCharacter } from "./simplified-character";
 
 // 내 정보 카드(캐릭터 고르기 포함)와 초대 수락 양식. 건물 화면(/hq/map, hq-map.tsx)에서 쓴다.
 function roleText(role: HqMe["roles"][number]): string {
@@ -31,7 +33,7 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
   return (
     <section aria-label="내 정보" className="space-y-4 rounded-3xl border border-border bg-card/80 p-4 sm:p-5">
       <div className="flex items-center gap-4">
-        <HqCharacterView character={me.character} label="내 캐릭터" className="size-20 shrink-0 rounded-2xl" />
+        <HqCharacterView owner={isOwner} character={me.character} label="내 캐릭터" className="size-20 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-lg font-black">{me.display_name ?? "이름 없음"}</p>
           <p className="text-xs text-muted-foreground">
@@ -66,10 +68,11 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
           <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
         </Link>
       )}
-      {!isOwner && me.has_profile && <CharacterNameForm current={me.character_name} onSaved={onSaved} />}
+      {!isOwner && me.has_profile && <NicknameNotice current={me.character_name} />}
       {editing && canPickSimplified && (
         <CharacterEditor
           initial={toSimplifiedSpec(me.character) ?? DEFAULT_CHARACTER}
+          initialFigure={memberFigure(me.character)}
           displayName={me.character_name ?? "이름 없음"}
           onSaved={() => {
             setEditing(false);
@@ -82,47 +85,21 @@ export function MyCard({ me, onSaved }: { me: HqMe; onSaved: () => void }) {
 }
 
 /** 캐릭터 이름(이름표) 짓기·바꾸기. 규칙 검사와 중복 확인은 서버가 하고, 실패 이유를 그대로 보여 준다. */
-export function CharacterNameForm({ current, onSaved }: { current: string | null; onSaved: (characterName: string) => void }) {
-  const [name, setName] = useState(current ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const save = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const saved = await hqApi.setMyCharacterName({ character_name: name.trim() });
-      onSaved(saved.character_name);
-    } catch (caught) {
-      setError(hqErrorMessage(caught, "캐릭터 이름을 저장하지 못했습니다."));
-    } finally {
-      setSaving(false);
-    }
-  };
-
+/** 닉네임(이름표)은 오너가 회원별로 정한다. 회원 화면에서는 보여 주기만 한다 (서버도 본인 변경을 거부한다). */
+export function NicknameNotice({ current }: { current: string | null }) {
   return (
-    <form onSubmit={save} className="space-y-1.5 rounded-2xl border border-border p-3">
-      <Label htmlFor="character-name">캐릭터 이름 (이름표)</Label>
-      <div className="flex gap-2">
-        <Input id="character-name" value={name} maxLength={12} onChange={(event) => setName(event.target.value)} placeholder="예: 바다별" autoComplete="off" />
-        <Button type="submit" variant="outline" disabled={saving || name.trim() === (current ?? "")}>
-          {saving ? "저장 중…" : current ? "바꾸기" : "짓기"}
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground break-keep">2~12자, 한글·영문·숫자만 쓸 수 있어요. 다른 회원과 같은 이름은 쓸 수 없고, 실명·이메일은 이름표에 나오지 않아요.</p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </form>
+    <p className="rounded-2xl border border-border p-3 text-xs text-muted-foreground break-keep">
+      닉네임(이름표): <span className="font-bold text-foreground">{current ?? "아직 없음"}</span>
+      <br />
+      닉네임은 오너가 정해 줘요. 바꾸고 싶으면 오너에게 요청하세요. 캐릭터를 바꿔도 닉네임은 그대로예요.
+    </p>
   );
 }
 
-/** 담당 역할(이름표 아래 작은 글씨) 정하기·지우기. 층 권한과는 관계없다. 규칙 검사는 서버가 하고, 실패 이유를 그대로 보여 준다. */
+/** 업무 역할(이름표 아래 작은 글씨) 고르기: Architect·DBA·Developer·Operator·Publisher 또는 미지정.
+ * 업무 역할은 시스템 권한과 별개다. 어떤 역할을 골라도 권한이 생기거나 오르지 않는다. 검사는 서버가 하고 실패 이유를 그대로 보여 준다. */
 export function JobTitleForm({ current, onSaved }: { current: string | null; onSaved: (jobTitle: string | null) => void }) {
-  const [jobTitle, setJobTitle] = useState(current ?? "");
+  const [jobTitle, setJobTitle] = useState<string | null>(current);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -131,11 +108,11 @@ export function JobTitleForm({ current, onSaved }: { current: string | null; onS
     setSaving(true);
     setError(null);
     try {
-      const saved = await hqApi.setMyJobTitle({ job_title: jobTitle.trim() || null });
-      setJobTitle(saved.job_title ?? "");
+      const saved = await hqApi.setMyJobTitle({ job_title: jobTitle });
+      setJobTitle(saved.job_title);
       onSaved(saved.job_title);
     } catch (caught) {
-      setError(hqErrorMessage(caught, "담당 역할을 저장하지 못했습니다."));
+      setError(hqErrorMessage(caught, "업무 역할을 저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }
@@ -143,14 +120,15 @@ export function JobTitleForm({ current, onSaved }: { current: string | null; onS
 
   return (
     <form onSubmit={save} className="space-y-1.5 rounded-2xl border border-border p-3">
-      <Label htmlFor="job-title">담당 역할</Label>
-      <div className="flex gap-2">
-        <Input id="job-title" value={jobTitle} maxLength={12} onChange={(event) => setJobTitle(event.target.value)} placeholder="예: 백엔드 개발" autoComplete="off" />
-        <Button type="submit" variant="outline" disabled={saving || jobTitle.trim() === (current ?? "")}>
-          {saving ? "저장 중…" : jobTitle.trim() ? "저장" : "지우기"}
+      <div className="flex items-end gap-2">
+        <div className="flex-1">
+          <JobRoleSelect id="job-title" label="업무 역할" value={jobTitle} onChange={setJobTitle} />
+        </div>
+        <Button type="submit" variant="outline" disabled={saving || jobTitle === current}>
+          {saving ? "저장 중…" : "저장"}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground break-keep">2~12자, 한글·영문·숫자·띄어쓰기만 쓸 수 있어요. 이름표 아래 작게 보이며, 들어갈 수 있는 층(권한)은 바뀌지 않아요.</p>
+      <p className="text-xs text-muted-foreground break-keep">이름표 아래 작게 보이는 표시용 역할이에요. 어떤 역할을 골라도 들어갈 수 있는 층이나 권한은 바뀌지 않아요.</p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -160,48 +138,114 @@ export function JobTitleForm({ current, onSaved }: { current: string | null; onS
   );
 }
 
-// 회원은 용·말과 표정(미소·기쁨·윙크)만 고르고, 색은 이름표 색으로 쓴다.
-// 모자·안경·소품은 분리된 원화가 없어 선택을 숨기고, 저장된 값은 그대로 다시 보낸다 (API 형식 유지).
-export function CharacterEditor({ initial, displayName, onSaved }: { initial: SimplifiedCharacterSpec; displayName: string; onSaved: (character: HqCharacter) => void }) {
+// 공식 캐릭터 정책: 회원·팀원은 공식 마리(기본) 또는 공식 용 중 하나와 이름표 색을 고른다. 둘 다 장식이 없다.
+// 왕관(오너)·금메달(4층 에이전트·1층 NPC)은 고를 수 없다. 그림은 /me/character-figure, 이름표 색은 /me/character로 저장하고,
+// 허용값·본인 여부는 서버가 다시 확인한다. 어떤 캐릭터를 골라도 권한은 바뀌지 않는다.
+const FIGURE_CHOICES: { value: HqMemberFigure; label: string; art: "mari" | "yongi" }[] = [
+  { value: "mari", label: "공식 마리", art: "mari" },
+  { value: "dragon", label: "공식 용", art: "yongi" },
+];
+
+export function CharacterEditor({ initial, initialFigure, displayName, onSaved }: { initial: SimplifiedCharacterSpec; initialFigure: HqMemberFigure; displayName: string; onSaved: (character: HqCharacter) => void }) {
   const [spec, setSpec] = useState(initial);
-  // 예전 저장값 calm은 smile 그림과 같으므로 선택 상자에서는 미소로 보여 준다
-  const shownExpression = spec.expression === "calm" ? "smile" : spec.expression;
+  const [figure, setFigure] = useState(initialFigure);
+  const [saved, setSaved] = useState({ color: initial.color_variant, figure: initialFigure });
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
+  const colorChanged = spec.color_variant !== saved.color;
+  const figureChanged = figure !== saved.figure;
 
   const save = async () => {
     setSaving(true);
     setError(null);
+    setDone(false);
+    let result: HqCharacter | null = null;
     try {
-      const saved = await hqApi.updateMyCharacter({
-        base_key: spec.base_key,
-        layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
-      });
-      onSaved(saved);
+      if (colorChanged) {
+        result = await hqApi.updateMyCharacter({
+          base_key: spec.base_key,
+          layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
+        });
+        setSaved((value) => ({ ...value, color: spec.color_variant }));
+      }
+      if (figureChanged) {
+        result = await hqApi.setMyFigure({ figure });
+        setSaved((value) => ({ ...value, figure }));
+      }
+      setDone(true);
     } catch (caught) {
       setError(hqErrorMessage(caught, "캐릭터를 저장하지 못했습니다."));
     } finally {
       setSaving(false);
+      if (result) onSaved(result);
     }
   };
 
+  const preview = FIGURE_CHOICES.find((choice) => choice.value === figure) ?? FIGURE_CHOICES[0];
   return (
     <div className="grid gap-4 rounded-2xl border border-border p-4 sm:grid-cols-[8rem_1fr]">
       <div className="mx-auto flex w-32 flex-col items-center gap-1.5">
-        <SimplifiedCharacter spec={spec} label="캐릭터 미리보기" className="size-32 rounded-2xl bg-secondary" />
+        <span role="img" aria-label={`캐릭터 미리보기 (${preview.label})`} className="block size-32 overflow-hidden rounded-2xl bg-secondary">
+          <Image src={officialCharacterSrc({ which: preview.art, pose: "front" })} alt="" width={CHARACTER_IMAGE_SIZE} height={CHARACTER_IMAGE_SIZE} className="size-full object-contain" />
+        </span>
         <HqNameTag name={displayName} color={NAME_TAG_COLORS[spec.color_variant]} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <OptionSelect id="char-base" label="캐릭터" value={spec.base_key} options={CHARACTER_OPTIONS.base_key} onChange={(base_key) => setSpec({ ...spec, base_key })} />
-        <OptionSelect id="char-face" label="표정" value={shownExpression} options={CHARACTER_OPTIONS.expression_choices} onChange={(expression) => setSpec({ ...spec, expression })} />
-        <OptionSelect id="char-color" label="이름표 색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
-        <div className="flex items-end">
-          <Button type="button" className="w-full" onClick={save} disabled={saving}>
-            {saving ? "저장 중…" : "저장"}
-          </Button>
+      <div className="grid gap-3">
+        <div role="radiogroup" aria-label="캐릭터 고르기" className="grid grid-cols-2 gap-2">
+          {FIGURE_CHOICES.map((choice) => {
+            const selected = choice.value === figure;
+            return (
+              <button
+                key={choice.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setFigure(choice.value);
+                  setDone(false);
+                }}
+                className={cn(
+                  "relative flex flex-col items-center gap-1 rounded-2xl border-2 p-2 text-sm font-bold transition-colors focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none",
+                  selected ? "border-primary bg-secondary" : "border-border hover:bg-secondary/60",
+                )}
+              >
+                {selected && (
+                  <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <Check aria-hidden="true" className="size-3.5" />
+                  </span>
+                )}
+                <Image src={officialCharacterSrc({ which: choice.art, pose: "front" })} alt="" width={CHARACTER_IMAGE_SIZE} height={CHARACTER_IMAGE_SIZE} className="size-20 object-contain" />
+                {choice.label}
+              </button>
+            );
+          })}
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <OptionSelect
+            id="char-color"
+            label="이름표 색"
+            value={spec.color_variant}
+            options={CHARACTER_OPTIONS.color_variant}
+            onChange={(color_variant) => {
+              setSpec({ ...spec, color_variant });
+              setDone(false);
+            }}
+          />
+          <div className="flex items-end">
+            <Button type="button" className="w-full" onClick={save} disabled={saving || (!colorChanged && !figureChanged)}>
+              {saving ? "저장 중…" : "저장"}
+            </Button>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground break-keep">왕관과 금메달은 고를 수 없어요. 어떤 캐릭터를 골라도 들어갈 수 있는 층이나 권한은 바뀌지 않아요.</p>
+        {done && !error && (
+          <p role="status" className="text-sm font-bold text-foreground">
+            저장했어요. 다른 회원에게도 이 캐릭터로 보여요.
+          </p>
+        )}
         {error && (
-          <p role="alert" className="col-span-full text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}

@@ -33,13 +33,13 @@ try:
     from spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, raise_mail_http_error
     from spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import router as mail_router
     from spokes.admin.mail.domain.model.mail_model import MailSendRequest, MailSendResponse
-    from spokes.admin.mail.use_cases.service.mail_service import MailService
+    from spokes.admin.mail.use_cases.interactors.mail_service import MailService
 except ImportError:
     from backend.shared.authz.adapter.inbound.api.v1.router.authz_router import request_token
     from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import MAIL_ERRORS, raise_mail_http_error
     from backend.spokes.admin.mail.adapter.inbound.api.v1.controller.mail_controller import router as mail_router
     from backend.spokes.admin.mail.domain.model.mail_model import MailSendRequest, MailSendResponse
-    from backend.spokes.admin.mail.use_cases.service.mail_service import MailService
+    from backend.spokes.admin.mail.use_cases.interactors.mail_service import MailService
 
 try:
     from spokes.launcher.office.adapter.inbound.api.v1.controller.office_controller import router as office_router
@@ -71,6 +71,21 @@ try:
 except ImportError:
     from backend.spokes.hq.adapter.inbound.api.v1.router.hq_router import router as hq_router
 
+try:
+    from hub.orchestrator.adapter.inbound.api.orchestrator_router import router as orchestrator_router
+except ImportError:
+    from backend.hub.orchestrator.adapter.inbound.api.orchestrator_router import router as orchestrator_router
+
+try:
+    from spokes.office.adapter.inbound.api.v1.router.office_router import router as office_router
+except ImportError:
+    from backend.spokes.office.adapter.inbound.api.v1.router.office_router import router as office_router
+
+try:
+    from spokes.material.adapter.inbound.api.v1.router.material_router import router as material_router
+except ImportError:
+    from backend.spokes.material.adapter.inbound.api.v1.router.material_router import router as material_router
+
 
 def load_env(path: Path) -> None:
     if not path.is_file():
@@ -91,7 +106,13 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 
-app = FastAPI()
+# API 문서(/docs, /redoc, /openapi.json)는 로컬 개발에서만 연다. Vercel 배포(VERCEL 환경변수가 있는 곳)에서는 끈다.
+API_DOCS_ENABLED = not os.getenv("VERCEL")
+app = FastAPI(
+    docs_url="/docs" if API_DOCS_ENABLED else None,
+    redoc_url="/redoc" if API_DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if API_DOCS_ENABLED else None,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "https://tidequus.com", "https://www.tidequus.com"],
@@ -111,6 +132,9 @@ app.include_router(seoul_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(hq_router)
+app.include_router(orchestrator_router)
+app.include_router(office_router)
+app.include_router(material_router)
 
 
 class Question(BaseModel):
@@ -155,8 +179,6 @@ r"뭐(?:야|예요|죠)?|알려\s*줘)?\s*[?!.]*"
 @app.post("/login")
 def login(data: LoginRequest):
     email = data.email.strip()
-    # 프론트에서 넘어온 이메일과 진입시간을 작성하는 로그
-    print(f"이메일: {email}")
     if not email or not data.password:
         raise HTTPException(status_code=400, detail="이메일과 비밀번호를 입력해 주세요.")
 

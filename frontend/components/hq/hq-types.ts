@@ -58,18 +58,18 @@ export const FLOOR_TITLES: Record<number, string> = {
 
 // 건물 그림의 층 이름표 아랫줄: 들어갈 수 있는 사람 (판정은 서버가 한다)
 export const FLOOR_ACCESS_NOTES: Record<number, string> = {
-  1: "모든 구성원",
-  2: "일반회원 · 관리자 · 오너",
+  1: "로그인한 모든 사람",
+  2: "로그인한 모든 사람",
   3: "팀원 · 관리자 · 오너",
-  4: "관리자 · 오너",
+  4: "오너 전용",
   5: "오너 전용",
 };
 
 // 건물 그림 오른쪽 표지판 문구 (1F는 표지판이 없다)
 export const FLOOR_SIGNS: Record<number, string> = {
-  2: "회원 전용 · 30명",
+  2: "공용 라운지 · 30석",
   3: "팀 전용 · 5명",
-  4: "관리자 이상",
+  4: "오너 전용",
   5: "오너 전용",
 };
 
@@ -152,9 +152,10 @@ export const NAME_TAG_COLORS: Record<CharacterColor, string> = {
   cream: "#e3b54f",
 };
 
+// 이름표 기본색은 라벤더 (화면 기본값·서버 기본값과 같다. 하늘색은 오너 자리 색과 겹친다)
 export const DEFAULT_CHARACTER: SimplifiedCharacterSpec = {
   base_key: "dragon",
-  color_variant: "sky",
+  color_variant: "lavender",
   expression: "smile",
   accessory: "none",
   prop: "none",

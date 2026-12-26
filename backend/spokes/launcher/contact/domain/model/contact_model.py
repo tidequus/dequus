@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 MAX_ATTACHMENTS = 3
 # 배포 백엔드(Vercel) 요청 본문 한도(약 4.5MB) 안에 들도록 base64 전 기준 합계 3MB로 제한한다.
 MAX_TOTAL_ATTACHMENT_BYTES = 3 * 1024 * 1024
+# 요청 본문 상한: 첨부 3MB의 base64(약 4MB) + 내용 5000자를 담고, Vercel 본문 한도(4.5MB) 안
+MAX_CONTACT_BODY_BYTES = 4_500_000
 ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".txt", ".doc", ".docx", ".hwp"}
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 

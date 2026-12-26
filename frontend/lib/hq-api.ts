@@ -8,6 +8,9 @@ export type HqCharacter = {
   layers: Record<string, string>;
 };
 
+/** 회원·팀원이 고르는 공식 캐릭터 그림. 저장값은 character.layers.figure, 없으면 마리 */
+export type HqMemberFigure = "mari" | "dragon";
+
 export type HqRoleSummary = {
   assignment_id: string;
   role_key: HqRoleKey;
@@ -50,6 +53,9 @@ export type HqPresence = {
 /** 오너의 담당 역할 관리용 회원 (실명·이메일 없음) */
 export type HqMemberJobTitle = { user_id: string; character_name: string; job_title: string | null; is_me: boolean };
 
+/** 업무 역할 다섯 가지 (서버 HqConstants.JOB_ROLES와 같다). 시스템 권한과는 관계없는 표시용이며, 목록 검사는 서버가 한다 */
+export const JOB_ROLES = ["Architect", "DBA", "Developer", "Operator", "Publisher"] as const;
+
 export type HqFloor = { floor_number: number; floor_key: string; name: string; is_locked: boolean };
 
 export type HqMember = {
@@ -60,6 +66,8 @@ export type HqMember = {
   character: HqCharacter | null;
   /** 보는 사람 본인인지 (걷는 방에서는 본인이 걸어 다니므로 자리에서 뺀다) */
   is_me: boolean;
+  /** 서버가 확인한 오너인지 (공식 용이·왕관은 이 값으로만 보여 준다) */
+  is_owner: boolean;
 };
 
 export type HqOffice = {
@@ -244,12 +252,85 @@ export const hqApi = {
     hqRequest<{ ok: boolean }>(`/role-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: "POST" }),
   updateMyCharacter: (body: HqCharacterUpdate) => hqRequest<HqCharacter>("/me/character", { method: "PUT", body }),
   assignCharacter: (body: HqCharacterAssign) => hqRequest<HqCharacter>("/characters/assign", { method: "POST", body }),
-  setMyCharacterName: (body: { character_name: string }) => hqRequest<{ character_name: string }>("/me/character-name", { method: "PUT", body }),
+  /** 회원 본인의 캐릭터 그림(공식 마리 / 공식 용, 장식 없음). 대상은 언제나 로그인한 본인이고 오너는 403이다 */
+  setMyFigure: (body: { figure: HqMemberFigure }) => hqRequest<HqCharacter>("/me/character-figure", { method: "PUT", body }),
   updatePresence: (floorNumber: number, body: { x: number; y: number }) =>
     hqRequest<{ items: HqPresence[] }>(`/floors/${floorNumber}/presence`, { method: "POST", body }),
   setMyJobTitle: (body: { job_title: string | null }) => hqRequest<{ job_title: string | null }>("/me/job-title", { method: "PUT", body }),
   setMemberJobTitle: (userId: string, body: { job_title: string | null }) =>
     hqRequest<{ job_title: string | null }>(`/members/${encodeURIComponent(userId)}/job-title`, { method: "PUT", body }),
+  setMemberCharacterName: (userId: string, body: { character_name: string }) =>
+    hqRequest<{ character_name: string }>(`/members/${encodeURIComponent(userId)}/character-name`, { method: "PUT", body }),
+  /** 오너 전용: 그 회원의 3층 배정을 모두 회수한다 (회의 기록·감사 로그·다른 층 권한은 그대로) */
+  removeFromTeamFloor: (userId: string) =>
+    hqRequest<{ revoked_count: number }>(`/members/${encodeURIComponent(userId)}/remove-from-team-floor`, { method: "POST" }),
+};
+
+// ---------------------------------------------------------------- 3층 업무 자료 (backend/spokes/material/.../material_schema.py와 같은 모양)
+export type HqMaterialVisibility = "private" | "team" | "members" | "withdrawn";
+export type HqMaterialRecipient = { user_id: string; character_name: string };
+export type HqMaterialFile = { file_name: string; extension: string; size_bytes: number; malware_scan: "not_scanned" };
+export type HqMaterial = {
+  material_id: string;
+  title: string;
+  description: string;
+  work_area: string;
+  guidance: string;
+  visibility: HqMaterialVisibility;
+  shared_with: HqMaterialRecipient[];
+  uploaded_by_name: string;
+  created_at: string;
+  updated_at: string;
+  file: HqMaterialFile | null;
+  downloadable: boolean;
+};
+export type HqMaterialList = { can_manage: boolean; items: HqMaterial[] };
+export type HqMaterialCreate = { title: string; description: string; work_area: string; guidance: string };
+export type HqMaterialUpdate = Partial<HqMaterialCreate> & { visibility?: HqMaterialVisibility; shared_with?: string[] };
+
+/** 3층 업무 자료. 오너인지·공유받았는지는 서버가 매 요청 판정한다 (화면은 결과만 보여 준다). */
+export const materialApi = {
+  list: () => hqRequest<HqMaterialList>("/materials"),
+  recipients: () => hqRequest<{ items: HqMaterialRecipient[] }>("/materials/recipients"),
+  create: (body: HqMaterialCreate) => hqRequest<HqMaterial>("/materials", { method: "POST", body }),
+  update: (materialId: string, body: HqMaterialUpdate) =>
+    hqRequest<HqMaterial>(`/materials/${encodeURIComponent(materialId)}`, { method: "PATCH", body }),
+  /** 파일 한 개를 원본 바이트로 보낸다. 진행률을 보여 주려고 XMLHttpRequest를 쓴다 */
+  upload: (materialId: string, file: File, onProgress: (percent: number) => void) =>
+    new Promise<HqMaterial>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      const query = new URLSearchParams({ filename: file.name });
+      request.open("PUT", `${sessionApiBase()}/hq/materials/${encodeURIComponent(materialId)}/file?${query.toString()}`);
+      request.withCredentials = true;
+      request.setRequestHeader("Content-Type", "application/octet-stream");
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      };
+      request.onload = () => {
+        let data: { detail?: unknown } = {};
+        try {
+          data = JSON.parse(request.responseText) as { detail?: unknown };
+        } catch {
+          data = {};
+        }
+        if (request.status >= 200 && request.status < 300) resolve(data as HqMaterial);
+        else reject(new ApiError(request.status, errorDetail(data.detail)));
+      };
+      request.onerror = () => reject(new TypeError("network"));
+      request.send(file);
+    }),
+  /** 내려받기: 서버가 다시 권한을 확인한 뒤 보낸 파일을 브라우저 저장으로 넘긴다 (화면에서 열지 않는다) */
+  download: async (materialId: string): Promise<Blob> => {
+    const response = await fetch(`${sessionApiBase()}/hq/materials/${encodeURIComponent(materialId)}/download`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const data: { detail?: unknown } = await response.json().catch(() => ({}));
+      throw new ApiError(response.status, errorDetail(data.detail));
+    }
+    return response.blob();
+  },
 };
 
 /** 실패를 화면 문장으로. */
@@ -293,4 +374,57 @@ export function takeLoginNext(): string | null {
 export function startGoogleLogin(next: string): void {
   rememberLoginNext(next);
   window.location.assign(GOOGLE_LOGIN_URL);
+}
+
+// ---- 가상 사무실 실시간 싱크 (WebSocket /ws/office/{층}). 모양은 backend/spokes/office/.../presenter/office_presenter.py와 같아야 한다.
+/** 3층 채팅 채널: team은 3층 전체, meeting은 회의실 안에 있는 사람만 */
+export type OfficeChatChannel = "team" | "meeting";
+
+/** 실시간 싱크 접속자: 3층 의자 번호(앉지 않았으면 null) */
+export type OfficeMember = HqPresence & { seat: number | null };
+
+/** 채팅 한 줄. body는 일반 글자로만 보여 준다 */
+export type OfficeChat = { message_id: string; presence_id: string; character_name: string; body: string; created_at: string };
+
+/** 3층 개인 사무실 하나: 방 번호(1~5), 사무실 이름(오너가 만든 사무실, 없으면 null), 내가 들어갈 수 있는가 */
+/** 3층 방: name은 오너가 만든 사무실 이름, occupant는 명패에 올릴 사람의 닉네임 (없으면 null) */
+export type OfficeRoom = { room: number; name: string | null; allowed: boolean; occupant: string | null };
+
+export type OfficeServerEvent =
+  | {
+      type: "snapshot";
+      me: string;
+      /** 3층 내 사무실 방 번호. 배정이 없으면 null */
+      home_room: number | null;
+      /** 내가 걸을 수 있는 칸들 [왼쪽, 위, 오른쪽, 아래]. 비어 있으면 방 전체 */
+      areas: [number, number, number, number][];
+      start: { x: number; y: number } | null;
+      rooms: OfficeRoom[];
+      members: OfficeMember[];
+      /** 팀 공용 채팅 최근 기록 */
+      chats: OfficeChat[];
+      /** 회의실 안에 있는 사람의 presence_id */
+      meeting_members: string[];
+      /** 서버가 확인한 오너인가 (오너 관리 버튼을 보여 줄지만 정한다. 실제 허용은 서버가 매번 다시 확인한다) */
+      is_owner: boolean;
+      /** 오너가 회의실을 잠갔는가 (잠기면 오너가 아닌 사람은 새로 들어갈 수 없다) */
+      meeting_locked: boolean;
+    }
+  | { type: "joined"; member: OfficeMember }
+  | { type: "moved"; presence_id: string; x: number; y: number }
+  | { type: "left"; presence_id: string }
+  | { type: "seated"; presence_id: string; seat: number }
+  | { type: "stood"; presence_id: string }
+  | { type: "chat"; channel: OfficeChatChannel; message: OfficeChat }
+  | { type: "meeting_members"; presence_ids: string[] }
+  /** 나에게만: 회의실에 들어감(최근 회의실 채팅)·나감 */
+  | { type: "meeting"; inside: boolean; chats: OfficeChat[] }
+  | { type: "meeting_lock"; locked: boolean }
+  /** 나에게만: 이동이 거부되어 서버가 마지막으로 받아들인 자리로 되돌린다 */
+  | { type: "correction"; x: number; y: number }
+  | { type: "error"; detail: string };
+
+/** 층 싱크 소켓 주소. 공통 세션 쿠키가 실리도록 sessionApiBase()와 같은 호스트를 쓴다 */
+export function officeSocketUrl(floorNumber: number): string {
+  return `${sessionApiBase().replace(/^http/, "ws")}/ws/office/${floorNumber}`;
 }

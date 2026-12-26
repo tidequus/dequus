@@ -187,7 +187,6 @@ export type CharacterParts = {
   /** 용의 꼬리 */
   tail: THREE.Group | null;
   /** 용의 왕관 */
-  crown: THREE.Group | null;
 };
 
 export type Character = { root: THREE.Group; parts: CharacterParts };
@@ -281,23 +280,16 @@ export function createHorse(kit: ModelKit, maneColor: string): Character {
   tail.rotation.x = -0.65;
   body.add(tail);
 
-  return { root, parts: { body, head, eyes, leftArm, rightArm, mane, tail: null, crown: null } };
+  return { root, parts: { body, head, eyes, leftArm, rightArm, mane, tail: null } };
 }
 
-/** 총괄: 파란 용, 하늘색 뿔·등 가시, 금색 왕관, 보라 목도리 */
+/** 총괄: 파란 용, 하늘색 뿔·등 가시, 보라 목도리 (왕관 없음) */
 export function createDragon(kit: ModelKit): Character {
   const root = new THREE.Group();
   const bodyMat = kit.standard("dragon-body", { color: 0x4b74ff, roughness: 0.38, metalness: 0.06 });
   const spikeMat = kit.standard("dragon-spike", { color: 0x8fb0ff, roughness: 0.42, metalness: 0.05 });
   const bellyMat = kit.standard("dragon-belly", { color: 0xaac4ff, roughness: 0.55 });
   const scarfMat = kit.standard("scarf", { color: 0xb39ddb, roughness: 0.6, metalness: 0.02 });
-  const crownMat = kit.standard("crown", {
-    color: 0xf2c14e,
-    roughness: 0.25,
-    metalness: 0.55,
-    emissive: 0xf2c14e,
-    emissiveIntensity: 0.18,
-  });
 
   const body = new THREE.Group();
   root.add(body);
@@ -357,18 +349,6 @@ export function createDragon(kit: ModelKit): Character {
     body.add(spike);
   }
 
-  const crown = new THREE.Group();
-  crown.position.set(0, 0.48, 0.02);
-  head.add(crown);
-  crown.add(new THREE.Mesh(kit.geometry("crown-base", () => new THREE.CylinderGeometry(0.22, 0.19, 0.16, 12)), crownMat));
-  const tipGeo = kit.geometry("crown-tip", () => new THREE.ConeGeometry(0.06, 0.16, 6));
-  for (let i = 0; i < 5; i++) {
-    const angle = (i / 5) * Math.PI * 2;
-    const tip = new THREE.Mesh(tipGeo, crownMat);
-    tip.position.set(Math.cos(angle) * 0.17, 0.14, Math.sin(angle) * 0.17);
-    crown.add(tip);
-  }
-
   const tail = new THREE.Group();
   tail.position.set(0, 0.45, -0.35);
   body.add(tail);
@@ -381,7 +361,7 @@ export function createDragon(kit: ModelKit): Character {
   tailTip.position.set(0, 0.18, -0.82);
   tail.add(tailTip);
 
-  return { root, parts: { body, head, eyes, leftArm, rightArm, mane: null, tail, crown } };
+  return { root, parts: { body, head, eyes, leftArm, rightArm, mane: null, tail } };
 }
 
 /** 깜빡이는 서버 랙 불빛 하나 */

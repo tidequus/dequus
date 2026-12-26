@@ -6,7 +6,9 @@ import type { CSSProperties } from "react";
 /** 그림 대비 % 상자: 왼쪽 위 x·y, 너비 w, 높이 h */
 export type PercentBox = { x: number; y: number; w: number; h: number };
 
-export const ENTRANCE_ART = { src: "/hq/v1/entrance.webp", width: 1536, height: 1024 } as const;
+// entrance-v3: 원본(entrance.webp)에서 흰말 뒤로 삐져나온 용의 날개와, 두 석상 사이의 파란 손·얼룩을 지운 사본
+// (원본은 그대로 둔다. 이미지 캐시가 옛 그림을 내지 않도록 고칠 때마다 새 이름을 쓴다)
+export const ENTRANCE_ART = { src: "/hq/v1/entrance-v3.webp", width: 1536, height: 1024 } as const;
 
 /** 그림 속 "지금 시작하기" 버튼 자리 */
 export const ENTRANCE_START_BUTTON: PercentBox = { x: 77.47, y: 87.5, w: 20.7, h: 8.2 };

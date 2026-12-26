@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import urllib.error
 from pathlib import Path
 
@@ -10,6 +11,9 @@ from backend.spokes.workspace.seoul.use_cases.service import gmap_service
 from backend.spokes.workspace.seoul.use_cases.service.gmap_service import API_KEY_ENV, POLICE_STATIONS, GMapError, GMapService
 
 load_dotenv(Path(__file__).resolve().parents[4] / ".env")
+
+# 실제 Google API 호출 테스트는 이 변수를 1로 명시했을 때만 실행한다 (.env에 키가 있어도 기본은 skip).
+LIVE_TEST_ENV = "GMAP_LIVE_TEST"
 
 
 def fake_response(body: dict):
@@ -87,7 +91,10 @@ def test_main_reports_error(monkeypatch, capsys):
     assert API_KEY_ENV in captured.err
 
 
-@pytest.mark.skipif(not GMapService().api_key, reason=f"{API_KEY_ENV} 없음")
+@pytest.mark.skipif(
+    os.getenv(LIVE_TEST_ENV) != "1" or not GMapService().api_key,
+    reason=f"실제 API 호출 테스트: {LIVE_TEST_ENV}=1 과 {API_KEY_ENV}가 모두 있을 때만 실행",
+)
 def test_extract_policce_station_live():
     """실제 Google Geocoding API를 호출한다 (31회)."""
     stations = GMapService().extract_policce_station()

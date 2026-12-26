@@ -58,6 +58,7 @@ export function HqLounge({ office, me }: { office: HqOffice; me: HqMe }) {
                   {detail.data.members.map((member, index) => (
                     <li key={`${member.character_name}-${index}`} className="flex w-20 flex-col items-center gap-1 text-center">
                       <HqCharacterView
+                        owner={member.is_owner}
                         character={member.character}
                         label={`${member.character_name}의 캐릭터`}
                         className="size-16"
@@ -70,7 +71,7 @@ export function HqLounge({ office, me }: { office: HqOffice; me: HqMe }) {
               )}
             </CloudCarpet>
             <p className="text-xs text-muted-foreground break-keep">
-              구성원 캐릭터는 단순화 용·말이며, 모양과 이름표 색은 권한과 관계가 없습니다.
+              오너는 왕관을 쓴 공식 용이이고, 구성원은 각자 고른 공식 용 또는 공식 마리입니다. 캐릭터와 이름표 색은 권한과 관계가 없습니다.
             </p>
           </section>
 
@@ -106,7 +107,7 @@ function ComingSoon({ icon: Icon, title, text }: { icon: typeof Pin; title: stri
 function VisitorGuide({ hasProfile }: { hasProfile: boolean }) {
   const steps = hasProfile
     ? ["위쪽 층 버튼에서 열린 층으로 이동합니다.", "자물쇠가 있는 층은 권한이 생기면 열립니다.", "권한이 필요하면 소속 관리자에게 요청해 주세요."]
-    : ["지금은 공용 로비를 둘러볼 수 있습니다.", "초대 코드를 받으면 건물 화면의 내 정보에서 입력해 구성원이 됩니다.", "구성원이 되면 배정된 층과 사무실이 열립니다."];
+    : ["지금은 1층 공용 로비와 2층 회원 라운지를 둘러볼 수 있습니다.", "초대 코드를 받으면 건물 화면의 내 정보에서 입력해 구성원이 됩니다.", "구성원이 되면 배정된 층과 사무실이 열립니다."];
   return (
     <section aria-label="방문 안내" className="space-y-3 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">
       <h3 className="flex items-center gap-2 text-lg font-black">

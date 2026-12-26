@@ -54,6 +54,12 @@ class MyCharacterUpdateRequest(BaseModel):
     layers: SimplifiedLayers
 
 
+class CharacterFigureUpdateRequest(BaseModel):
+    """회원이 고르는 공식 캐릭터 그림 (장식 없음). 대상은 언제나 요청한 본인이다."""
+
+    figure: Literal["mari", "dragon"]
+
+
 class CharacterNameUpdateRequest(BaseModel):
     character_name: str = Field(min_length=1, max_length=40)
 
@@ -86,7 +92,7 @@ class PresenceListResponse(BaseModel):
 
 
 class JobTitleUpdateRequest(BaseModel):
-    """담당 역할. 빈 값이나 null이면 지운다. 글자 규칙은 서버 유스케이스(JobTitle)가 검사한다."""
+    """업무 역할(Architect·DBA·Developer·Operator·Publisher). 빈 값이나 null이면 미지정. 목록 검사는 서버 유스케이스(JobTitle)가 한다."""
 
     job_title: str | None = Field(default=None, max_length=40)
 
@@ -158,6 +164,7 @@ class MemberPublic(BaseModel):
     job_title: str | None
     character: CharacterSpec | None
     is_me: bool
+    is_owner: bool
 
 
 class OfficeItem(BaseModel):
@@ -286,6 +293,10 @@ class RoleAssignmentListResponse(BaseModel):
 
 class OkResponse(BaseModel):
     ok: bool
+
+
+class TeamFloorRemovalResponse(BaseModel):
+    revoked_count: int
 
 
 # ---------------------------------------------------------------- 감사 로그

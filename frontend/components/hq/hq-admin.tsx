@@ -19,14 +19,14 @@ import {
   type HqOfficeList,
   type HqRoleAssignment,
 } from "@/lib/hq-api";
-import { HqLoginRequired, HqMessage, OptionSelect } from "./hq-common";
+import { HqLoginRequired, HqMessage, JobRoleSelect, OptionSelect } from "./hq-common";
 import { OfficialCharacter } from "./official-character";
 import { FLOOR_ACCENTS } from "./hq-floor-style";
 import { HqManagement, OfficeCreateForm } from "./hq-management";
 import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
 import { useHqData } from "./use-hq-data";
 
-// /admin/hq: 가상 본사 관리. 층별 사무실 조회·추가·수정·비활성화, 구성원 배정·해제, 캐릭터 지정, 초대·감사 로그.
+// /admin/hq: 가상 본사 관리. 층별 사무실 조회·추가·수정·비활성화, 구성원 배정·해제, 이름표 색 지정, 초대·감사 로그.
 // 버튼을 보여 주는 것과 무관하게 모든 변경은 서버(/hq API)가 권한을 다시 확인하고 감사 로그를 남긴다.
 export function HqAdmin() {
   const me = useHqData<HqMe>("/me");
@@ -82,14 +82,16 @@ export function HqAdmin() {
   );
 }
 
-/** 오너 전용: 회원 담당 역할(이름표 아래 작은 글씨) 바꾸기. 층 권한(구성원 배정)과는 관계없다. */
+/** 오너 전용: 승인된 회원의 닉네임(이름표)과 업무 역할 정하기. 둘 다 표시용이며 층 권한(구성원 배정)은 바뀌지 않는다. 이메일은 보이지 않는다. */
 function MemberJobTitleAdmin() {
   const members = useHqData<{ items: HqMemberJobTitle[] }>("/members");
   return (
-    <section aria-label="회원 담당 역할" className="space-y-3 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
+    <section aria-label="회원 닉네임과 업무 역할" className="space-y-3 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
       <div>
-        <h2 className="text-xl font-black">회원 담당 역할</h2>
-        <p className="text-sm text-muted-foreground break-keep">이름표 아래 작게 보이는 글씨입니다. 들어갈 수 있는 층(권한)은 아래 구성원 배정으로만 바뀝니다.</p>
+        <h2 className="text-xl font-black">회원 닉네임 · 업무 역할</h2>
+        <p className="text-sm text-muted-foreground break-keep">
+          닉네임은 사무실 명패·캐릭터 이름표·회의 참석자·채팅에 보입니다. 업무 역할(Architect·DBA·Developer·Operator·Publisher)은 표시용이며, 들어갈 수 있는 층(권한)은 아래 구성원 배정으로만 바뀝니다.
+        </p>
       </div>
       {members.error ? (
         <HqMessage tone="error">{members.error}</HqMessage>
@@ -100,7 +102,7 @@ function MemberJobTitleAdmin() {
       ) : (
         <ul className="divide-y divide-border">
           {members.data.items.map((member) => (
-            <MemberJobTitleRow key={`${member.user_id}|${member.job_title ?? ""}`} member={member} onSaved={members.reload} />
+            <MemberJobTitleRow key={`${member.user_id}|${member.character_name}|${member.job_title ?? ""}`} member={member} onSaved={members.reload} />
           ))}
         </ul>
       )}
@@ -109,37 +111,75 @@ function MemberJobTitleAdmin() {
 }
 
 function MemberJobTitleRow({ member, onSaved }: { member: HqMemberJobTitle; onSaved: () => void }) {
-  const [jobTitle, setJobTitle] = useState(member.job_title ?? "");
+  const [nickname, setNickname] = useState(member.character_name);
+  const [jobTitle, setJobTitle] = useState<string | null>(member.job_title);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const inputId = `job-title-${member.user_id}`;
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const nameId = `nickname-${member.user_id}`;
+  const nameChanged = !member.is_me && nickname.trim() !== member.character_name;
+  const roleChanged = jobTitle !== member.job_title;
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      await hqApi.setMemberJobTitle(member.user_id, { job_title: jobTitle.trim() || null });
+      if (nameChanged) await hqApi.setMemberCharacterName(member.user_id, { character_name: nickname.trim() });
+      if (roleChanged) await hqApi.setMemberJobTitle(member.user_id, { job_title: jobTitle });
       onSaved();
     } catch (caught) {
-      setError(hqErrorMessage(caught, "담당 역할을 저장하지 못했습니다."));
+      setError(hqErrorMessage(caught, "회원 정보를 저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }
   };
 
+  // 3층에서 내보내기: 두 번 눌러야 실행된다. 서버가 오너인지 다시 확인하고 배정마다 감사 로그를 남긴다
+  const removeFromTeamFloor = async () => {
+    if (!confirmRemove) {
+      setConfirmRemove(true);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setRemoved(null);
+    try {
+      const result = await hqApi.removeFromTeamFloor(member.user_id);
+      setRemoved(`3층 배정 ${result.revoked_count}건을 회수했습니다.`);
+    } catch (caught) {
+      setError(hqErrorMessage(caught, "3층 배정을 회수하지 못했습니다."));
+    } finally {
+      setConfirmRemove(false);
+      setSaving(false);
+    }
+  };
+
   return (
-    <li className="py-2">
-      <form onSubmit={save} className="flex flex-wrap items-center gap-2">
-        <Label htmlFor={inputId} className="w-36 shrink-0 truncate font-bold">
-          {member.character_name}
-          {member.is_me && " (나)"}
-        </Label>
-        <Input id={inputId} value={jobTitle} maxLength={12} onChange={(event) => setJobTitle(event.target.value)} placeholder="담당 역할 없음" autoComplete="off" className="w-48" />
-        <Button type="submit" variant="outline" size="sm" disabled={saving || jobTitle.trim() === (member.job_title ?? "")}>
-          {saving ? "저장 중…" : jobTitle.trim() ? "저장" : "지우기"}
+    <li className="py-3">
+      <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor={nameId}>닉네임{member.is_me && " (나 · 고정)"}</Label>
+          <Input id={nameId} value={nickname} maxLength={12} disabled={member.is_me} onChange={(event) => setNickname(event.target.value)} autoComplete="off" className="w-40" />
+        </div>
+        <div className="w-44">
+          <JobRoleSelect id={`job-title-${member.user_id}`} label="업무 역할" value={jobTitle} onChange={setJobTitle} />
+        </div>
+        <Button type="submit" variant="outline" size="sm" disabled={saving || (!nameChanged && !roleChanged)}>
+          {saving ? "저장 중…" : "저장"}
         </Button>
+        {!member.is_me && (
+          <Button type="button" variant={confirmRemove ? "destructive" : "outline"} size="sm" disabled={saving} onClick={removeFromTeamFloor}>
+            <UserMinus aria-hidden="true" /> {confirmRemove ? "한 번 더 누르면 3층에서 내보냅니다" : "3층에서 내보내기"}
+          </Button>
+        )}
       </form>
+      {removed && (
+        <p role="status" className="mt-1 text-sm text-muted-foreground">
+          {removed}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-1 text-sm text-destructive">
           {error}
@@ -213,7 +253,7 @@ function FloorAdmin({ floorNumber }: { floorNumber: number }) {
         {selected ? (
           <OfficeAdmin key={selected.office_key} office={selected} canManage={data.can_manage} onChanged={list.reload} />
         ) : (
-          <HqMessage>왼쪽에서 사무실을 고르면 정보 수정, 구성원 배정, 캐릭터 지정을 할 수 있습니다.</HqMessage>
+          <HqMessage>왼쪽에서 사무실을 고르면 정보 수정, 구성원 배정, 이름표 색 지정을 할 수 있습니다.</HqMessage>
         )}
       </div>
     </div>
@@ -389,7 +429,7 @@ function AssignmentRow({ item, busy, onRevoke }: { item: HqRoleAssignment; busy:
         {item.expires_at && <span className="text-[11px] text-muted-foreground">만료 {new Date(item.expires_at).toLocaleDateString("ko-KR")}</span>}
         <span className="ml-auto flex gap-1.5">
           <Button type="button" size="xs" variant="outline" onClick={() => setEditingCharacter((value) => !value)}>
-            {editingCharacter ? "닫기" : "캐릭터 지정"}
+            {editingCharacter ? "닫기" : "이름표 색"}
           </Button>
           <Button type="button" size="xs" variant="outline" disabled={busy} onClick={onRevoke}>
             <UserMinus aria-hidden="true" />
@@ -458,16 +498,6 @@ function GrantForm({ officeKey, onGranted }: { officeKey: string; onGranted: () 
   );
 }
 
-const CHARACTER_LINES = [
-  { value: "simplified", label: "단순화 캐릭터" },
-  { value: "official", label: "공식 캐릭터 (오너만)" },
-] as const;
-
-const OFFICIAL_BASES = [
-  { value: "yongi", label: "용이" },
-  { value: "mari", label: "마리" },
-] as const;
-
 /**
  * 오너 전용 "내 캐릭터": 오너(나)는 공식 캐릭터 용이만 쓴다. 종류 선택 없이 용이만 지정한다.
  * 저장은 기존 지정 API(POST /hq/characters/assign)를 쓰고, 서버가 오너 본인인지 다시 확인한다.
@@ -492,7 +522,7 @@ function OwnerCharacterBox({ me, onAssigned }: { me: HqMe; onAssigned: () => voi
 
   return (
     <section aria-label="내 캐릭터" className="flex flex-wrap items-center gap-4 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
-      <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="w-20 shrink-0" />
+      <OfficialCharacter art={{ which: "yongi", pose: "front" }} decoration="crown" className="w-20 shrink-0" />
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="text-lg font-black">내 캐릭터</h2>
         <p className="text-sm text-muted-foreground break-keep">오너(나)는 공식 캐릭터 용이를 씁니다.</p>
@@ -513,9 +543,11 @@ function OwnerCharacterBox({ me, onAssigned }: { me: HqMe; onAssigned: () => voi
   );
 }
 
+/**
+ * 구성원 이름표 색 지정. 공식 캐릭터 정책상 그림은 서버 권한으로 정해진다 (오너 = 왕관 쓴 용이, 그 밖의 회원 = 장식 없는 마리, 4층 에이전트 = 금메달 목걸이를 건 마리).
+ * 그래서 종류·용·말·표정 선택은 없애고 이름표 색만 고른다. 저장은 기존 지정 API(POST /hq/characters/assign)와 형식을 그대로 쓴다.
+ */
 function CharacterAssignForm({ principalType, principalId }: { principalType: "user" | "agent"; principalId: string }) {
-  const [line, setLine] = useState<"simplified" | "official">("simplified");
-  const [official, setOfficial] = useState<"yongi" | "mari">("yongi");
   const [spec, setSpec] = useState<SimplifiedCharacterSpec>(DEFAULT_CHARACTER);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -525,21 +557,18 @@ function CharacterAssignForm({ principalType, principalId }: { principalType: "u
     setSaving(true);
     setError(null);
     setNotice(null);
-    const body: HqCharacterAssign =
-      line === "official"
-        ? { principal_type: principalType, principal_id: principalId, line, base_key: official, layers: null }
-        : {
-            principal_type: principalType,
-            principal_id: principalId,
-            line,
-            base_key: spec.base_key,
-            layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
-          };
+    const body: HqCharacterAssign = {
+      principal_type: principalType,
+      principal_id: principalId,
+      line: "simplified",
+      base_key: spec.base_key,
+      layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
+    };
     try {
       await hqApi.assignCharacter(body);
-      setNotice("캐릭터를 지정했습니다.");
+      setNotice("이름표 색을 지정했습니다.");
     } catch (caught) {
-      setError(hqErrorMessage(caught, "캐릭터를 지정하지 못했습니다."));
+      setError(hqErrorMessage(caught, "이름표 색을 지정하지 못했습니다."));
     } finally {
       setSaving(false);
     }
@@ -548,16 +577,7 @@ function CharacterAssignForm({ principalType, principalId }: { principalType: "u
   const id = principalId.slice(0, 8);
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl bg-secondary/50 p-3 sm:grid-cols-4">
-      <OptionSelect id={`line-${id}`} label="종류" value={line} options={CHARACTER_LINES} onChange={setLine} />
-      {line === "official" ? (
-        <OptionSelect id={`official-${id}`} label="공식 캐릭터" value={official} options={OFFICIAL_BASES} onChange={setOfficial} />
-      ) : (
-        <>
-          <OptionSelect id={`base-${id}`} label="캐릭터" value={spec.base_key} options={CHARACTER_OPTIONS.base_key} onChange={(base_key) => setSpec({ ...spec, base_key })} />
-          <OptionSelect id={`color-${id}`} label="이름표 색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
-          <OptionSelect id={`face-${id}`} label="표정" value={spec.expression} options={CHARACTER_OPTIONS.expression_choices} onChange={(expression) => setSpec({ ...spec, expression })} />
-        </>
-      )}
+      <OptionSelect id={`color-${id}`} label="이름표 색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
       <div className="col-span-full flex items-center gap-3">
         <Button type="button" size="sm" onClick={() => void save()} disabled={saving}>
           지정

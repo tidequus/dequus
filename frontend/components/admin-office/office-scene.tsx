@@ -499,10 +499,9 @@ export function OfficeScene({
           eye.scale.y = blink;
         });
         if (agent.kind === "orchestrator") {
-          // 꼬리 흔들기, 고개 돌려 둘러보기, 왕관 반짝
+          // 꼬리 흔들기, 고개 돌려 둘러보기
           if (parts.tail) parts.tail.rotation.y = Math.sin(t * 1.8 + phase) * 0.35;
           parts.head.rotation.y = Math.sin(t * 0.65 + phase) * 0.32;
-          if (parts.crown) parts.crown.rotation.y = t * 0.5;
         } else {
           // 키보드 치는 손, 갈기 살랑, 고개 갸웃. 마우스를 올리면 손을 흔든다.
           parts.leftArm.rotation.x = 1.05 + Math.sin(t * 9.5 + phase) * 0.08;

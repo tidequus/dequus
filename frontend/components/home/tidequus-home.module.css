@@ -23,26 +23,292 @@
 }
 
 :global(.dark) .root {
-  /* 위쪽은 사이트 다크 배경(#23504f)과 같게 시작해 상단 바와 이어진다. */
-  --tq-bg: linear-gradient(180deg, #23504f 0%, #23504f 45%, #1b4241 100%);
-  --tq-text: #f1fcf8;
-  --tq-sub: rgba(241, 252, 248, 0.68);
-  --tq-icon: #d8f3ea;
-  --tq-glass: rgba(255, 255, 255, 0.1);
-  --tq-glass-border: rgba(255, 255, 255, 0.24);
-  --tq-shadow: rgba(0, 20, 20, 0.4);
-  --tq-modal-bg: rgba(22, 60, 59, 0.94);
-  --tq-ring: rgba(216, 243, 234, 0.16);
-  --tq-ring-edge: rgba(216, 243, 234, 0.3);
-  --tq-field: linear-gradient(180deg, rgba(45, 94, 92, 0.95) 0%, rgba(35, 80, 79, 0.95) 100%);
-  --tq-blue: #5e8cff;
-  --tq-orange: #ffa15c;
-  --tq-mint: #5fe6b9;
+  /* 해 질 녘 광장: 딥 네이비에서 블루 퍼플로 이어지는 밤하늘 색 */
+  --tq-bg: linear-gradient(180deg, #121842 0%, #151b4a 55%, #1a2052 100%);
+  --tq-text: #f4f1ff;
+  --tq-sub: rgba(226, 222, 255, 0.7);
+  --tq-icon: #dcd8ff;
+  --tq-glass: rgba(255, 255, 255, 0.08);
+  --tq-glass-border: rgba(196, 186, 255, 0.24);
+  --tq-shadow: rgba(4, 6, 30, 0.5);
+  --tq-modal-bg: rgba(24, 28, 72, 0.95);
+  --tq-ring: rgba(150, 140, 255, 0.16);
+  --tq-ring-edge: rgba(200, 190, 255, 0.3);
+  --tq-field: linear-gradient(180deg, rgba(38, 42, 102, 0.96) 0%, rgba(28, 32, 84, 0.96) 100%);
+  --tq-blue: #7d8bff;
+  --tq-orange: #ffb877;
+  --tq-mint: #6fe0c4;
 }
 
 /* 양쪽 아래 용·말 그림: 다크 모드에서는 살짝 어둡게 톤을 맞춘다. */
 :global(.dark) .stage {
   filter: brightness(0.86) saturate(0.95);
+}
+
+/* 광장 위 홈 콘텐츠의 색. 라이트는 낮의 광장, 다크는 해 질 녘의 같은 광장에 맞춘다 (모달·토스트는 .root의 색을 따른다). */
+.plazaUi {
+  --p-text: #1c2a6b;
+  --p-sub: rgba(34, 32, 63, 0.68);
+  --p-accent: #5b54d6;
+  --p-haze: rgba(246, 243, 255, 0.78);
+  --p-glass: rgba(255, 255, 255, 0.42);
+  --p-glass-edge: rgba(255, 255, 255, 0.78);
+  --p-glass-shadow: rgba(70, 60, 150, 0.16);
+  --tq-text: #1c2a6b;
+  --tq-sub: rgba(34, 32, 63, 0.6);
+  --tq-icon: #4a4970;
+  --tq-ring: rgba(205, 193, 243, 0.5);
+  --tq-ring-edge: rgba(255, 255, 255, 0.85);
+  --tq-field: linear-gradient(180deg, #fbfaff 0%, #f1eefb 100%);
+  --tq-shadow: rgba(88, 64, 160, 0.14);
+  color: var(--p-text);
+}
+
+:global(.dark) .plazaUi {
+  --p-text: #f4f1ff;
+  --p-sub: rgba(226, 222, 255, 0.78);
+  --p-accent: #ffc98a;
+  --p-haze: rgba(14, 18, 56, 0.62);
+  --p-glass: rgba(24, 28, 78, 0.5);
+  --p-glass-edge: rgba(196, 186, 255, 0.26);
+  --p-glass-shadow: rgba(4, 6, 30, 0.45);
+  --tq-text: #f4f1ff;
+  --tq-sub: rgba(226, 222, 255, 0.7);
+  --tq-icon: #dcd8ff;
+  --tq-ring: rgba(150, 140, 255, 0.16);
+  --tq-ring-edge: rgba(200, 190, 255, 0.3);
+  --tq-field: linear-gradient(180deg, rgba(38, 42, 102, 0.96) 0%, rgba(28, 32, 84, 0.96) 100%);
+  --tq-shadow: rgba(4, 6, 30, 0.5);
+}
+
+/* 배치: 모든 화면에서 한 화면(100svh)이 광장이다. 넓힌 광장 그림의 크기·위치(--stage-w/h/top)는
+   plaza-hero.module.css의 .scene과 같은 식이다.
+   --arch-y: 건물 가운데 큰 아치창 윗부분의 화면 높이. 넓힌 그림 높이의 51.3%(광장 그림 y 375)에
+   .stageFrame의 확대(1.03, 기준 85%)를 반영한 값이다: 0.85 + (0.5135 - 0.85) * 1.03 = 0.4884 */
+.root {
+  --stage-w: max(100vw, 160.12svh);
+  --stage-h: calc(var(--stage-w) * 0.62453);
+  --stage-top: calc((100svh - var(--stage-h)) * 0.72);
+  --arch-y: calc(var(--stage-top) + var(--stage-h) * 0.4884);
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.content {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.content > * {
+  pointer-events: auto;
+}
+
+/* 검색: 건물 가운데 큰 아치창 윗부분 높이의 가운데 */
+.searchArea {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--arch-y) - 0.9rem);
+  translate: 0 -50%;
+  margin-inline: auto;
+  width: min(34rem, calc(100vw - 2.5rem));
+}
+
+/* 프로젝트: 검색창 바로 아래 가운데의 흰 구름 버튼 줄. 몇 개가 되든 한 줄에 가운데 정렬로 놓는다
+   (아래 조각상을 가리지 않도록 줄을 늘리지 않는다). 6개 이상이면 구름을 한 단계 작게 하고,
+   폭을 넘치면 옆으로 밀어 넘기며(스크롤) 양 끝을 옅게 해 더 있다는 것을 알린다. */
+.projects {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--arch-y) + 2.4rem);
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(46rem, calc(100vw - 1.5rem));
+}
+
+.cloudList {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  gap: 0.75rem;
+  /* 떠오르는 움직임과 그림자가 잘리지 않도록 안쪽 여백을 두고 같은 만큼 바깥으로 당긴다 */
+  margin: -0.5rem -0.25rem -0.75rem;
+  padding: 0.5rem 0.25rem 0.75rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.cloudList::-webkit-scrollbar {
+  display: none;
+}
+
+.cloudList > li {
+  flex: none;
+  scroll-snap-align: center;
+}
+
+.cloudList:has(> li:nth-child(8)) {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+}
+
+.cloudList:has(> li:nth-child(6)) .cloudButton {
+  width: 6.25rem;
+  height: 4.6rem;
+}
+
+.cloudList:has(> li:nth-child(6)) .cloudInner > :first-child {
+  scale: 0.88;
+}
+
+.cloudButton {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 7.25rem;
+  height: 5.25rem;
+  border-radius: 2rem;
+  outline: none;
+  transition: transform 0.3s ease;
+  animation: cloudBob 6s ease-in-out infinite;
+}
+
+.cloudList > li:nth-child(2n) .cloudButton {
+  animation-delay: -2s;
+}
+
+.cloudList > li:nth-child(3n) .cloudButton {
+  animation-delay: -4s;
+}
+
+.cloudButton:hover {
+  transform: translateY(-3px) scale(1.04);
+}
+
+.cloudButton:active {
+  transform: scale(0.97);
+}
+
+.cloudButton:focus-visible {
+  box-shadow: 0 0 0 3px rgba(75, 116, 255, 0.5);
+}
+
+@keyframes cloudBob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+.cloudPad {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: #ffffff;
+  /* 흰 건물·구름 위에서도 모양이 보이도록 아주 얇은 라벤더 테두리 그림자를 더한다 */
+  filter: drop-shadow(0 0 1px rgba(110, 100, 200, 0.6)) drop-shadow(0 8px 12px rgba(70, 60, 150, 0.26))
+    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.9));
+}
+
+:global(.dark) .cloudPad {
+  /* 밤: 달빛을 받은 라벤더빛 구름 */
+  fill: #dedaf6;
+  filter: drop-shadow(0 8px 14px rgba(4, 6, 30, 0.45)) drop-shadow(0 0 10px rgba(196, 186, 255, 0.25));
+}
+
+.cloudInner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding-top: 0.45rem;
+}
+
+.cloudTitle {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #1c2a6b;
+  white-space: nowrap;
+}
+
+/* 좁은 화면: 구름을 조금 작게. 네 개부터는 폭을 넘치므로 양 끝을 옅게 한다 */
+@media (max-width: 639px) {
+  .cloudButton {
+    width: 6.25rem;
+    height: 4.6rem;
+  }
+
+  .cloudList {
+    gap: 0.5rem;
+  }
+
+  .cloudList:has(> li:nth-child(4)) {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+  }
+
+  .cloudInner > :first-child {
+    scale: 0.88;
+  }
+}
+
+/* 높이가 낮은 화면(가로로 눕힌 휴대폰 등): 구름을 더 작게 해 가운데 조각상을 가리지 않게 한다 */
+@media (max-height: 520px) {
+  .searchArea {
+    top: calc(var(--arch-y) - 1.5rem);
+  }
+
+  .projects {
+    top: calc(var(--arch-y) + 1.3rem);
+  }
+
+  .projects .cloudList:has(> li) .cloudButton {
+    width: 4.9rem;
+    height: 3.6rem;
+  }
+
+  .projects .cloudList:has(> li) .cloudInner > :first-child {
+    scale: 0.7;
+  }
+
+  .cloudInner {
+    gap: 0;
+    padding-top: 0.3rem;
+  }
+
+  .cloudTitle {
+    font-size: 11px;
+  }
+}
+
+/* 앞쪽 콘텐츠는 광장 그림과 반대 방향으로 조금 더 움직여 가까이 있는 것처럼 보인다. */
+@media (pointer: fine) {
+  .fore {
+    transform: translate3d(calc(var(--mx, 0) * 6px), calc(var(--my, 0) * 3px), 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloudButton {
+    animation: none;
+  }
+}
+
+:global([data-lite="true"]) .cloudButton {
+  animation: none;
 }
 
 /* 검색창: 라벤더 유리 테두리 + 흰 캡슐 */
