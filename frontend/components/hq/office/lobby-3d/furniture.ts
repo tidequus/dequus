@@ -20,10 +20,12 @@ interface FurnitureOptions {
   mariImg: HTMLImageElement;
   /** 장식 소품 도구 (테이블 위 소품, 푸프 등) */
   props: Props;
+  /** 5층 안내판의 공식 심볼. 없으면 심볼 없이 그린다 */
+  symbolImg?: HTMLImageElement | null;
 }
 
 /** 가구를 만들어 장면에 넣고, 누르는 판정에 쓰는 가구 묶음(그룹)을 돌려준다 */
-export function buildFurniture(scene: THREE.Scene, furniture: FloorPlan["furniture"], { paint, glowSprite, zOf, yongiImg, mariImg, props }: FurnitureOptions): THREE.Group {
+export function buildFurniture(scene: THREE.Scene, furniture: FloorPlan["furniture"], { paint, glowSprite, zOf, yongiImg, mariImg, props, symbolImg = null }: FurnitureOptions): THREE.Group {
   const furnitureRoot = new THREE.Group();
   scene.add(furnitureRoot);
 
@@ -460,6 +462,9 @@ export function buildFurniture(scene: THREE.Scene, furniture: FloorPlan["furnitu
     "sign-tools": "TOOL & SYSTEM INTEGRATION LAB",
     "sign-sandbox": "AGENT SANDBOX & TESTING LAB",
     "sign-security": "SECURITY MONITORING CENTER",
+    // 5층 Executive & Data Security
+    "sign-strategy": "STRATEGY ROOM",
+    "sign-command": "AI · DATA SECURITY COMMAND",
   };
 
   /** 지구본: 금빛 받침과 기울어진 하늘색 구 */
@@ -618,6 +623,207 @@ export function buildFurniture(scene: THREE.Scene, furniture: FloorPlan["furnitu
     return g;
   }
 
+  // ---------------------------------------------------------------- 5층 Executive & Data Security
+  /** 오너 집무 책상: 앞이 둥근 흰 래커 몸통, 남색 가죽 상판, 금빛 테, 앞면 명패 */
+  function execDesk(w: number, d: number) {
+    const g = new THREE.Group();
+    const h = DESK_H;
+    const shape = new THREE.Shape();
+    const dd = d * 0.8;
+    shape.moveTo(-w / 2, -dd / 2);
+    shape.lineTo(w / 2, -dd / 2);
+    shape.lineTo(w / 2, dd * 0.2);
+    shape.quadraticCurveTo(0, dd * 0.9, -w / 2, dd * 0.2);
+    shape.closePath();
+    const body = put(mesh(new THREE.ExtrudeGeometry(shape, { depth: h - 14, bevelEnabled: false, curveSegments: 24 }), props.mat.lacquer), g, 0, h - 14, 0);
+    body.rotation.x = Math.PI / 2;
+    const top = put(mesh(new THREE.ExtrudeGeometry(shape, { depth: 8, bevelEnabled: true, bevelSize: 3, bevelThickness: 2, bevelSegments: 2, curveSegments: 24 }), props.mat.gold), g, 0, h - 4, 0);
+    top.rotation.x = Math.PI / 2;
+    const leather = put(mesh(new THREE.ShapeGeometry(shape, 24), sharedStd("#33427a", 0.55)), g, 0, h + 4.6, 0, false);
+    leather.rotation.x = -Math.PI / 2;
+    leather.scale.set(0.9, 0.84, 1);
+    // 아래 금빛 띠 두 줄
+    for (const y of [14, h - 26]) {
+      const band = put(mesh(new THREE.ExtrudeGeometry(shape, { depth: 3, bevelEnabled: false, curveSegments: 24 }), props.mat.gold), g, 0, y, 0, false);
+      band.rotation.x = Math.PI / 2;
+      band.scale.set(1.006, 1.012, 1);
+    }
+    // 앞면 명패 (남색 판, 금 글자)
+    const plate = paint(256, 64, (c) => {
+      c.fillStyle = "#2f3d72";
+      c.beginPath();
+      c.roundRect(2, 2, 252, 60, 12);
+      c.fill();
+      c.strokeStyle = "#f1d28a";
+      c.lineWidth = 4;
+      c.stroke();
+      c.fillStyle = "#f6dc9c";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.font = `800 30px ${SANS}`;
+      c.letterSpacing = "8px";
+      c.fillText("OWNER", 132, 34);
+    });
+    put(mesh(new THREE.PlaneGeometry(150, 37), std("#ffffff", { map: plate, roughness: 0.4 })), g, 0, h - 44, dd * 0.55 + 2, false);
+    // 책상 위: 얇은 화면 하나(뒤쪽, 앞을 본다), 서류 받침, 펜 꽂이, 작은 지구본 장식
+    put(mesh(rbox(150, 86, 6, 4), std("#dfe2ee", { metalness: 0.4, roughness: 0.3 })), g, 0, h + 62, -dd * 0.3);
+    put(mesh(new THREE.PlaneGeometry(138, 74), glow("#cdd8ff", 0.8)), g, 0, h + 62, -dd * 0.3 + 3.5, false);
+    put(mesh(new THREE.CylinderGeometry(4, 4, 18, 8), props.mat.gold), g, 0, h + 12, -dd * 0.3, false);
+    put(mesh(new THREE.BoxGeometry(70, 3, 50), props.mat.paper), g, -w * 0.28, h + 6, 0, false);
+    put(mesh(new THREE.CylinderGeometry(9, 9, 24, 12), props.mat.gold), g, w * 0.3, h + 12, -6, false);
+    put(props.vase("white", 28), g, w * 0.38, h + 4, -dd * 0.2, false);
+    return g;
+  }
+
+  /** 오너 집무 의자: 높은 남색 등받이와 금빛 테, 좌판 높이는 사무 의자와 같다 (앉은 표시가 같은 높이를 쓴다) */
+  function execChair(k: number) {
+    const g = new THREE.Group();
+    const navy = sharedStd("#34437c", 0.62);
+    const shell = sharedStd("#f7f5fb", 0.35);
+    const sw = 150 * k;
+    const sd = 120 * k;
+    put(mesh(rbox(sw, 10, sd, 4), shell), g, 0, CHAIR_SEAT - 9, 0);
+    put(mesh(rbox(sw * 0.96, 18, sd * 0.96, 8), navy), g, 0, CHAIR_SEAT + 2, 0);
+    // 높은 등받이: 흰 셸, 남색 쿠션, 금빛 테두리, 위쪽 둥근 금장식
+    const bh = 190;
+    const back = put(mesh(rbox(sw * 1.02, bh, 12, 10), shell), g, 0, CHAIR_SEAT + bh / 2 + 6, -sd / 2 + 2);
+    back.rotation.x = -0.08;
+    const pad = put(mesh(rbox(sw * 0.86, bh - 26, 12, 10), navy), g, 0, CHAIR_SEAT + bh / 2 + 6, -sd / 2 + 12);
+    pad.rotation.x = -0.08;
+    const rim = put(mesh(rbox(sw * 1.06, 8, 16, 3), props.mat.gold), g, 0, CHAIR_SEAT + bh + 8, -sd / 2 - 4);
+    rim.rotation.x = -0.08;
+    put(mesh(new THREE.SphereGeometry(12, 16, 12), props.mat.gold), g, 0, CHAIR_SEAT + bh + 22, -sd / 2 - 6);
+    for (const sx of [-1, 1]) {
+      put(mesh(new THREE.CylinderGeometry(4, 4, bh, 8), props.mat.gold), g, sx * sw * 0.51, CHAIR_SEAT + bh / 2 + 6, -sd / 2 - 2, false);
+      // 팔걸이
+      put(mesh(rbox(16, 30, sd * 0.8, 5), shell), g, sx * (sw / 2 + 6), CHAIR_SEAT + 14, -4);
+      put(mesh(rbox(18, 8, sd * 0.84, 3), props.mat.gold), g, sx * (sw / 2 + 6), CHAIR_SEAT + 32, -4, false);
+    }
+    put(mesh(new THREE.CylinderGeometry(6, 6, CHAIR_SEAT - 14, 10), props.mat.gold), g, 0, (CHAIR_SEAT - 14) / 2 + 6, 0);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const leg = put(mesh(new THREE.BoxGeometry(44, 6, 9), props.mat.gold), g, Math.cos(a) * 20, 8, Math.sin(a) * 20);
+      leg.rotation.y = -a;
+      put(mesh(wheel, sharedStd("#4b4f6b", 0.5)), g, Math.cos(a) * 40, 4.5, Math.sin(a) * 40, false);
+    }
+    return g;
+  }
+
+  /** 관제 화면 벽: 곡선으로 놓인 화면 세 장과 금속 틀, 위아래 보라빛 띠. 화면은 도형만 그린다 (수치·경보 없음) */
+  function commandWall(w: number) {
+    const g = new THREE.Group();
+    const h = 250;
+    const sw = w / 3;
+    const arts: ((c: CanvasRenderingContext2D) => void)[] = [
+      // 겹친 고리와 방패 윤곽
+      (c) => {
+        c.strokeStyle = "#a9b4ff";
+        c.lineWidth = 3;
+        for (const r of [30, 52, 74]) {
+          c.beginPath();
+          c.arc(128, 80, r, 0, Math.PI * 2);
+          c.stroke();
+        }
+        c.strokeStyle = "#ffd98f";
+        c.lineWidth = 5;
+        c.beginPath();
+        c.moveTo(128, 50);
+        c.lineTo(152, 60);
+        c.quadraticCurveTo(150, 98, 128, 112);
+        c.quadraticCurveTo(106, 98, 104, 60);
+        c.closePath();
+        c.stroke();
+      },
+      // 점과 선으로 이은 연결망
+      (c) => {
+        const pts: [number, number][] = [[40, 40], [96, 30], [150, 54], [212, 36], [60, 104], [128, 92], [196, 116], [230, 84]];
+        c.strokeStyle = "rgba(169,180,255,0.75)";
+        c.lineWidth = 2;
+        for (const [a, b] of [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [5, 2], [5, 6], [6, 7], [3, 7], [1, 5]] as const) {
+          c.beginPath();
+          c.moveTo(pts[a][0], pts[a][1]);
+          c.lineTo(pts[b][0], pts[b][1]);
+          c.stroke();
+        }
+        pts.forEach(([x, y], i) => {
+          c.fillStyle = i % 3 === 0 ? "#ffd98f" : "#c9b8ff";
+          c.beginPath();
+          c.arc(x, y, 6, 0, Math.PI * 2);
+          c.fill();
+        });
+      },
+      // 자물쇠와 격자
+      (c) => {
+        c.strokeStyle = "rgba(169,180,255,0.35)";
+        c.lineWidth = 1;
+        for (let x = 16; x < 256; x += 24) {
+          c.beginPath();
+          c.moveTo(x, 0);
+          c.lineTo(x, 160);
+          c.stroke();
+        }
+        for (let y = 16; y < 160; y += 24) {
+          c.beginPath();
+          c.moveTo(0, y);
+          c.lineTo(256, y);
+          c.stroke();
+        }
+        c.strokeStyle = "#ffd98f";
+        c.lineWidth = 6;
+        c.strokeRect(104, 74, 48, 40);
+        c.beginPath();
+        c.arc(128, 74, 17, Math.PI, 0);
+        c.stroke();
+      },
+    ];
+    const metal = std("#c9cbe0", { metalness: 0.6, roughness: 0.28 });
+    const frame = std("#2a3263", { roughness: 0.4, metalness: 0.3 });
+    const neon = glow("#b49cff", 1.4);
+    arts.forEach((draw, i) => {
+      // 반지름 1.4칸의 호 위에 화면 너비만큼 띄워 세운다 (2·asin(1/2.8) ≈ 0.73)
+      const a = (i - 1) * 0.74;
+      const s = put(new THREE.Group(), g, Math.sin(a) * sw * 1.4, 0, -Math.cos(a) * sw * 1.4 + sw * 1.4, false);
+      s.rotation.y = -a;
+      put(mesh(rbox(sw, h + 24, 18, 8), frame), s, 0, 90 + h / 2, -6);
+      put(mesh(rbox(sw + 12, 8, 24, 3), metal), s, 0, 90 + h + 16, -6, false);
+      put(mesh(new THREE.BoxGeometry(sw - 20, 3, 3), neon), s, 0, 90 + h + 24, 6, false);
+      put(mesh(new THREE.BoxGeometry(sw - 20, 3, 3), neon), s, 0, 86, 6, false);
+      const tex = paint(256, 160, (c) => {
+        const q = c.createLinearGradient(0, 0, 0, 160);
+        q.addColorStop(0, "#1e2756");
+        q.addColorStop(1, "#2c2a6a");
+        c.fillStyle = q;
+        c.fillRect(0, 0, 256, 160);
+        draw(c);
+      });
+      put(mesh(new THREE.PlaneGeometry(sw - 22, h - 6), std("#ffffff", { map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.65, roughness: 0.3 })), s, 0, 90 + h / 2, 3.5, false);
+      put(mesh(rbox(26, 92, 26, 6), metal), s, 0, 46, -6);
+    });
+    return g;
+  }
+
+  /** 5층 안내판: 공식 심볼과 층 이름 */
+  const execSign = (w: number, k: number) =>
+    standBoard(w, k, (c, cw, ch) => {
+      skyFill(c, cw, ch, "#fffdf8", "#f3ecdf");
+      c.strokeStyle = "#e3b54f";
+      c.lineWidth = Math.max(3, ch * 0.02);
+      c.strokeRect(ch * 0.04, ch * 0.04, cw - ch * 0.08, ch - ch * 0.08);
+      const r = ch * 0.2;
+      if (symbolImg) c.drawImage(symbolImg, cw / 2 - r, ch * 0.08, r * 2, r * 2);
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = "#33427a";
+      c.font = `800 ${Math.round(ch * 0.2)}px ${SANS}`;
+      c.fillText("5F", cw / 2, ch * 0.6);
+      c.fillStyle = "#b8935a";
+      c.font = `700 ${Math.round(Math.min(ch * 0.075, cw * 0.05))}px ${SANS}`;
+      c.fillText("EXECUTIVE & DATA SECURITY", cw / 2, ch * 0.78);
+      c.fillStyle = "#7d7590";
+      c.font = `600 ${Math.round(Math.min(ch * 0.06, cw * 0.045))}px ${SANS}`;
+      c.fillText("TIDEQUUS HEADQUARTERS", cw / 2, ch * 0.89);
+    });
+
   for (const [name, x, y, k] of furniture) {
     const m = /^(.*?)(?:-(rose|peach|mint|navy|lavender))?$/.exec(name);
     const kind = m?.[1] ?? name;
@@ -654,6 +860,10 @@ export function buildFurniture(scene: THREE.Scene, furniture: FloorPlan["furnitu
     else if (kind === "robot-arm") g = robotArm(k);
     else if (kind === "monitor-wall") g = monitorWall(w, d);
     else if (kind === "lock-kiosk") g = lockKiosk(k);
+    else if (kind === "exec-desk") g = execDesk(w, d);
+    else if (kind === "exec-chair") g = execChair(k);
+    else if (kind === "command-wall") g = commandWall(w);
+    else if (kind === "sign-5f") g = execSign(w, k);
     else if (ZONE_SIGNS[kind]) g = zoneSign(ZONE_SIGNS[kind], w);
     else if (kind === "visitor-chair") {
       // 손님 의자: 책상 쪽(뒤)을 보고 놓인다

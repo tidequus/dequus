@@ -11,8 +11,8 @@ interface LightingOptions {
   zEnd: number;
   /** 그림자 지도 크기 (화질 단계별) */
   shadowMap: number;
-  /** 층 종류: 1층 로비(더 따뜻한 빛), 2층 교육 센터, 3층 Team Headquarters */
-  kind: "lobby" | "academy" | "team";
+  /** 층 종류: 1층 로비(더 따뜻한 빛), 2층 교육 센터, 3층 Team Headquarters, 5층 Executive & Data Security */
+  kind: "lobby" | "academy" | "team" | "executive";
   /** 방 좌표 y → 3D z */
   zOf: (y: number) => number;
   /** 구역 빛 웅덩이를 켠다 (낮은 화질에서는 끈다) */
@@ -29,7 +29,7 @@ interface Pool {
   spot?: boolean;
 }
 
-const POOLS: Record<"lobby" | "academy" | "team", Pool[]> = {
+const POOLS: Record<LightingOptions["kind"], Pool[]> = {
   lobby: [
     // 양쪽 라운지: 소파 둘레의 따뜻한 등빛 (환영 공간)
     { at: [600, 960], lift: 520, color: "#ffc993", power: 0.5, reach: 1100 },
@@ -63,13 +63,27 @@ const POOLS: Record<"lobby" | "academy" | "team", Pool[]> = {
     // 회의실: 테이블에 모은 맑은 흰빛
     { at: [1672, 960], lift: 700, color: "#f6f8ff", power: 0.8, reach: 900, spot: true },
   ],
+  executive: [
+    // 오너 집무실: 메달리온과 집무 책상에 모으는 따뜻한 금빛
+    { at: [1672, 600], lift: 900, color: "#ffe7bf", power: 1.2, reach: 1300, spot: true },
+    // 전략 회의실: 테이블 위 맑은 흰빛
+    { at: [620, 720], lift: 560, color: "#f4f6ff", power: 0.42, reach: 1000 },
+    // AI·데이터 보안 관제실: 이 구역만 남색·보라빛
+    { at: [2760, 620], lift: 460, color: "#8f8cff", power: 0.55, reach: 1000 },
+    { at: [2760, 860], lift: 380, color: "#7fb0ff", power: 0.35, reach: 800 },
+    // 앞쪽 라운지 둘: 따뜻한 등빛
+    { at: [560, 1060], lift: 500, color: "#ffcf9e", power: 0.42, reach: 1000 },
+    { at: [2780, 1070], lift: 500, color: "#ffcf9e", power: 0.38, reach: 1000 },
+  ],
 };
 
 export function addLighting(scene: THREE.Scene, { W, zEnd, shadowMap, kind, zOf, pools }: LightingOptions) {
   const lobby = kind === "lobby";
   // 하늘빛은 낮추고 햇빛을 높여 밝은 곳과 그늘의 차이를 만든다
   scene.add(new THREE.HemisphereLight("#f6f1ff", lobby ? "#e9d8d0" : "#d9dcea", 0.36));
-  const sun = new THREE.DirectionalLight(lobby ? "#ffefd9" : "#fff6ea", 1.9);
+  // 5층은 1층의 따뜻한 빛과 2·4층의 맑은 빛 사이
+  const executive = kind === "executive";
+  const sun = new THREE.DirectionalLight(lobby ? "#ffefd9" : executive ? "#fff2e2" : "#fff6ea", 1.9);
   sun.position.set(W * 0.38, 2700, zEnd * 0.35 + 1500);
   sun.target.position.set(W / 2, 0, zEnd * 0.5);
   sun.castShadow = true;
@@ -89,7 +103,7 @@ export function addLighting(scene: THREE.Scene, { W, zEnd, shadowMap, kind, zOf,
   fill.position.set(W * 0.85, 1500, zEnd + 1800);
   scene.add(fill);
   // 돔 아래에서 퍼지는 따뜻한 빛 (가운데 광장을 밝힌다)
-  const dome = new THREE.PointLight(lobby ? "#ffe6c4" : "#e6eeff", 0.9, 2600, 1.2);
+  const dome = new THREE.PointLight(lobby ? "#ffe6c4" : executive ? "#fff0da" : "#e6eeff", 0.9, 2600, 1.2);
   dome.position.set(W / 2, 1150, 600);
   scene.add(dome);
   if (!pools) return;

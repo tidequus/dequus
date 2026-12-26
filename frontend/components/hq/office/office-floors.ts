@@ -51,7 +51,7 @@ export type Decor =
   | { kind: "stage"; x: number; y: number; rx: number; ry: number };
 
 /** 3D 벽·공중 화면의 그림 종류 (부딪히지 않는다). showcase는 showcase-display.ts가 그린다 */
-export type PanelArt = "showcase" | "learning-sign" | "careers-sign" | "lecture" | "dream" | "career-menu" | "join";
+export type PanelArt = "showcase" | "learning-sign" | "careers-sign" | "lecture" | "dream" | "career-menu" | "join" | "world-map";
 
 /** 3D 층의 벽 화면·간판. 크기·높이는 3D 길이(방 좌표 x와 같은 눈금) */
 export interface Panel {
@@ -138,6 +138,12 @@ export const FOOTPRINT: Record<string, Pt> = {
   "sign-tools": [500, 12],
   "sign-sandbox": [500, 12],
   "sign-security": [500, 12],
+  // 5층 Executive & Data Security
+  "exec-desk": [520, 120],
+  "exec-chair": [170, 60],
+  "command-wall": [620, 40],
+  "sign-command": [520, 12],
+  "sign-5f": [260, 40],
 };
 
 /** 부딪히지 않는 가구: 회의 테이블 의자 (의자 사이로 다니며 앉는다) */
@@ -205,6 +211,28 @@ function desk(x: number, y: number, k: number, tone: Tone = "", people: 1 | 2 = 
       // 의자(발 y − 95k, 깊이 60 × 0.86k)의 가운데보다 3k 앞
       sitY: y - 118 * k,
     })),
+  };
+}
+
+/** 5층 오너 집무 책상: 뒤쪽 높은 집무 의자에 한 명이 앉는다. 앉는 자리 계산은 desk()와 같다 */
+function execDesk(x: number, y: number, k: number): Group {
+  return {
+    furniture: [
+      ["exec-chair", x, y - 95 * k, k],
+      ["exec-desk", x, y, k],
+    ],
+    seats: [
+      {
+        hit: [x - 260 * k, y - 470 * k, x + 260 * k, y],
+        from: [x + 330 * k, y - 96 * k],
+        at: [x, y - 199 * k],
+        z: y - 80 * k,
+        s: 0.72 * k,
+        typing: true,
+        // 의자(발 y − 95k, 깊이 60k)의 가운데보다 3k 앞
+        sitY: y - 122 * k,
+      },
+    ],
   };
 }
 
@@ -404,8 +432,8 @@ function officeFurnishing({ place, tone }: TeamRoom): Group[] {
   ];
 }
 
-/** 회의 테이블: 뒤쪽 의자 4개(앞을 보고)와 앞쪽 의자 4개(등을 보이고). 의자 순서는 뒤 왼쪽부터 */
-function meetingTable(x: number, y: number, k: number): Group {
+/** 회의 테이블: 뒤쪽 의자 4개(앞을 보고)와 앞쪽 의자 4개(등을 보이고). 의자 순서는 뒤 왼쪽부터. top: 뒤쪽 의자를 누르는 곳의 위 끝 (기본은 3층 회의실 뒤 벽) */
+function meetingTable(x: number, y: number, k: number, top = MY0): Group {
   const xs = [-225, -75, 75, 225];
   return {
     furniture: [
@@ -415,7 +443,7 @@ function meetingTable(x: number, y: number, k: number): Group {
     ],
     seats: [
       // sitY: 의자 가운데(뒤쪽 의자 y − 120, 앞쪽 의자 y + 28)에서 뒤쪽은 3 앞, 앞쪽은 2 테이블 쪽 (등받이를 피한다)
-      ...xs.map((o): Seat => ({ hit: [x + o - 70, MY0, x + o + 70, y - 94], from: [x + o, y - 128], at: [x + o, y - 124], z: y - 97, s: 0.6, sitY: y - 117 })),
+      ...xs.map((o): Seat => ({ hit: [x + o - 70, top, x + o + 70, y - 94], from: [x + o, y - 128], at: [x + o, y - 124], z: y - 97, s: 0.6, sitY: y - 117 })),
       ...xs.map((o): Seat => ({ hit: [x + o - 70, y + 10, x + o + 70, y + 110], from: [x + o, y + 66], at: [x + o, y + 28], z: y + 26, s: 0.64, back: true, sitY: y + 26 })),
     ],
   };
@@ -595,27 +623,62 @@ export const FLOOR_PLANS: Record<FloorNumber, FloorPlan> = {
       { kind: "emblem", x: 1672, y: 1120, rx: 330, ry: 70, text: "AI STUDIO" },
     ],
   }),
+  // 5층 Executive & Data Security (5층 콘셉트 그림 세 장을 하나로): 왼쪽 유리벽 전략 회의실, 가운데 유리 돔 아래 오너 집무실과 중앙 지휘 축,
+  // 오른쪽 AI·데이터 보안 관제실, 앞쪽 라운지·전망 공간·보안 출입구. 벽 장식·바닥 문양·유리벽 그리기는 lobby-3d/executive-floor.ts.
+  // 소품은 장식이다. 실제 보안 정보는 화면 아래 ExecutiveSecurityPanel이 서버 응답으로만 보여 준다.
   5: plan({
     floor: 5,
+    scene: "3d",
     title: "데이터 & 핵심보안 구역",
-    start: [1672, 1010],
-    npcStart: [[1250, 1000], [2100, 1000], [800, 860], [2200, 1100], [900, 1100]],
+    start: [1672, 1040],
+    npcStart: [[1672, 1010], [1250, 980], [2100, 980], [900, 1000], [2300, 980]],
+    // 전략 회의실 유리벽: 오른쪽 벽과 앞 벽 (앞 벽 540~780은 문)
+    walls: [
+      [1114, 446, 1126, 930],
+      [60, 924, 540, 936],
+      [780, 924, 1126, 936],
+    ],
     groups: [
-      ...[130, 262, 394].map((x) => prop("server-rack", x, 545, 0.68)),
-      ...[2950, 3082, 3214].map((x) => prop("server-rack", x, 545, 0.68)),
-      desk(1672, 830, 0.98, "-navy"),
-      desk(1040, 720, 0.7, "-navy"),
-      desk(2304, 720, 0.7, "-navy"),
-      prop("globe", 2830, 860, 1.15),
-      armchair(330, 830, 0.74, "-navy"),
-      prop("tea-table-navy", 600, 850, 0.6),
-      sofa(480, 1120, 0.8, "-navy"),
-      table(2560, 1130, 0.76, "-navy"),
-      prop("cloud-lamp", 130, 960, 0.8),
-      prop("plant", 1260, 1130, 0.8),
-      prop("plant", 2090, 1130, 0.8),
-      prop("server-rack", 3240, 960, 0.82),
-      prop("server-rack", 3240, 1090, 0.88),
+      // 왼쪽 전략 회의실: 8인 회의 테이블, 자료 수납장, 지구본, 화분 (세계지도 화면은 panels)
+      meetingTable(620, 760, 1, 560),
+      prop("credenza", 230, 600, 1),
+      prop("globe", 1000, 620, 0.7),
+      prop("plant", 1050, 900, 0.5),
+      // 가운데 오너 집무실: 둥근 단(decor) 위 집무 책상과 높은 집무 의자 (메달리온·배너는 executive-floor)
+      execDesk(1672, 720, 1),
+      // 오른쪽 AI·데이터 보안 관제실: 곡선 관제 화면 벽, 서버 랙 넷, 관제 책상 둘, 보안 키오스크, 간판
+      prop("sign-command", 2770, 480, 1),
+      prop("command-wall", 2770, 590, 0.8),
+      ...[2300, 2440, 3100, 3236].map((x) => prop("server-rack", x, 560, 0.7)),
+      desk(2520, 840, 0.6, "-navy"),
+      desk(3020, 840, 0.6, "-navy", 1, -1),
+      prop("lock-kiosk", 3220, 960, 1),
+      // 앞 왼쪽 라운지: 소파, 찻상, 1인 소파
+      sofa(360, 1120, 0.66, "-navy"),
+      prop("tea-table-navy", 700, 1110, 0.5),
+      armchair(950, 1120, 0.6, "-lavender"),
+      // 앞 가운데: 5층 안내판, 화분, 보안 출입구 키오스크 둘 (바닥의 공식 심볼 문양은 executive-floor)
+      prop("sign-5f", 1280, 1110, 0.8),
+      prop("plant", 1130, 1150, 0.6),
+      prop("plant", 2214, 1150, 0.6),
+      prop("lock-kiosk", 1470, 1150, 1),
+      prop("lock-kiosk", 1874, 1150, 1),
+      // 앞 오른쪽 전망 라운지: 소파, 찻상, 1인 소파
+      sofa(2520, 1120, 0.62, "-navy"),
+      prop("tea-table-navy", 2850, 1110, 0.48),
+      armchair(3130, 1120, 0.6, "-navy"),
+    ],
+    decor: [
+      // 집무실 둥근 단 (올라설 수 있다)과 돔 아래 홀로그램
+      { kind: "stage", x: 1672, y: 690, rx: 440, ry: 120 },
+      { kind: "hologram", x: 1672, y: 560, r: 70 },
+      { kind: "rug", x: 620, y: 740, rx: 440, ry: 150, color: "rgba(214,205,230,0.4)" },
+      { kind: "rug", x: 640, y: 1100, rx: 440, ry: 80, color: "rgba(227,181,79,0.16)" },
+      { kind: "rug", x: 2780, y: 1100, rx: 440, ry: 80, color: "rgba(227,181,79,0.16)" },
+    ],
+    panels: [
+      // 전략 회의실 뒷벽: 세계지도 화면 (장식 그림)
+      { art: "world-map", x: 600, lift: 300, w: 560, h: 280 },
     ],
   }),
 };
