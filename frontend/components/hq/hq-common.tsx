@@ -2,15 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { LogIn, UserRound } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { HqCharacter } from "@/lib/hq-api";
+import { JOB_ROLES, type HqCharacter, type HqMemberFigure } from "@/lib/hq-api";
 import { CHARACTER_OPTIONS, NAME_TAG_COLORS, type SimplifiedCharacterSpec } from "./hq-types";
 import { CHARACTER_IMAGE_SIZE, officialCharacterSrc } from "./official-character";
-import { SimplifiedCharacter } from "./simplified-character";
+import { OfficialDecoration } from "./official-decoration";
 
 /** 로그인하지 않았거나 세션이 만료됐을 때. 로그인 후 next 경로(/hq…)로 돌아온다. */
 export function HqLoginRequired({ next = "/hq/map" }: { next?: string }) {
@@ -58,29 +58,25 @@ export function toSimplifiedSpec(character: HqCharacter | null): SimplifiedChara
   return { base_key, color_variant, expression, accessory, prop };
 }
 
-/** 캐릭터 한 명. 공식 캐릭터(용이·마리)와 단순화 용·말 모두 준비된 512×512 그림을 비율 그대로 그린다. */
-export function HqCharacterView({
-  character,
-  label,
-  className,
-}: {
-  character: HqCharacter | null;
-  label: string;
-  className?: string;
-}) {
-  const spec = toSimplifiedSpec(character);
-  if (spec) return <SimplifiedCharacter spec={spec} label={label} className={className} />;
-  const official = character?.line === "official" && (character.base_key === "yongi" || character.base_key === "mari") ? character.base_key : null;
-  if (official) {
-    return (
-      <span role="img" aria-label={label} className={cn("block overflow-hidden", className)}>
-        <Image src={officialCharacterSrc({ which: official, pose: "front" })} alt="" width={CHARACTER_IMAGE_SIZE} height={CHARACTER_IMAGE_SIZE} className="size-full object-contain" />
-      </span>
-    );
-  }
+/** 회원이 고른 그림: 서버가 저장한 layers.figure가 "dragon"일 때만 용, 그 밖(미선택·공식 캐릭터·모르는 값)은 마리 */
+export function memberFigure(character: HqCharacter | null | undefined): HqMemberFigure {
+  return character?.line === "simplified" && character.layers.figure === "dragon" ? "dragon" : "mari";
+}
+
+/**
+ * 캐릭터 한 명 (공식 캐릭터 정책). 그림과 장식은 따로 정한다.
+ * - 서버가 오너로 확인한 계정(owner): 저장값과 상관없이 공식 용이 + 왕관.
+ * - 회원·팀원: 자기가 고른 공식 용 또는 공식 마리(기본 마리), 장식 없음.
+ * - medal: 4층 AI 에이전트만 (공식 마리 + 금메달). 1층 안내 NPC는 3D 방에서 따로 그린다.
+ * 512×512 그림을 비율 그대로 그린다.
+ */
+export function HqCharacterView({ owner = false, medal = false, character, label, className }: { owner?: boolean; medal?: boolean; character?: HqCharacter | null; label: string; className?: string }) {
+  const which = owner ? "yongi" : medal ? "mari" : memberFigure(character) === "dragon" ? "yongi" : "mari";
+  const decoration = owner ? "crown" : medal ? "medal" : null;
   return (
-    <span role="img" aria-label={label} className={cn("flex items-center justify-center bg-secondary text-muted-foreground", className)}>
-      <UserRound aria-hidden="true" className="size-1/2" />
+    <span role="img" aria-label={label} className={cn("relative block overflow-hidden", className)}>
+      <Image src={officialCharacterSrc({ which, pose: "front" })} alt="" width={CHARACTER_IMAGE_SIZE} height={CHARACTER_IMAGE_SIZE} className="size-full object-contain" />
+      {decoration && <OfficialDecoration kind={decoration} />}
     </span>
   );
 }
@@ -103,6 +99,19 @@ export function HqNameTag({ name, color, className }: { name: string; color: str
 }
 
 /** 정해진 값 중 하나를 고르는 선택 상자 */
+const NO_ROLE = "none";
+
+/** 업무 역할 고르기 (다섯 가지 + 미지정). 목록에 없는 예전 값은 "(예전 값)"으로 보여 주고, 다시 저장하려면 목록에서 골라야 한다 */
+export function JobRoleSelect({ id, label, value, onChange }: { id: string; label: string; value: string | null; onChange: (value: string | null) => void }) {
+  const legacy = value !== null && !(JOB_ROLES as readonly string[]).includes(value) ? value : null;
+  const options = [
+    { value: NO_ROLE, label: "미지정" },
+    ...JOB_ROLES.map((role) => ({ value: role as string, label: role as string })),
+    ...(legacy ? [{ value: legacy, label: `${legacy} (예전 값)` }] : []),
+  ];
+  return <OptionSelect id={id} label={label} value={value ?? NO_ROLE} options={options} onChange={(next) => onChange(next === NO_ROLE ? null : next)} />;
+}
+
 export function OptionSelect<V extends string>({
   id,
   label,

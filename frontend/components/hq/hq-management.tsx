@@ -17,7 +17,8 @@ import { HqMessage, OptionSelect } from "./hq-common";
 import { OFFICE_TYPE_LABELS, OFFICE_TYPES_BY_FLOOR, ROLE_LABELS, type OfficeType } from "./hq-types";
 import { useHqData } from "./use-hq-data";
 
-// 4층 경영 관리: 초대 발급·승인·취소와 (오너만) 감사 로그. 실제 허용 여부는 모두 서버가 다시 판정한다.
+// 초대 발급·승인·취소와 (오너만) 감사 로그. 오너는 4층, 관리자·부서 책임자는 1층에서 쓴다 (4층은 오너 전용).
+// 실제 허용 여부는 모두 서버가 다시 판정한다.
 
 const INVITABLE_ROLES: { value: HqInvitableRole; label: string }[] = (
   ["external_guest", "education_member", "team_member", "team_leader", "department_manager"] as const
@@ -28,7 +29,7 @@ const SCOPE_TYPES = [
   { value: "floor", label: "층 전체" },
 ] as const;
 
-const FLOOR_OPTIONS = (["1", "2", "3", "4"] as const).map((value) => ({ value, label: `${value}층` }));
+const FLOOR_OPTIONS = (["1", "2", "3"] as const).map((value) => ({ value, label: `${value}층` }));
 
 const INVITATION_STATUS: Record<HqInvitation["status"], string> = {
   pending_approval: "승인 대기",

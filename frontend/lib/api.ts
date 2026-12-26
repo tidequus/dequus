@@ -407,8 +407,9 @@ export function predictPassenger(
 }
 
 // 파일을 저장하지 않고 미리보기만 받는다. 응답 구조는 업로드와 같다.
+// 미리보기·업로드는 오너 전용이라 공통 세션 쿠키를 싣는다. 로그인·권한·크기(4MB) 검사는 서버가 한다.
 export function previewFile(file: File): Promise<UploadFileResponse> {
-  return request<UploadFileResponse>(
+  return sessionRequest<UploadFileResponse>(
     `/feature/preview?file_name=${encodeURIComponent(file.name)}`,
     {
       method: "POST",
@@ -419,7 +420,7 @@ export function previewFile(file: File): Promise<UploadFileResponse> {
 }
 
 export function uploadFile(file: File): Promise<UploadFileResponse> {
-  return request<UploadFileResponse>(
+  return sessionRequest<UploadFileResponse>(
     `/feature/upload?file_name=${encodeURIComponent(file.name)}`,
     {
       method: "POST",

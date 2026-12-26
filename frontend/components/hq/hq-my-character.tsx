@@ -5,8 +5,8 @@ import { UserRoundPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { HqMe } from "@/lib/hq-api";
-import { CharacterEditor, CharacterNameForm, JobTitleForm } from "./hq-building";
-import { toSimplifiedSpec } from "./hq-common";
+import { CharacterEditor, JobTitleForm, NicknameNotice } from "./hq-building";
+import { memberFigure, toSimplifiedSpec } from "./hq-common";
 import { DEFAULT_CHARACTER } from "./hq-types";
 
 // 이번 접속(탭) 동안 "나중에"를 눌렀는지. 탭을 닫으면 지워진다.
@@ -23,12 +23,13 @@ type MyCharacterButtonProps = {
 };
 
 /**
- * 층 방 위의 "내 캐릭터" 버튼과 창: 이름표, 담당 역할, 용·말, 표정, 이름표 색을 한 곳에서 바꾼다.
- * 캐릭터 이름이 없는 회원은 층에 들어오면 이 창이 먼저 열린다. 오너는 이름표(용이)와 공식 캐릭터가 고정이라 담당 역할만 바꾼다.
+ * 층 방 위의 "내 캐릭터" 버튼과 창: 캐릭터(공식 마리 / 공식 용), 이름표 색, 담당 역할을 한 곳에서 바꾼다.
+ * 닉네임은 오너가 정하므로 보여 주기만 한다. 캐릭터를 아직 고르지 않은 회원은 층에 들어오면 이 창이 먼저 열린다.
+ * 오너는 이름표(용이)와 공식 캐릭터(왕관 쓴 용이)가 고정이라 담당 역할만 바꾼다.
  */
 export function MyCharacterButton({ me, onChange }: MyCharacterButtonProps) {
   const isOwner = me.roles.some((role) => role.role_key === "owner");
-  const needsSetup = !isOwner && me.character_name === null;
+  const needsSetup = !isOwner && me.character === null;
   const [open, setOpen] = useState(() => needsSetup && !laterChosen());
   const [firstVisit] = useState(open);
 
@@ -54,19 +55,20 @@ export function MyCharacterButton({ me, onChange }: MyCharacterButtonProps) {
       >
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{firstVisit && needsSetup ? "본사에서 쓸 이름과 캐릭터를 정해 주세요" : "내 캐릭터"}</DialogTitle>
+            <DialogTitle>{firstVisit && needsSetup ? "본사에서 쓸 캐릭터를 골라 주세요" : "내 캐릭터"}</DialogTitle>
             <DialogDescription className="break-keep">
               {isOwner
-                ? "오너의 이름표는 용이로 고정되어 있습니다. 담당 역할만 바꿀 수 있어요."
-                : "다른 회원에게는 실명 대신 이 이름표와 담당 역할이 보여요. 저장하면 바로 방에 반영됩니다."}
+                ? "오너의 이름표는 용이로 고정되어 있습니다. 업무 역할만 바꿀 수 있어요."
+                : "다른 회원에게는 실명 대신 오너가 정한 닉네임과 업무 역할이 보여요. 캐릭터는 공식 마리와 공식 용 중에서 고를 수 있고, 저장하면 바로 방에 반영됩니다."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            {!isOwner && <CharacterNameForm current={me.character_name} onSaved={(character_name) => onChange({ character_name })} />}
+            {!isOwner && <NicknameNotice current={me.character_name} />}
             <JobTitleForm current={me.job_title} onSaved={(job_title) => onChange({ job_title })} />
             {!isOwner && me.character?.line !== "official" && (
               <CharacterEditor
                 initial={toSimplifiedSpec(me.character) ?? DEFAULT_CHARACTER}
+                initialFigure={memberFigure(me.character)}
                 displayName={me.character_name ?? "이름 없음"}
                 onSaved={(character) => onChange({ character })}
               />

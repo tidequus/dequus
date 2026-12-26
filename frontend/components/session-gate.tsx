@@ -56,7 +56,7 @@ function isOwner(me: HqMe): boolean {
 }
 
 /**
- * /admin과 모든 하위 화면의 입구 (app/admin/layout.tsx 한 곳에서 쓴다). 공통 세션 쿠키로 서버(/hq/me)에 묻는다.
+ * /admin과 모든 하위 화면의 입구 (app/admin/layout.tsx), 그리고 오너 전용 피처작업(app/features/page.tsx)의 입구. 공통 세션 쿠키로 서버(/hq/me)에 묻는다.
  * 확인 전에는 "확인 중"만, 로그인하지 않았으면 /login, 오너가 아니면 /hq로 보낸다. 요청이 실패하면 열지 않고 다시 시도를 보여 준다.
  * 화면을 숨기는 것은 편의일 뿐이며, 실제 데이터 API는 서버가 다시 권한을 확인한다.
  */

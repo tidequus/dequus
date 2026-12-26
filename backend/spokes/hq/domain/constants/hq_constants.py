@@ -20,6 +20,14 @@ class HqConstants:
     # 단순화 캐릭터 레이어 옵션 (frontend components/hq/simplified-character.tsx와 같은 값)
     SIMPLIFIED_BASES: tuple[str, ...] = ("dragon", "horse")
     OFFICIAL_BASES: tuple[str, ...] = ("yongi", "mari")
+    # 회원·팀원이 고르는 공식 캐릭터 그림 (장식 없음). 회원 캐릭터 layers의 "figure"에 저장하고, 없으면 마리다.
+    # 오너(서버가 확인한 owner)는 저장값과 상관없이 왕관 쓴 용이, 에이전트·NPC는 금메달 마리로 고정이다.
+    FIGURE_KEY = "figure"
+    FIGURES: tuple[str, ...] = ("mari", "dragon")
+    DEFAULT_FIGURE = "mari"
+    # 캐릭터가 아직 없는 회원이 그림만 고를 때 함께 저장하는 이름표 값 (화면의 기본 이름표 색과 같은 라벤더)
+    DEFAULT_MEMBER_BASE = "horse"
+    DEFAULT_MEMBER_LAYERS: dict[str, str] = {"color_variant": "lavender", "expression": "smile", "accessory": "none", "prop": "none"}
     LAYER_OPTIONS: dict[str, tuple[str, ...]] = {
         "color_variant": ("sky", "mint", "lavender", "peach", "cream"),
         "expression": ("smile", "joy", "wink", "calm"),
@@ -57,12 +65,9 @@ class HqConstants:
     PRESENCE_UNNAMED = "회원"
     OWNER_TAG_NAME = "용이"
 
-    # 담당 역할(profiles.job_title): 이름표 아래 작은 글씨. 층 권한(role_assignments.role_key)과는 관계없다.
-    JOB_TITLE_MIN = 2
-    JOB_TITLE_MAX = 12
-    JOB_TITLE_PATTERN = r"[가-힣A-Za-z0-9 ]+"
-    # 권한으로 오해할 수 있는 말 (띄어쓰기를 빼고 어디에 들어 있어도 거부)
-    JOB_TITLE_RESERVED = ("오너", "관리자", "대표", "운영자", "admin", "owner")
+    # 업무 역할(profiles.job_title): 이름표 아래 작은 글씨. 다섯 가지 중 하나이며 고르지 않으면 미지정(null).
+    # 시스템 권한(role_assignments.role_key)과는 완전히 별개다. 어떤 역할을 골라도 권한이 생기거나 오르지 않는다.
+    JOB_ROLES = ("Architect", "DBA", "Developer", "Operator", "Publisher")
 
     def __init__(self):
         pass

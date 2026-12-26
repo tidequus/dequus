@@ -68,6 +68,8 @@ class AuthzInteractor:
         if self.is_owner(principal, now):
             return set(C.FLOOR_NUMBERS)
         floors: set[int] = set()
+        if self._is_signed_in_person(principal):
+            floors.update(C.PUBLIC_FLOORS)
         for assignment in principal.active_assignments(now):
             role = assignment.role_key
             if role == "owner":
@@ -75,8 +77,8 @@ class AuthzInteractor:
             if role == "administrator":
                 if assignment.scope_type == "global":
                     floors.update(C.ADMIN_FLOORS)
-                elif assignment.scope_floor is not None:
-                    floors.update({C.LOUNGE_FLOOR, assignment.scope_floor})
+                elif assignment.scope_floor in C.ADMIN_FLOORS:  # 예전 3F·4F 층 관리자 배정이 남아 있어도 열지 않는다
+                    floors.add(assignment.scope_floor)
             elif role == "ai_agent":
                 if principal.principal_type != "agent":
                     continue
@@ -85,15 +87,17 @@ class AuthzInteractor:
                 elif assignment.scope_office_floor is not None:
                     floors.add(assignment.scope_office_floor)
             else:
-                floors.add(C.LOUNGE_FLOOR)
-                if role == "department_manager":
-                    floors.add(C.MANAGEMENT_FLOOR)
-                if assignment.scope_type == "floor" and assignment.scope_floor is not None:
+                # 3F는 사무실 배정으로만 열린다 (층 단위 배정으로는 열지 않는다)
+                if assignment.scope_type == "floor" and assignment.scope_floor is not None and assignment.scope_floor != C.TEAM_FLOOR:
                     floors.add(assignment.scope_floor)
                 if assignment.scope_office_floor is not None:
                     floors.add(assignment.scope_office_floor)
-        # 사람은 오너가 아니면 5F에 들어갈 수 없다 (잘못된 데이터가 있어도 막는다)
+        # 사람은 오너가 아니면 4F·5F에 들어갈 수 없다 (관리자 역할이나 잘못된 데이터가 있어도 막는다)
         if principal.principal_type == "user":
+            floors.difference_update(C.OWNER_ONLY_FLOORS)
+        # 3F는 오너가 승인한 사람만, 5F는 오너 혼자만: 에이전트 배정이 남아 있어도 열지 않는다 (4F는 오너와 오너의 에이전트)
+        if principal.principal_type != "user":
+            floors.discard(C.TEAM_FLOOR)
             floors.discard(C.OWNER_FLOOR)
         return floors
 
@@ -102,11 +106,11 @@ class AuthzInteractor:
 
     def can_access_admin(self, principal: AuthzEntity, now: datetime) -> bool:
         """기존 관리자 화면(/admin과 모든 하위 화면)에 들어갈 수 있는가: 오너만.
-        관리자·부서 책임자는 4F 관리 화면을 쓴다. 로그인만으로는 열리지 않는다."""
+        관리자·부서 책임자는 1F 초대 관리를 쓴다 (4F는 오너 전용). 로그인만으로는 열리지 않는다."""
         return self.is_owner(principal, now)
 
     def can_manage_floor(self, principal: AuthzEntity, floor_number: int, now: datetime) -> bool:
-        """층에 사무실을 만들거나 고칠 수 있는가 (오너 전체, 관리자는 자기 범위의 1~4F)."""
+        """층에 사무실을 만들거나 고칠 수 있는가 (오너 전체, 관리자는 자기 범위의 1~3F)."""
         if self.is_owner(principal, now):
             return floor_number in C.FLOOR_NUMBERS
         return any(
@@ -151,13 +155,14 @@ class AuthzInteractor:
                 and action in allowed
             ):
                 return True
-            if role == "department_manager" and office.floor_number == C.MANAGEMENT_FLOOR and action in C.MANAGEMENT_VIEW_ACTIONS:
-                return True
 
-        # 라운지 공개 기능: 사람이고 유효한 배정이 하나라도 있으면 (배정이 없는 로그인 계정은 모든 층이 잠긴다)
-        if office.office_type == "lounge" and action in C.LOUNGE_ACTIONS and is_user:
-            return any(assignment.role_key != "ai_agent" for assignment in active)
-        return False
+        # 공용 층(1F, 2F)의 모든 활성 공간: 로그인한 사람이면 배정이 없어도 들어가 보고 글을 남길 수 있다.
+        # 수정·삭제·내려받기·초대·위임은 위의 역할 규칙(교육 회원 등)으로만 허용된다
+        return (
+            office.floor_number in C.PUBLIC_FLOORS
+            and action in C.LOUNGE_ACTIONS
+            and self._is_signed_in_person(principal)
+        )
 
     # ------------------------------------------------------------------ 위임·초대
     def validate_scope(self, role_key: str, scope_type: str, scope_floor: int | None, office: OfficeRef | None) -> str:
@@ -170,11 +175,12 @@ class AuthzInteractor:
             ok = office is None and scope_floor in C.FLOOR_NUMBERS and (
                 (role_key == "administrator" and scope_floor in C.ADMIN_FLOORS)
                 or (role_key == "education_member" and scope_floor == 2)
-                or role_key == "ai_agent"
+                or (role_key == "ai_agent" and scope_floor not in C.NO_AGENT_FLOORS)
             )
         elif scope_type == "office":
             ok = office is not None and scope_floor is None and (
-                role_key == "ai_agent" or office.office_type in C.OFFICE_TYPES_BY_ROLE.get(role_key, ())
+                (role_key == "ai_agent" and office.floor_number not in C.NO_AGENT_FLOORS)
+                or office.office_type in C.OFFICE_TYPES_BY_ROLE.get(role_key, ())
             )
         else:
             ok = False
@@ -266,8 +272,8 @@ class AuthzInteractor:
     ) -> list[tuple[RoleAssignment, bool]]:
         """부여자의 배정 중 대상 범위·역할을 덮는 것들과 승인 필요 여부."""
         target_rank = C.ROLE_RANK.get(role_key)
-        if target_rank is None:
-            return []
+        if target_rank is None or target_floor == C.TEAM_FLOOR:
+            return []  # 3F 구성원 부여·초대·승인·회수는 오너만 한다
         result: list[tuple[RoleAssignment, bool]] = []
         for assignment in grantor.active_assignments(now):
             grantor_rank = C.ROLE_RANK.get(assignment.role_key, 0)
@@ -283,6 +289,11 @@ class AuthzInteractor:
                 if office is not None and assignment.scope_office_id == office.id and role_key in C.TEAM_LEADER_INVITABLE_ROLES:
                     result.append((assignment, True))
         return result
+
+    @staticmethod
+    def _is_signed_in_person(principal: AuthzEntity) -> bool:
+        """공용 층(1F·2F)에 들어갈 수 있는 사람: 토큰이 확인된 사용자이고 정지·탈퇴 상태가 아님 (배정·프로필 불필요)."""
+        return principal.principal_type == "user" and principal.status not in C.BLOCKED_STATUSES
 
     @staticmethod
     def _admin_covers(assignment: RoleAssignment, floor_number: int) -> bool:

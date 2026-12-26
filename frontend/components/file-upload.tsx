@@ -29,12 +29,14 @@ function fileId(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}`;
 }
 
-// backend/launcher/feature/service/feature_service.py의 ALLOWED_EXTENSIONS와 일치해야 한다.
+// backend/launcher/feature/service/feature_service.py의 ALLOWED_EXTENSIONS·MAX_UPLOAD_BYTES와 일치해야 한다.
+// 여기 검사는 안내용이다. 실제 거부는 서버가 한다.
 const ALLOWED_EXTENSIONS = [".csv", ".xlsx", ".xls"];
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 function isAllowedFile(file: File) {
   const name = file.name.toLowerCase();
-  return ALLOWED_EXTENSIONS.some((extension) => name.endsWith(extension));
+  return ALLOWED_EXTENSIONS.some((extension) => name.endsWith(extension)) && file.size <= MAX_UPLOAD_BYTES;
 }
 
 export function FileUpload() {
@@ -54,7 +56,7 @@ export function FileUpload() {
       rejectedCount > 0
         ? {
             type: "error",
-            text: `CSV 또는 엑셀 파일만 올릴 수 있습니다. ${rejectedCount}개 파일을 제외했습니다.`,
+            text: `4MB 이하의 CSV 또는 엑셀 파일만 올릴 수 있습니다. ${rejectedCount}개 파일을 제외했습니다.`,
           }
         : null
     );
