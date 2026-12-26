@@ -86,6 +86,8 @@ export interface FloorPlan {
   panels?: Panel[];
   /** 칸막이 벽 [왼쪽, 위, 오른쪽, 아래] (방 좌표). 부딪히고, 3D 화면이 벽으로 세운다 */
   walls?: Box[];
+  /** 3D에서 누르면 onSelect(id)를 부르는 가구 자리 [왼쪽, 위, 오른쪽, 아래] (누른 가구의 발 자리로 판정) */
+  hotspots?: { id: string; box: Box }[];
 }
 
 /** 가구와 앉는 자리를 한 묶음으로 다룬다. */
@@ -290,7 +292,7 @@ function groupTable(x: number, y: number, k: number, tone: Tone = ""): Group {
   };
 }
 
-type Draft = Pick<FloorPlan, "floor" | "scene" | "art" | "title" | "start" | "npcStart" | "decor" | "panels" | "walls"> & {
+type Draft = Pick<FloorPlan, "floor" | "scene" | "art" | "title" | "start" | "npcStart" | "decor" | "panels" | "walls" | "hotspots"> & {
   groups: Group[];
   labels?: FloorLabel[];
 };
@@ -585,6 +587,8 @@ export const FLOOR_PLANS: Record<FloorNumber, FloorPlan> = {
     title: "AI Agent Studio",
     start: [1672, 1060],
     npcStart: [[1672, 1010], [1200, 760], [2150, 760], [1150, 1080], [2200, 1080]],
+    // 서버·인프라 관리 에이전트(레지스트리 code "infra")는 캐릭터 없이 보안 데이터 금고의 서버 랙 자체가 선택 대상이다
+    hotspots: [{ id: "infra", box: [1366, 520, 1979, 580] }],
     groups: [
       // 보안 데이터 금고: 서버 랙 네 대와 간판
       ...[1432, 1592, 1752, 1912].map((x) => prop("server-rack", x, 560, 0.7)),

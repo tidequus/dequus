@@ -125,18 +125,18 @@ export function createActorLayer(scene: THREE.Scene, { textures, paint, shadowTe
       const z = zOf(f.y);
       v.sprite.position.set(f.x, f.lift, z);
       // 앉은 캐릭터: 보는 방향 그대로 카메라 쪽으로 당기고 그만큼 줄인다. 화면의 자리·크기는 같고, 깊이만 의자 등받이보다 앞이 된다
-      let k = 1;
+      let k = f.size;
       if (f.nudge) {
         toCam.subVectors(camPos, v.sprite.position);
         const dist = toCam.length();
         const step = Math.min(f.nudge, dist * 0.5);
-        k = (dist - step) / dist;
+        k *= (dist - step) / dist;
         v.sprite.position.addScaledVector(toCam, step / dist);
       }
       v.sprite.scale.set(charW * k, charH * f.breath * k, 1);
       v.shadow.visible = f.shadow;
       v.shadow.position.set(f.x, 1.2, z);
-      v.shadow.scale.set(130, 60, 1);
+      v.shadow.scale.set(130 * f.size, 60 * f.size, 1);
       const key = `${f.tag.name}|${f.tag.sub ?? ""}|${f.tag.color ?? ""}|${f.tag.hover}`;
       if (key !== v.tagKey) {
         v.tagKey = key;
@@ -150,7 +150,7 @@ export function createActorLayer(scene: THREE.Scene, { textures, paint, shadowTe
           textures.delete(old);
         }
       }
-      v.tag.position.set(f.x, f.lift + 426 * CHAR_SCALE + 6, z);
+      v.tag.position.set(f.x, f.lift + 426 * CHAR_SCALE * f.size + 6, z);
     }
     for (const [key, v] of views) if (!seen.has(key)) dropView(key, v);
     if (frame.mark && frame.mark.age < 0.6) {

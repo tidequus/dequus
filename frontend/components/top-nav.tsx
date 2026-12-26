@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Building2, KeyRound, Wrench } from "lucide-react";
@@ -89,28 +89,71 @@ function ManeSunIcon({ className }: IconProps) {
 const LAUNCHER_TILE_CLASS = "relative flex size-11 items-end justify-center rounded-xl";
 const LAUNCHER_BADGE_CLASS =
   "absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border-2 border-popover bg-primary text-primary-foreground";
+// 지금 보고 있는 화면의 런처 항목은 리모컨의 선택 탭과 같은 색(secondary 바탕, primary 글자)으로 표시한다.
+const LAUNCHER_CURRENT_CLASS = "bg-secondary text-primary";
+
+/** 상단 바 왼쪽에 보여 줄 현재 위치 (홈은 표시하지 않는다). 화면 이름은 각 화면의 제목을 따른다. */
+const SECTIONS: { prefix: string; label: string }[] = [
+  { prefix: "/hq", label: "본사" },
+  { prefix: "/admin", label: "관리자" },
+  { prefix: "/features", label: "피처작업" },
+  { prefix: "/titanic", label: "타이타닉" },
+  { prefix: "/cctv", label: "CCTV 분석" },
+  { prefix: "/persona", label: "Persona" },
+  { prefix: "/chat", label: "채팅" },
+  { prefix: "/login", label: "로그인" },
+];
+
+function isUnder(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function currentSection(pathname: string): string | null {
+  const section = SECTIONS.find((item) => isUnder(pathname, item.prefix));
+  if (!section) return null;
+  // 본사 층 화면(/hq/1 ~ /hq/5)은 층 번호까지 보여 준다
+  const floor = /^\/hq\/([1-5])(?:\/|$)/.exec(pathname)?.[1];
+  return floor ? `${section.label} ${floor}F` : section.label;
+}
 
 export function TopNav() {
   const isLoggedIn = useAppStore((state) => Boolean(state.userEmail));
   // 본사 로그인 상태(httpOnly 세션 쿠키). 런처를 열 때 서버에 한 번 물어본다.
   const [hqSignedIn, setHqSignedIn] = useState<boolean | null>(null);
+  // 오너 여부도 같은 응답(서버가 준 역할 목록)으로만 정한다. 오너 전용 피처작업 타일은 오너에게만 보인다 (실제 API는 서버가 다시 막는다).
+  const [hqOwner, setHqOwner] = useState(false);
   const checkHqSession = (open: boolean) => {
     if (!open || hqSignedIn !== null) return;
     hqGet<HqMe>("/me")
-      .then(() => setHqSignedIn(true))
+      .then((me) => {
+        setHqSignedIn(true);
+        setHqOwner(me.roles.some((role) => role.role_key === "owner"));
+      })
       .catch(() => setHqSignedIn(false));
   };
   const canEnterHq = isLoggedIn || hqSignedIn === true;
   const isDark = useAppStore((state) => state.theme !== "light");
   const toggleTheme = useAppStore((state) => state.toggleTheme);
-  // 홈 화면은 시안처럼 상단 바와 본문 배경이 이어지게 구분선과 바탕을 그리지 않는다.
-  const isHome = usePathname() === "/";
+  // 홈 화면은 구름나라 광장 위에 상단 바를 투명하게 띄운다 (자리를 차지하지 않는다).
+  // 휴대폰·태블릿에서 아래로 내려 구름 땅 위를 지날 때만 반투명 바탕을 깔아 글자가 겹쳐 보이지 않게 한다.
+  const pathname = usePathname();
+  const isHome = pathname === "/";
+  const section = currentSection(pathname);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!isHome) return;
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [isHome]);
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-30 w-full px-4 py-4 sm:px-6 md:px-10",
-        isHome ? "bg-[#f3effe] dark:bg-background" : "bg-background/95 backdrop-blur-sm",
+        "top-0 z-30 w-full px-4 py-4 sm:px-6 md:px-10",
+        isHome
+          ? cn("fixed inset-x-0 transition-colors duration-300", scrolled && "bg-background/80 backdrop-blur-md dark:bg-[#121842]/80")
+          : "sticky bg-background/95 backdrop-blur-sm",
       )}
     >
       {/* 상단 바와 본문을 나누는 얇은 선. 양 끝은 흐려진다. */}
@@ -122,11 +165,19 @@ export function TopNav() {
       )}
       <nav
         aria-label="상단 네비게이션"
-        className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_1fr] items-center"
+        className="grid grid-cols-[1fr_auto_1fr] items-center"
       >
+        {/* 현재 위치: 태블릿 이상에서 가운데 칸에 둔다 (로고는 왼쪽 위. 휴대폰은 리모컨이 위치를 대신 알린다) */}
+        {section && (
+          <p className="col-start-2 row-start-1 hidden items-center gap-2 justify-self-center text-sm font-bold text-muted-foreground md:flex">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+            <span className="sr-only">현재 위치: </span>
+            {section}
+          </p>
+        )}
         <HomeLogo />
 
-        <div className="flex items-center justify-end gap-2">
+        <div className="col-start-3 row-start-1 flex items-center justify-end gap-2">
           <DropdownMenu onOpenChange={checkHqSession}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -144,9 +195,9 @@ export function TopNav() {
               <DropdownMenuLabel className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
                 런처
               </DropdownMenuLabel>
-              <div className="grid grid-cols-2 gap-1">
-                <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
-                  <Link href={canEnterHq ? "/hq" : "/login?next=/hq"}>
+              <div className={cn("grid gap-1", hqOwner ? "grid-cols-2" : "grid-cols-1")}>
+                <DropdownMenuItem asChild className={cn("flex-col gap-2 rounded-xl py-3 text-xs font-medium", isUnder(pathname, "/hq") && LAUNCHER_CURRENT_CLASS)}>
+                  <Link href={canEnterHq ? "/hq" : "/login?next=/hq"} aria-current={isUnder(pathname, "/hq") ? "page" : undefined}>
                     <span className={`${LAUNCHER_TILE_CLASS} bg-[#e4ebff] dark:bg-[#24407a]`}>
                       <span className="flex size-full items-end justify-center overflow-hidden rounded-xl">
                         <DragonIcon className="size-[94%]" />
@@ -158,19 +209,21 @@ export function TopNav() {
                     <span>{canEnterHq ? "TIDEQUUS 본사" : "로그인"}</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild className="flex-col gap-2 rounded-xl py-3 text-xs font-medium">
-                  <Link href="/features">
-                    <span className={`${LAUNCHER_TILE_CLASS} bg-slate-100 dark:bg-[#3a4458]`}>
-                      <span className="flex size-full items-end justify-center overflow-hidden rounded-xl">
-                        <HorseIcon className="size-[92%]" variant="navy" />
+                {hqOwner && (
+                  <DropdownMenuItem asChild className={cn("flex-col gap-2 rounded-xl py-3 text-xs font-medium", isUnder(pathname, "/features") && LAUNCHER_CURRENT_CLASS)}>
+                    <Link href="/features" aria-current={isUnder(pathname, "/features") ? "page" : undefined}>
+                      <span className={`${LAUNCHER_TILE_CLASS} bg-slate-100 dark:bg-[#3a4458]`}>
+                        <span className="flex size-full items-end justify-center overflow-hidden rounded-xl">
+                          <HorseIcon className="size-[92%]" variant="navy" />
+                        </span>
+                        <span className={LAUNCHER_BADGE_CLASS}>
+                          <Wrench aria-hidden="true" className="size-3 stroke-primary-foreground" />
+                        </span>
                       </span>
-                      <span className={LAUNCHER_BADGE_CLASS}>
-                        <Wrench aria-hidden="true" className="size-3 stroke-primary-foreground" />
-                      </span>
-                    </span>
-                    <span>피처작업</span>
-                  </Link>
-                </DropdownMenuItem>
+                      <span>피처작업</span>
+                    </Link>
+                  </DropdownMenuItem>
+                )}
               </div>
             </DropdownMenuContent>
           </DropdownMenu>

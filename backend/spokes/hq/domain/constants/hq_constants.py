@@ -20,6 +20,14 @@ class HqConstants:
     # 단순화 캐릭터 레이어 옵션 (frontend components/hq/simplified-character.tsx와 같은 값)
     SIMPLIFIED_BASES: tuple[str, ...] = ("dragon", "horse")
     OFFICIAL_BASES: tuple[str, ...] = ("yongi", "mari")
+    # 회원·팀원이 고르는 공식 캐릭터 그림 (장식 없음). 회원 캐릭터 layers의 "figure"에 저장하고, 없으면 마리다.
+    # 오너(서버가 확인한 owner)는 저장값과 상관없이 왕관 쓴 용이, 에이전트·NPC는 금메달 마리로 고정이다.
+    FIGURE_KEY = "figure"
+    FIGURES: tuple[str, ...] = ("mari", "dragon")
+    DEFAULT_FIGURE = "mari"
+    # 캐릭터가 아직 없는 회원이 그림만 고를 때 함께 저장하는 이름표 값 (화면의 기본 이름표 색과 같은 라벤더)
+    DEFAULT_MEMBER_BASE = "horse"
+    DEFAULT_MEMBER_LAYERS: dict[str, str] = {"color_variant": "lavender", "expression": "smile", "accessory": "none", "prop": "none"}
     LAYER_OPTIONS: dict[str, tuple[str, ...]] = {
         "color_variant": ("sky", "mint", "lavender", "peach", "cream"),
         "expression": ("smile", "joy", "wink", "calm"),

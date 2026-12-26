@@ -95,9 +95,10 @@ class AuthzInteractor:
         # 사람은 오너가 아니면 4F·5F에 들어갈 수 없다 (관리자 역할이나 잘못된 데이터가 있어도 막는다)
         if principal.principal_type == "user":
             floors.difference_update(C.OWNER_ONLY_FLOORS)
-        # 3F는 오너가 승인한 사람만: 에이전트 배정이 남아 있어도 열지 않는다
+        # 3F는 오너가 승인한 사람만, 5F는 오너 혼자만: 에이전트 배정이 남아 있어도 열지 않는다 (4F는 오너와 오너의 에이전트)
         if principal.principal_type != "user":
             floors.discard(C.TEAM_FLOOR)
+            floors.discard(C.OWNER_FLOOR)
         return floors
 
     def can_enter_floor(self, principal: AuthzEntity, floor_number: int, now: datetime) -> bool:
@@ -174,11 +175,11 @@ class AuthzInteractor:
             ok = office is None and scope_floor in C.FLOOR_NUMBERS and (
                 (role_key == "administrator" and scope_floor in C.ADMIN_FLOORS)
                 or (role_key == "education_member" and scope_floor == 2)
-                or (role_key == "ai_agent" and scope_floor != C.TEAM_FLOOR)
+                or (role_key == "ai_agent" and scope_floor not in C.NO_AGENT_FLOORS)
             )
         elif scope_type == "office":
             ok = office is not None and scope_floor is None and (
-                (role_key == "ai_agent" and office.floor_number != C.TEAM_FLOOR)
+                (role_key == "ai_agent" and office.floor_number not in C.NO_AGENT_FLOORS)
                 or office.office_type in C.OFFICE_TYPES_BY_ROLE.get(role_key, ())
             )
         else:

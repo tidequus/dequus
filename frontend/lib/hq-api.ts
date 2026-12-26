@@ -8,6 +8,9 @@ export type HqCharacter = {
   layers: Record<string, string>;
 };
 
+/** 회원·팀원이 고르는 공식 캐릭터 그림. 저장값은 character.layers.figure, 없으면 마리 */
+export type HqMemberFigure = "mari" | "dragon";
+
 export type HqRoleSummary = {
   assignment_id: string;
   role_key: HqRoleKey;
@@ -63,6 +66,8 @@ export type HqMember = {
   character: HqCharacter | null;
   /** 보는 사람 본인인지 (걷는 방에서는 본인이 걸어 다니므로 자리에서 뺀다) */
   is_me: boolean;
+  /** 서버가 확인한 오너인지 (공식 용이·왕관은 이 값으로만 보여 준다) */
+  is_owner: boolean;
 };
 
 export type HqOffice = {
@@ -247,7 +252,8 @@ export const hqApi = {
     hqRequest<{ ok: boolean }>(`/role-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: "POST" }),
   updateMyCharacter: (body: HqCharacterUpdate) => hqRequest<HqCharacter>("/me/character", { method: "PUT", body }),
   assignCharacter: (body: HqCharacterAssign) => hqRequest<HqCharacter>("/characters/assign", { method: "POST", body }),
-  setMyCharacterName: (body: { character_name: string }) => hqRequest<{ character_name: string }>("/me/character-name", { method: "PUT", body }),
+  /** 회원 본인의 캐릭터 그림(공식 마리 / 공식 용, 장식 없음). 대상은 언제나 로그인한 본인이고 오너는 403이다 */
+  setMyFigure: (body: { figure: HqMemberFigure }) => hqRequest<HqCharacter>("/me/character-figure", { method: "PUT", body }),
   updatePresence: (floorNumber: number, body: { x: number; y: number }) =>
     hqRequest<{ items: HqPresence[] }>(`/floors/${floorNumber}/presence`, { method: "POST", body }),
   setMyJobTitle: (body: { job_title: string | null }) => hqRequest<{ job_title: string | null }>("/me/job-title", { method: "PUT", body }),

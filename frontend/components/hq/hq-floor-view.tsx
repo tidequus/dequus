@@ -258,6 +258,8 @@ function OfficeTile({ office, accent, isSelected, onSelect }: OfficeTileProps) {
           {office.member_preview.map((member, index) => (
             <HqCharacterView
               key={`${member.character_name}-${index}`}
+              owner={member.is_owner}
+              medal={member.principal_type === "agent"}
               character={member.character}
               label={`${member.character_name}의 캐릭터`}
               className="size-12 rounded-full border-2 border-card"
@@ -350,7 +352,7 @@ function MemberRow({ member }: { member: HqMember }) {
   const isAgent = member.principal_type === "agent";
   return (
     <li className="flex items-center gap-3 rounded-2xl border border-border p-2">
-      <HqCharacterView character={member.character} label={`${member.character_name}의 캐릭터`} className="size-14 shrink-0 rounded-xl" />
+      <HqCharacterView owner={member.is_owner} medal={isAgent} character={member.character} label={`${member.character_name}의 캐릭터`} className="size-14 shrink-0 rounded-xl" />
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 font-black">
           {member.character_name}

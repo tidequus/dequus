@@ -152,9 +152,10 @@ export const NAME_TAG_COLORS: Record<CharacterColor, string> = {
   cream: "#e3b54f",
 };
 
+// 이름표 기본색은 라벤더 (화면 기본값·서버 기본값과 같다. 하늘색은 오너 자리 색과 겹친다)
 export const DEFAULT_CHARACTER: SimplifiedCharacterSpec = {
   base_key: "dragon",
-  color_variant: "sky",
+  color_variant: "lavender",
   expression: "smile",
   accessory: "none",
   prop: "none",
