@@ -81,6 +81,11 @@ try:
 except ImportError:
     from backend.spokes.office.adapter.inbound.api.v1.router.office_router import router as office_router
 
+try:
+    from spokes.material.adapter.inbound.api.v1.router.material_router import router as material_router
+except ImportError:
+    from backend.spokes.material.adapter.inbound.api.v1.router.material_router import router as material_router
+
 
 def load_env(path: Path) -> None:
     if not path.is_file():
@@ -129,6 +134,7 @@ app.include_router(admin_router)
 app.include_router(hq_router)
 app.include_router(orchestrator_router)
 app.include_router(office_router)
+app.include_router(material_router)
 
 
 class Question(BaseModel):

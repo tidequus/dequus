@@ -15,7 +15,8 @@ import { HqOfficeRoom } from "./office/hq-office-room";
 import { useOfficeSync } from "./office/use-office-sync";
 import type { OfficePerson, OfficeSprite, OfficeVisitor } from "./office/office-engine";
 import type { FloorNumber } from "./office/office-floors";
-import { TeamChat, TeamFiles, TeamHqStatus } from "./office/team-hq-panel";
+import { TeamChat, TeamHqStatus, TeamOwnerControls } from "./office/team-hq-panel";
+import { TeamMaterials } from "./office/team-materials";
 
 // 2~5층 장면. 구성원·자리 정보는 서버(/hq/offices/{key})가 허락한 공개 필드만 그린다 (이메일 없음).
 
@@ -92,8 +93,9 @@ function MyWalkRoom({ floorNumber, me, npcs = [], onSelect }: { floorNumber: Flo
         <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
           {room}
           <div className="space-y-4">
+            <TeamOwnerControls sync={sync} />
             <TeamChat sync={sync} />
-            <TeamFiles isOwner={me?.roles.some((role) => role.role_key === "owner") ?? false} />
+            <TeamMaterials />
           </div>
         </div>
       ) : (

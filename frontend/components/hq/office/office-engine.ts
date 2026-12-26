@@ -44,7 +44,7 @@ export interface OfficeOptions {
   /** 스스로 돌아다니는 캐릭터. 3명 이하 권장 */
   npcs: OfficePerson[];
   onSelect?: (npcId: string) => void;
-  /** 넘기면 의자를 눌렀을 때 바로 걸어가지 않고 이 함수를 부른다 (서버가 허락하면 sitPlayer로 앉힌다) */
+  /** 넘기면 의자를 눌렀을 때 그 의자 앞까지 걸어간 뒤 이 함수를 부른다 (서버가 거리를 확인하고 허락하면 sitPlayer로 앉힌다) */
   onSeat?: (seatIndex: number) => void;
 }
 
@@ -425,6 +425,8 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   /** 누를 수 있는 이름표(id가 있는 label)의 마지막으로 그린 자리 [왼쪽, 위, 오른쪽, 아래] */
   const spots: { id: string; box: Box }[] = [];
   const keys = new Set<string>();
+  /** 서버 좌석일 때 걸어가는 중인 의자 번호. 도착하면 onSeat로 앉기를 요청한다 (다른 곳으로 움직이면 취소) */
+  let pendingSeat: number | null = null;
 
   const taken = (seat: Seat, self: Actor) =>
     actors.some((o) => o !== self && (o.seat === seat || (o.hop !== null && o.want === seat)));
@@ -465,6 +467,12 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   }
 
   function arrive(a: Actor) {
+    if (a === me && pendingSeat !== null && onSeat) {
+      const index = pendingSeat;
+      pendingSeat = null;
+      onSeat(index);
+      return;
+    }
     const seat = a.want;
     if (!seat) return;
     if (taken(seat, a)) {
@@ -497,6 +505,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     if (a === me && (kx !== 0 || ky !== 0)) {
       a.path = [];
       a.want = null;
+      pendingSeat = null;
       const len = Math.hypot(kx, ky * 0.7);
       dx = (kx / len) * speed;
       dy = ((ky * 0.7) / len) * speed;
@@ -511,6 +520,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       if (a === me && !inBounds(goal[0], goal[1])) {
         a.path = [];
         a.want = null;
+        pendingSeat = null;
         return;
       }
       const d = Math.hypot(goal[0] - a.x, goal[1] - a.y);
@@ -621,7 +631,24 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     g.translate(a.x, a.y - bob - jump);
     g.scale(s, s * breath);
     if (seat?.typing && !calm && !still) g.translate(0, Math.sin(time * 13) * 1.5);
-    if (seat?.legs && look.sit) {
+    if (still && seat?.sitY !== undefined && plan.floor === 3) {
+      // 3층 3D 책상·회의 의자: 엉덩이가 발 자리보다 (그림 높이 − y0)만큼 위에 오게 그린다. 3D가 그만큼 좌판 위로 올린다
+      const hip = look.front.height - look.y0;
+      if (seat.back) {
+        // 등을 보이는 자리: 뒷모습을 엉덩이에서 잘라 그린다 (다리는 앞의 등받이에 가려진다)
+        const y0 = (look.y0 * look.back.height) / look.front.height;
+        g.translate(-Math.floor(look.back.width / 2), -y0 - hip);
+        g.drawImage(look.back, 0, 0, look.back.width, y0, 0, 0, look.back.width, y0);
+        if (crown) drawCrown(g, crown, "back");
+      } else if (look.sit) {
+        g.translate(-look.split, -look.y0 - hip);
+        g.drawImage(look.sit, 0, 0);
+        if (blink && look.rig) eyelids(look.rig);
+        if (crown) drawCrown(g, crown, "front");
+      } else {
+        drawStanding(a, swing, blink);
+      }
+    } else if (seat?.legs && look.sit) {
       g.translate(-look.split, -400);
       g.drawImage(look.sit, 0, 0);
       if (blink && look.rig) eyelids(look.rig);
@@ -864,7 +891,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   /** 3D 층: 바뀐 캐릭터만 각자 그림판에 다시 그려 3D 화면에 넘긴다 */
   const actorCanvases = new WeakMap<Actor, { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; sig: string; look: Look | null }>();
   let frameDt = 0;
-  function render3d(sc: LobbyScene, size: { w: number; h: number; foot: number; res: number }, seatLift: number) {
+  function render3d(sc: LobbyScene, size: { w: number; h: number; foot: number; res: number }, seatLift: number, chairLift: number, chairNudge: number) {
     const frames: ActorFrame[] = actors.map((a) => {
       let c = actorCanvases.get(a);
       if (!c) {
@@ -892,11 +919,13 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       }
       // 소파·1인 소파에 앉으면 방석 높이만큼 올린다 (앉고 일어나는 동안은 사이 값)
       const seatOf = a.hop ? (a.hop.out ? a.seat : a.want) : a.seat;
-      const full = seatOf?.legs ? seatLift * (seatOf.s / 0.68) : 0;
+      // 3층 책상·회의 의자: 좌판 높이만큼 올리고 의자 가운데(sitY) 깊이에 앉힌다
+      const chair = plan.floor === 3 && seatOf?.sitY !== undefined ? seatOf : null;
+      const full = chair ? chairLift : seatOf?.legs ? seatLift * (seatOf.s / 0.68) : 0;
       const e = a.hop ? a.hop.t * a.hop.t * (3 - 2 * a.hop.t) : 1;
       const lift = a.hop ? (a.hop.out ? 1 - e : e) * full : full;
       // 책상·테이블 의자: 2D 앉는 자리(at)는 의자보다 뒤라서, 3D에서는 의자 앞(z)으로 당겨 의자에 앉은 것처럼 보이게 한다
-      const pull = seatOf && !seatOf.legs ? seatOf.z - seatOf.at[1] : 0;
+      const pull = chair?.sitY !== undefined ? chair.sitY - chair.at[1] : seatOf && !seatOf.legs ? seatOf.z - seatOf.at[1] : 0;
       const depth = a.y + pull * (a.hop ? (a.hop.out ? 1 - e : e) : 1);
       const breath = calm || a.moving ? 1 : 1 + Math.sin(time * 2.4 + a.seed) * 0.009;
       return {
@@ -906,6 +935,8 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
         x: a.x,
         y: depth,
         lift,
+        // 앞을 보고 앉은 자리만 당긴다. 등을 보이는 자리는 앞의 등받이가 허리를 가리는 편이 자연스럽다
+        nudge: chair && !chair.back && !a.hop ? chairNudge : 0,
         breath,
         shadow: !a.seat && !a.hop,
         tag: {
@@ -930,7 +961,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
 
   function render() {
     if (scene3d && actorSize && lobby3d) {
-      render3d(scene3d, actorSize, lobby3d.SEAT_LIFT);
+      render3d(scene3d, actorSize, lobby3d.SEAT_LIFT, lobby3d.CHAIR_SIT_LIFT, lobby3d.CHAIR_NUDGE);
       return;
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1058,7 +1089,15 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     }
     if (!me) return;
     if (seat && onSeat) {
-      onSeat(seats.indexOf(seat));
+      const index = seats.indexOf(seat);
+      // 내 의자면 바로 알린다 (일어나기). 아니면 의자 앞까지 걸어간 뒤 앉기를 요청한다
+      if (seat === me.seat || seat === me.want) {
+        onSeat(index);
+        return;
+      }
+      go(me, seat.from, null);
+      pendingSeat = index;
+      if (!me.hop && me.path.length === 0) arrive(me);
       return;
     }
     if (seat && seat === me.seat) return;
@@ -1069,6 +1108,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     if (!point) return;
     const to = nearestFree(point[0], point[1]);
     if (!inBounds(to[0], to[1])) return;
+    pendingSeat = null;
     mark = { at: to, t: time };
     go(me, to, null);
   };
@@ -1232,6 +1272,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     },
     placePlayer: (x, y) => {
       if (!me) return;
+      pendingSeat = null;
       const [tx, ty] = nearestFree(x, y);
       me.seat = null;
       me.want = null;
@@ -1245,6 +1286,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     sitPlayer: (seatIndex) => {
       const seat = seats[seatIndex];
       if (!me || !seat || me.seat === seat) return;
+      pendingSeat = null;
       go(me, seat.from, seat);
     },
     standPlayer: () => {

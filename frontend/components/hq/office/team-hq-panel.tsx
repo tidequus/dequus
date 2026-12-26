@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { DoorOpen, FileUp, Lock, Send, Users } from "lucide-react";
+import { Armchair, DoorOpen, Lock, LockOpen, Send, ShieldCheck, UserX, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -15,6 +15,8 @@ const CHAT_MAX_LENGTH = 300;
 export function TeamHqStatus({ sync }: { sync: OfficeSyncState }) {
   const status = sync.sessionExpired
     ? "로그인이 만료되어 연결이 끊겼습니다. 다시 로그인해 주세요."
+    : sync.removed
+    ? "오너가 3층에서 내보내 연결이 끊겼습니다."
     : sync.revoked
     ? "3층 접근 권한이 회수되어 연결이 끊겼습니다. 권한이 다시 주어지면 페이지를 새로고침해 주세요."
     : !sync.connected
@@ -32,6 +34,9 @@ export function TeamHqStatus({ sync }: { sync: OfficeSyncState }) {
           </Link>
         )}
         {sync.inMeeting && <span className="ml-2 rounded-full bg-[#dfe6f2] px-2 py-0.5 text-xs font-bold text-[#3d4f73]">회의실 안</span>}
+        {sync.connected && sync.meetingLocked && (
+          <span className="ml-2 rounded-full bg-[#f3ead8] px-2 py-0.5 text-xs font-bold text-[#7a6338]">회의실 잠김</span>
+        )}
       </p>
       {sync.rooms.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="개인 사무실">
@@ -49,6 +54,55 @@ export function TeamHqStatus({ sync }: { sync: OfficeSyncState }) {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** 오너 전용 3층 운영 통제: 회의실 잠금, 접속자 의자 비우기·내보내기.
+ * 버튼은 서버가 오너라고 알려 준 연결에만 보인다. 실제 허용은 서버가 누를 때마다 권한을 다시 확인하고 감사 로그를 남긴다 */
+export function TeamOwnerControls({ sync }: { sync: OfficeSyncState }) {
+  if (!sync.isOwner || !sync.connected) return null;
+  const others = sync.people.filter((person) => person.presence_id !== sync.myPresenceId);
+  return (
+    <section aria-label="3층 오너 관리" className="space-y-3 rounded-[1.75rem] border border-border bg-card/85 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1 text-lg font-black">
+          <ShieldCheck aria-hidden="true" className="size-4" /> 3층 관리
+        </h2>
+        <Button type="button" size="sm" variant="outline" onClick={() => sync.setMeetingLock(!sync.meetingLocked)}>
+          {sync.meetingLocked ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}
+          {sync.meetingLocked ? "회의실 열기" : "회의실 잠그기"}
+        </Button>
+      </div>
+      {others.length === 0 ? (
+        <p className="text-sm text-muted-foreground">지금 3층에 자리를 잡은 다른 사람이 없습니다.</p>
+      ) : (
+        <ul className="space-y-2" aria-label="접속자">
+          {others.map((person) => (
+            <li key={person.presence_id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="font-semibold">
+                {person.character_name}
+                {person.seat !== null && <span className="ml-1 text-xs text-muted-foreground">· 의자 {person.seat + 1}</span>}
+              </span>
+              {!person.is_owner && (
+                <span className="flex gap-1">
+                  {person.seat !== null && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => sync.releaseSeat(person.seat as number)}>
+                      <Armchair aria-hidden="true" /> 의자 비우기
+                    </Button>
+                  )}
+                  <Button type="button" size="sm" variant="destructive" onClick={() => sync.kick(person.presence_id)}>
+                    <UserX aria-hidden="true" /> 내보내기
+                  </Button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground break-keep">
+        내보내기는 지금 연결만 끊습니다. 다시 들어오지 못하게 하려면 관리 화면에서 3층 권한을 회수하세요. 잠긴 회의실에는 오너만 새로 들어갈 수 있습니다.
+      </p>
     </section>
   );
 }
@@ -134,30 +188,5 @@ function ChatBox({ chats, enabled, onSend, empty }: { chats: OfficeChat[]; enabl
         </p>
       </form>
     </>
-  );
-}
-
-/** 파일 공유: 저장소·권한 정책 승인 전이라 아직 열지 않는다 (서버에 업로드 API가 없다).
- * 올리기는 오너만 한다: 오너가 아니면 올리기 버튼을 보여 주지 않는다 (서버도 오너가 아니면 거부해야 한다).
- * 파일은 악성코드 검사를 하지 않는다. 공유되었다고 안전하다는 뜻이 아니다 */
-export function TeamFiles({ isOwner }: { isOwner: boolean }) {
-  return (
-    <section aria-label="팀 파일 공유" className="space-y-2 rounded-[1.75rem] border border-border bg-card/85 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-black">팀 파일</h2>
-        <span className="rounded-full bg-[#f3ead8] px-2 py-0.5 text-xs font-bold text-[#7a6338]">승인 대기</span>
-      </div>
-      <p className="text-sm text-muted-foreground break-keep">
-        파일 올리기·목록·내려받기는 저장소와 권한 정책 승인 후 열립니다. 승인 전에는 파일을 받지도 저장하지도 않습니다.
-      </p>
-      <p className="text-xs text-muted-foreground break-keep">
-        파일은 오너만 올리고, 오너가 따로 공유한 파일만 3층 구성원이 내려받습니다. 파일은 악성코드 검사를 하지 않습니다(검사되지 않음).
-      </p>
-      {isOwner && (
-        <Button type="button" variant="outline" disabled className="w-full">
-          <FileUp aria-hidden="true" /> 파일 올리기 (승인 대기)
-        </Button>
-      )}
-    </section>
   );
 }

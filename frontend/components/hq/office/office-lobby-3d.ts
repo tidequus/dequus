@@ -21,9 +21,13 @@ import { ROOM_WIDTH, type Decor, type FloorPlan, type Panel, type Pt } from "./o
 
 /** 소파·1인 소파에 앉았을 때 발밑 높이 (배율 1 기준) */
 const SEAT_LIFT = 120;
+/** 3층 책상·회의 의자에 앉았을 때 발밑 높이: 좌판 윗면(76) − 그림의 엉덩이 높이(발에서 65px × 캐릭터 배율 0.58) */
+const CHAIR_SIT_LIFT = 38;
+/** 3층 의자에 앉은 캐릭터를 카메라 쪽으로 당기는 거리: 내려다보는 그림이 뒤로 기울어 등받이(좌판 위 108)에 파묻히지 않을 만큼 */
+const CHAIR_NUDGE = 260;
 
 export { ACTOR_CANVAS } from "./lobby-3d/actors";
-export { SEAT_LIFT };
+export { CHAIR_NUDGE, CHAIR_SIT_LIFT, SEAT_LIFT };
 
 export interface ActorFrame {
   /** 캐릭터를 구분하는 값 (엔진의 Actor) */
@@ -36,6 +40,8 @@ export interface ActorFrame {
   y: number;
   /** 발밑 높이 (앉았을 때) */
   lift: number;
+  /** 앉은 캐릭터를 카메라 쪽으로 당기는 거리 (화면 크기는 그대로, 의자에 가려지지 않게). 없으면 0 */
+  nudge?: number;
   /** 숨쉬기 세로 배율 */
   breath: number;
   shadow: boolean;
@@ -154,7 +160,7 @@ export async function createLobbyScene(canvas: HTMLCanvasElement, plan: FloorPla
   addLighting(scene, { W, zEnd, shadowMap: pipeline.shadowMap, kind: team ? "team" : lobby ? "lobby" : "academy", zOf, pools: quality !== "low" });
 
   // ---------------------------------------------------------------- 캐릭터
-  const actors = createActorLayer(scene, { textures, paint, shadowTex, zOf });
+  const actors = createActorLayer(scene, { textures, paint, shadowTex, zOf, camera });
 
   // ---------------------------------------------------------------- 카메라
   const rig = createCameraRig(camera, { W, zEnd, floorTop, floorBottom, zOf, calm, plan: team ? "team" : "atrium" });

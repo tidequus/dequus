@@ -324,6 +324,9 @@ export function buildTeamFloor(scene: THREE.Scene, { paint, W, zEnd, zOf, palett
   const plaques = new Map<number, THREE.MeshStandardMaterial>();
   for (const r of TEAM_ROOMS) plaques.set(r.room, door(r.door, String(r.room).padStart(2, "0"), "OFFICE", r.place.startsWith("left") ? 1 : -1));
   door(TEAM_MEETING.door, "MEETING", "TEAM HQ", 1);
+  // 회의실 왼쪽·오른쪽 문: 명패는 바깥 복도 쪽을 본다
+  door(TEAM_MEETING.sides[0], "MEETING", "WEST", -1);
+  door(TEAM_MEETING.sides[1], "MEETING", "EAST", 1);
   const setPlaque = (roomNumber: number, name: string) => {
     const material = plaques.get(roomNumber);
     if (!material) return;

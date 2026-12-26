@@ -35,6 +35,22 @@ class OfficeStatePort(ABC):
         """앉아 있던 의자를 비우고 그 번호를 돌려준다. 앉아 있지 않았으면 None."""
 
     @abstractmethod
+    async def release_seat_number(self, floor_number: int, seat: int) -> dict | None:
+        """그 의자를 비우고 앉아 있던 회원 정보를 돌려준다 (오너 관리). 비어 있었으면 None."""
+
+    @abstractmethod
+    async def find_member(self, floor_number: int, presence_id: str) -> dict | None:
+        """presence_id로 접속 중인 회원 정보를 찾는다 (오너 관리). 없으면 None."""
+
+    @abstractmethod
+    async def set_meeting_locked(self, floor_number: int, locked: bool) -> bool:
+        """오너가 회의실을 잠그거나 연다. 바뀌었으면 True."""
+
+    @abstractmethod
+    async def meeting_locked(self, floor_number: int) -> bool:
+        """회의실이 잠겨 있는가 (잠겨 있으면 오너가 아닌 사람은 새로 들어갈 수 없다)."""
+
+    @abstractmethod
     async def snapshot(self, floor_number: int) -> list[dict]:
         """그 층에서 자리를 잡은(위치를 한 번이라도 보낸) 접속자 전체."""
 

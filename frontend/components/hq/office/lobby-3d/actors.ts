@@ -19,9 +19,11 @@ interface ActorLayerOptions {
   paint: Kit["paint"];
   shadowTex: Kit["shadowTex"];
   zOf: (y: number) => number;
+  /** 앉은 캐릭터를 카메라 쪽으로 당길 때 쓰는 카메라 (ActorFrame.nudge) */
+  camera: THREE.Camera;
 }
 
-export function createActorLayer(scene: THREE.Scene, { textures, paint, shadowTex, zOf }: ActorLayerOptions) {
+export function createActorLayer(scene: THREE.Scene, { textures, paint, shadowTex, zOf, camera }: ActorLayerOptions) {
   interface ActorView {
     sprite: THREE.Sprite;
     tex: THREE.CanvasTexture;
@@ -36,6 +38,8 @@ export function createActorLayer(scene: THREE.Scene, { textures, paint, shadowTe
   const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
   const charW = ACTOR_CANVAS.w * CHAR_SCALE;
   const charH = ACTOR_CANVAS.h * CHAR_SCALE;
+  const camPos = new THREE.Vector3();
+  const toCam = new THREE.Vector3();
 
   function drawTag(tag: ActorFrame["tag"]): { tex: THREE.CanvasTexture; w: number; h: number } {
     const nameFont = '700 42px system-ui, "Malgun Gothic", sans-serif';
@@ -113,13 +117,23 @@ export function createActorLayer(scene: THREE.Scene, { textures, paint, shadowTe
   /** 캐릭터·이름표·그림자 위치를 맞추고, 빠진 캐릭터를 지우고, 클릭 자리 표시를 그린다 */
   function sync(frame: LobbyFrame) {
     const seen = new Set<object>();
+    camera.getWorldPosition(camPos);
     for (const f of frame.actors) {
       seen.add(f.key);
       const v = viewFor(f);
       if (f.dirty) v.tex.needsUpdate = true;
       const z = zOf(f.y);
       v.sprite.position.set(f.x, f.lift, z);
-      v.sprite.scale.set(charW, charH * f.breath, 1);
+      // 앉은 캐릭터: 보는 방향 그대로 카메라 쪽으로 당기고 그만큼 줄인다. 화면의 자리·크기는 같고, 깊이만 의자 등받이보다 앞이 된다
+      let k = 1;
+      if (f.nudge) {
+        toCam.subVectors(camPos, v.sprite.position);
+        const dist = toCam.length();
+        const step = Math.min(f.nudge, dist * 0.5);
+        k = (dist - step) / dist;
+        v.sprite.position.addScaledVector(toCam, step / dist);
+      }
+      v.sprite.scale.set(charW * k, charH * f.breath * k, 1);
       v.shadow.visible = f.shadow;
       v.shadow.position.set(f.x, 1.2, z);
       v.shadow.scale.set(130, 60, 1);
@@ -157,8 +171,10 @@ export function createActorLayer(scene: THREE.Scene, { textures, paint, shadowTe
       const hit = raycaster.intersectObject(v.sprite, false)[0];
       if (!hit || hit.distance >= actorDist) continue;
       const rel = hit.point.clone().sub(v.sprite.position);
-      const side = Math.abs(rel.dot(right)) / CHAR_SCALE;
-      const up = rel.y / CHAR_SCALE;
+      // 당겨서 줄인 캐릭터(nudge)는 줄인 비율로 되돌려 잰다
+      const k = v.sprite.scale.x / charW;
+      const side = Math.abs(rel.dot(right)) / CHAR_SCALE / k;
+      const up = rel.y / CHAR_SCALE / k;
       if (side < 130 && up > 0 && up < 440) {
         actor = key;
         actorDist = hit.distance;
