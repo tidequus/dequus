@@ -74,6 +74,22 @@ export const TEAM_PALETTE: Palette = {
   glass: "#e6eff7",
 };
 
+/** 5층 Executive & Data Security: 흰 대리석·아이보리 바탕에 따뜻한 금(5층 강조색 #e3b54f 계열), 보조로 남색·라벤더 */
+export const EXECUTIVE_PALETTE: Palette = {
+  background: "#eeeaf8",
+  wall: "#f8f4ee",
+  wallUpper: "#e9e4f4",
+  base: "#d6cde6",
+  floor: "#f6f3ee",
+  floorAlt: "#ebe6e0",
+  vein: "124,118,140",
+  floorLine: "rgba(222,186,104,0.62)",
+  gold: "#e3b54f",
+  goldGlow: "#ffd98f",
+  coolGlow: "#b9c4ff",
+  glass: "#dfe6ff",
+};
+
 /** 층 하나에서 함께 쓰는 재질 */
 export function createMaterials(p: Palette) {
   return {

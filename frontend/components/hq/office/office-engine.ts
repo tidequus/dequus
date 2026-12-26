@@ -631,8 +631,8 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     g.translate(a.x, a.y - bob - jump);
     g.scale(s, s * breath);
     if (seat?.typing && !calm && !still) g.translate(0, Math.sin(time * 13) * 1.5);
-    if (still && seat?.sitY !== undefined && plan.floor === 3) {
-      // 3층 3D 책상·회의 의자: 엉덩이가 발 자리보다 (그림 높이 − y0)만큼 위에 오게 그린다. 3D가 그만큼 좌판 위로 올린다
+    if (still && seat?.sitY !== undefined && (plan.floor === 3 || plan.floor === 5)) {
+      // 3·5층 3D 책상·회의 의자: 엉덩이가 발 자리보다 (그림 높이 − y0)만큼 위에 오게 그린다. 3D가 그만큼 좌판 위로 올린다
       const hip = look.front.height - look.y0;
       if (seat.back) {
         // 등을 보이는 자리: 뒷모습을 엉덩이에서 잘라 그린다 (다리는 앞의 등받이에 가려진다)
@@ -919,8 +919,8 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       }
       // 소파·1인 소파에 앉으면 방석 높이만큼 올린다 (앉고 일어나는 동안은 사이 값)
       const seatOf = a.hop ? (a.hop.out ? a.seat : a.want) : a.seat;
-      // 3층 책상·회의 의자: 좌판 높이만큼 올리고 의자 가운데(sitY) 깊이에 앉힌다
-      const chair = plan.floor === 3 && seatOf?.sitY !== undefined ? seatOf : null;
+      // 3·5층 책상·회의 의자: 좌판 높이만큼 올리고 의자 가운데(sitY) 깊이에 앉힌다
+      const chair = (plan.floor === 3 || plan.floor === 5) && seatOf?.sitY !== undefined ? seatOf : null;
       const full = chair ? chairLift : seatOf?.legs ? seatLift * (seatOf.s / 0.68) : 0;
       const e = a.hop ? a.hop.t * a.hop.t * (3 - 2 * a.hop.t) : 1;
       const lift = a.hop ? (a.hop.out ? 1 - e : e) * full : full;

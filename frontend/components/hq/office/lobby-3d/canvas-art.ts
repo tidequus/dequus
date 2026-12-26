@@ -118,6 +118,43 @@ export function drawPanel(c: CanvasRenderingContext2D, w: number, h: number, art
     c.fillText(art === "learning-sign" ? "Learning Center" : "Careers", w / 2 + h * 0.35, h / 2 + 2);
     return;
   }
+  if (art === "world-map") {
+    // 5층 전략 회의실: 점으로 그린 대륙 윤곽과 위경선 (장식 그림. 지점·수치 표시 없음)
+    skyFill(c, w, h, "#24306a", "#33427a");
+    c.strokeStyle = "rgba(201,184,255,0.22)";
+    c.lineWidth = 1.5;
+    for (let i = 1; i < 6; i++) {
+      c.beginPath();
+      c.moveTo(0, (h * i) / 6);
+      c.lineTo(w, (h * i) / 6);
+      c.stroke();
+    }
+    for (let i = 1; i < 12; i++) {
+      c.beginPath();
+      c.moveTo((w * i) / 12, 0);
+      c.lineTo((w * i) / 12, h);
+      c.stroke();
+    }
+    // 대륙: 겹친 타원 안의 점 (가로·세로 비율로 위치를 정한다)
+    const lands: [number, number, number, number][] = [
+      [0.2, 0.32, 0.11, 0.14], [0.26, 0.5, 0.05, 0.1], [0.3, 0.7, 0.05, 0.14],
+      [0.49, 0.3, 0.06, 0.1], [0.52, 0.58, 0.07, 0.17], [0.66, 0.3, 0.16, 0.14], [0.72, 0.52, 0.05, 0.08], [0.82, 0.74, 0.06, 0.07],
+    ];
+    const step = Math.max(6, w / 90);
+    for (let y = step; y < h; y += step) {
+      for (let x = step; x < w; x += step) {
+        if (!lands.some(([lx, ly, rx, ry]) => ((x / w - lx) / rx) ** 2 + ((y / h - ly) / ry) ** 2 < 1)) continue;
+        c.fillStyle = "rgba(255,217,143,0.85)";
+        c.beginPath();
+        c.arc(x, y, step * 0.28, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.fillStyle = "rgba(255,255,255,0.9)";
+    c.font = `700 ${Math.round(h * 0.07)}px ${SANS}`;
+    c.fillText("GLOBAL STRATEGY", w / 2, h * 0.92);
+    return;
+  }
   if (art === "dream" || art === "career-menu") {
     skyFill(c, w, h, "#5d78e6", "#8fa9ff");
     c.strokeStyle = "rgba(255,255,255,0.85)";

@@ -15,9 +15,11 @@ interface DressOptions {
   /** 발코니 바닥 높이 (위 면) */
   balconyTop: number;
   lobby: boolean;
+  /** 5층 Executive & Data Security: 2·4층 학습·상담 소품 대신 임원층 둘레 (진열장, 큰 화분, 옆벽 라운지) */
+  executive?: boolean;
 }
 
-export function dressFloor(room: THREE.Group, p: Props, { at, W, zEnd, balconyTop, lobby }: DressOptions) {
+export function dressFloor(room: THREE.Group, p: Props, { at, W, zEnd, balconyTop, lobby, executive = false }: DressOptions) {
   const sideL = at.cx - at.a;
   const sideR = at.cx + at.a;
 
@@ -77,9 +79,20 @@ export function dressFloor(room: THREE.Group, p: Props, { at, W, zEnd, balconyTo
     at3(p.bigPlant(280, "fig", side < 0 ? "rose" : "sky"), side < 0 ? -500 : W + 500, zEnd + 180);
   }
   // 발코니 라운지
-  for (const t of [-2.66, -2.3, -0.86, -0.5]) balconyNook(t, t < -1.57 ? (lobby ? "rose" : "sky") : lobby ? "sky" : "lavender");
+  for (const t of [-2.66, -2.3, -0.86, -0.5]) balconyNook(t, executive ? (t < -1.57 ? "cream" : "navy") : t < -1.57 ? (lobby ? "rose" : "sky") : lobby ? "sky" : "lavender");
 
-  if (lobby) {
+  if (executive) {
+    // 뒷벽: 집무실 양옆 진열장(트로피·크리스털)과 큰 화분. 관제실 쪽 곡선 벽은 executive-floor가 채운다
+    back(p.displayCase(120, 230, 54, "trophy"), 1150, 112);
+    back(p.displayCase(120, 230, 54, "crystal"), 2194, 112);
+    back(p.bigPlant(280, "palm", "white"), 1040, 92);
+    back(p.bigPlant(280, "palm", "white"), 2304, 92);
+    back(p.bigPlant(260, "fig", "sky"), 170, 92);
+    back(p.bigPlant(260, "fig", "sky"), 3180, 92);
+    // 양옆 곧은 벽: 전망 라운지 (아이보리·남색 천)
+    sideLounge(-1, 1090, "cream", "navy", 11);
+    sideLounge(1, 1090, "navy", "cream", 12);
+  } else if (lobby) {
     // 뒷벽 왼쪽: 하늘 화면 아래 콘솔
     const c1 = back(p.consoleTable(240, 56), 330, 72);
     on(c1, p.tableLamp("rose"), -82, 98, 0);

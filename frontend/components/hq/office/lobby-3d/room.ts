@@ -49,6 +49,8 @@ interface RoomOptions {
   reflective: boolean;
   /** 장식 가구·소품 도구 (둘레 연출에 쓴다) */
   props: Props;
+  /** 5층 Executive & Data Security면 true: 2·4층 구역 꾸밈 대신 5층 전용 건물(executive-floor)이 벽을 채운다 */
+  executive?: boolean;
 }
 
 export interface RoomBuild {
@@ -62,7 +64,7 @@ export interface RoomBuild {
 
 /** 방 그룹을 만들어 장면에 넣고 돌려준다. 벽 화면과 장식도 이 그룹에 붙인다 */
 export function buildRoom(scene: THREE.Scene, o: RoomOptions): RoomBuild {
-  const { paint, glowSprite, W, zEnd, zOf, lobby, palette, mats, reflective, props } = o;
+  const { paint, glowSprite, W, zEnd, zOf, lobby, palette, mats, reflective, props, executive = false } = o;
   const sky = (w: number, h: number, castle: boolean, seed: number) => paint(w, h, (c) => drawSky(c, w, h, castle, seed));
 
   const room = new THREE.Group();
@@ -260,7 +262,8 @@ export function buildRoom(scene: THREE.Scene, o: RoomOptions): RoomBuild {
     c.fillRect(70, 150, 60, 28);
   });
   const bannerMat = new THREE.MeshStandardMaterial({ map: banner, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
-  for (const bx of [1180, W - 1180]) {
+  // 5층은 집무실 양옆에 남색 배너를 따로 건다 (executive-floor)
+  for (const bx of executive ? [] : [1180, W - 1180]) {
     const m = wallMountAtX(room, at, bx, LEDGE + 6);
     put(mesh(new THREE.PlaneGeometry(150, 266), bannerMat), m, 0, BALCONY - 160, 0, false);
     put(mesh(new THREE.CylinderGeometry(4, 4, 180, 8), mats.gold), m, 0, BALCONY - 24, 0).rotation.z = Math.PI / 2;
@@ -308,7 +311,7 @@ export function buildRoom(scene: THREE.Scene, o: RoomOptions): RoomBuild {
   });
 
   if (lobby) buildLobbyWalls();
-  else buildAcademyZones();
+  else if (!executive) buildAcademyZones();
 
   function buildLobbyWalls() {
     // 가운데 뒤: 안내 데스크 뒤 대리석 벽 (놋쇠 글자 TIDEQUUS, 위에서 비추는 빛을 받는다)
@@ -511,7 +514,7 @@ export function buildRoom(scene: THREE.Scene, o: RoomOptions): RoomBuild {
   }
 
   // ---------------------------------------------------------------- 아래층 벽 징두리 판: 걸레받이 금선과 의자 높이 몰딩 사이의 흰 틀 (문·아치 앞은 비운다)
-  const keepClear = lobby ? [2620] : [620, 1672, 2740];
+  const keepClear = lobby ? [2620] : executive ? [1672, 2760] : [620, 1672, 2740];
   const railV = new THREE.BoxGeometry(4, 66, 4);
   const railH = new THREE.BoxGeometry(124, 4, 4);
   const inset = new THREE.PlaneGeometry(116, 60);
@@ -549,7 +552,7 @@ export function buildRoom(scene: THREE.Scene, o: RoomOptions): RoomBuild {
   }
 
   // ---------------------------------------------------------------- 둘레 장식 가구, 그 다음 움직이지 않는 판을 재질별로 합친다
-  dressFloor(room, props, { at, W, zEnd, balconyTop: BALCONY + 40, lobby });
+  dressFloor(room, props, { at, W, zEnd, balconyTop: BALCONY + 40, lobby, executive });
   bakeStatic(room);
 
   return { room, atrium: at, floor: { x: at.cx, z: floorZ0 + floorD / 2, w: floorW, d: floorD }, dome: { x: dome.x, y: CEILING - 240, z: dome.z } };

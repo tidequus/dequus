@@ -38,7 +38,7 @@ export function buildPanels(room: THREE.Group, panels: Panel[], { textures, zOf,
     const sign = p.art === "learning-sign" || p.art === "careers-sign";
     if (!sign) {
       put(mesh(rbox(p.w + 40, p.h + 40, 22, 18), std("#ffffff")), g, 0, 0, -13);
-      put(mesh(rbox(p.w + 54, p.h + 54, 8, 24), glow("#bcd6ff", 0.9)), g, 0, 0, -19, false);
+      put(mesh(rbox(p.w + 54, p.h + 54, 8, 24), glow(p.art === "world-map" ? "#ffd98f" : "#bcd6ff", 0.9)), g, 0, 0, -19, false);
     }
     const el = document.createElement("canvas");
     el.width = cw;

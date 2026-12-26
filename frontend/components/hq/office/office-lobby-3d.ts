@@ -1,5 +1,5 @@
 /**
- * 3D 층 화면 (three.js). 1층 로비, 2층 교육·커리어 센터, 3층 Team Headquarters.
+ * 3D 층 화면 (three.js). 1층 로비, 2층 교육·커리어 센터, 3층 Team Headquarters, 5층 Executive & Data Security.
  * 걷기·앉기·충돌·길 찾기는 office-engine이 방 좌표로 계산하고, 여기서는 그 결과를 3D로 그리고 클릭한 곳을 알려 준다.
  * 방 좌표 x는 3D의 x, 방 좌표 y(깊이)는 3D의 z로 옮긴다. 캐릭터는 공식 그림을 3D 공간에 세워 보여 준다.
  */
@@ -8,13 +8,14 @@ import * as THREE from "three";
 import { createActorLayer } from "./lobby-3d/actors";
 import { createCameraRig } from "./lobby-3d/camera";
 import { buildDecor } from "./lobby-3d/decor";
+import { buildExecutiveFloor } from "./lobby-3d/executive-floor";
 import { buildFurniture } from "./lobby-3d/furniture";
 import { buildPanels } from "./lobby-3d/panels";
 import { buildRoom } from "./lobby-3d/room";
 import { buildTeamFloor } from "./lobby-3d/team-floor";
 import { addLighting } from "./lobby-3d/lighting";
 import { createKit, createSpace, loadTexture } from "./lobby-3d/kit";
-import { ACADEMY_PALETTE, createMaterials, LOBBY_PALETTE, TEAM_PALETTE } from "./lobby-3d/materials";
+import { ACADEMY_PALETTE, createMaterials, EXECUTIVE_PALETTE, LOBBY_PALETTE, TEAM_PALETTE } from "./lobby-3d/materials";
 import { createPipeline, pickQuality, QUALITY_SETTINGS } from "./lobby-3d/pipeline";
 import { createProps } from "./lobby-3d/props";
 import { ROOM_WIDTH, type Decor, type FloorPlan, type Panel, type Pt } from "./office-floors";
@@ -112,12 +113,14 @@ export async function createLobbyScene(canvas: HTMLCanvasElement, plan: FloorPla
   const lobby = plan.floor === 1;
   // 3층: 아트리움 대신 칸막이 사무실·복도·회의실 건물을 세운다
   const team = plan.floor === 3;
+  // 5층: 아트리움에 집무실·관제실·회의실 장식을 더한다 (executive-floor)
+  const executive = plan.floor === 5;
   const panels: Panel[] = plan.panels ?? [];
   const [yongiImg, mariImg, symbolImg] = await Promise.all([
     loadTexture(`${assetBase}/yongi-front.webp`),
     loadTexture(`${assetBase}/mari-front.webp`),
     // 쇼케이스 화면의 공식 심볼. 못 불러오면 심볼 없이 그린다
-    panels.some((p) => p.art === "showcase") || team ? loadTexture("/brand/tidequus-symbol-2d.webp").catch(() => null) : null,
+    panels.some((p) => p.art === "showcase") || team || executive ? loadTexture("/brand/tidequus-symbol-2d.webp").catch(() => null) : null,
   ]);
 
   const quality = pickQuality(options.quality);
@@ -130,7 +133,7 @@ export async function createLobbyScene(canvas: HTMLCanvasElement, plan: FloorPla
   renderer.shadowMap.enabled = QUALITY_SETTINGS[quality].shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const palette = team ? TEAM_PALETTE : lobby ? LOBBY_PALETTE : ACADEMY_PALETTE;
+  const palette = team ? TEAM_PALETTE : lobby ? LOBBY_PALETTE : executive ? EXECUTIVE_PALETTE : ACADEMY_PALETTE;
   const mats = createMaterials(palette);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(palette.background);
@@ -141,23 +144,24 @@ export async function createLobbyScene(canvas: HTMLCanvasElement, plan: FloorPla
   const reflective = QUALITY_SETTINGS[quality].reflect;
   const props = createProps({ paint, glowSprite });
   const teamFloor = team ? buildTeamFloor(scene, { paint, W, zEnd, zOf, palette, mats, props, walls: plan.walls ?? [], symbol: symbolImg }) : null;
-  const { room, atrium, floor, dome } = teamFloor ?? buildRoom(scene, { paint, glowSprite, W, zEnd, zOf, lobby, palette, mats, reflective, props });
+  const { room, atrium, floor, dome } = teamFloor ?? buildRoom(scene, { paint, glowSprite, W, zEnd, zOf, lobby, palette, mats, reflective, props, executive });
   // 나무 마루는 비치지 않으므로 반사판을 깔지 않는다
   const pipeline = createPipeline(renderer, scene, camera, { quality, floor, reflect: !team });
 
   // 벽 화면·간판 (층 배치의 panels)
   const animated: ((t: number) => void)[] = [];
+  if (executive) buildExecutiveFloor(room, { paint, glowSprite, zOf, atrium, mats, walls: plan.walls ?? [], symbol: symbolImg, animated });
   buildPanels(room, panels, { textures, zOf, atrium, mariImg, symbolImg, animated });
 
   // ---------------------------------------------------------------- 가구
-  const furnitureRoot = buildFurniture(scene, plan.furniture, { paint, glowSprite, zOf, yongiImg, mariImg, props });
+  const furnitureRoot = buildFurniture(scene, plan.furniture, { paint, glowSprite, zOf, yongiImg, mariImg, props, symbolImg });
 
   // ---------------------------------------------------------------- 장식 (러그·엠블럼·홀로그램·별 조명)
   const decor: Decor[] = plan.decor ?? [];
   buildDecor(room, decor, { paint, glowSprite, zOf, animated, dome });
 
   // ---------------------------------------------------------------- 조명
-  addLighting(scene, { W, zEnd, shadowMap: pipeline.shadowMap, kind: team ? "team" : lobby ? "lobby" : "academy", zOf, pools: quality !== "low" });
+  addLighting(scene, { W, zEnd, shadowMap: pipeline.shadowMap, kind: team ? "team" : lobby ? "lobby" : executive ? "executive" : "academy", zOf, pools: quality !== "low" });
 
   // ---------------------------------------------------------------- 캐릭터
   const actors = createActorLayer(scene, { textures, paint, shadowTex, zOf, camera });
