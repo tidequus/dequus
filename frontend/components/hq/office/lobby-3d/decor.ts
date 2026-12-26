@@ -1,5 +1,5 @@
 /**
- * 3D 층 화면의 장식 (층 배치의 decor): 러그, 바닥 엠블럼, 발표 무대, 홀로그램, 별 조명.
+ * 3D 층 화면의 장식 (층 배치의 decor): 러그, 바닥 엠블럼, 발표 무대, 허브 연결선, 홀로그램, 별 조명.
  * 장식은 누르는 대상이 아니다 (방 그룹에 붙인다). 움직이는 장식은 animated 목록에 넣는다.
  */
 import * as THREE from "three";
@@ -100,6 +100,23 @@ export function buildDecor(room: THREE.Group, decor: Decor[], { paint, glowSprit
       inner.scale.set(d.rx, ry, 1);
       animated.push((t) => {
         top.material.opacity = 0.6 + 0.25 * Math.sin(t * 1.4);
+      });
+    } else if (d.kind === "link") {
+      // 허브 연결선: 바닥에 깔린 파란 빛 띠와, 허브에서 구역 쪽으로 흐르는 파란 구슬 (흰 바닥에서도 보이게 더하기 혼합을 쓰지 않는다)
+      const from = new THREE.Vector3(d.x, 3, zOf(d.y));
+      const to = new THREE.Vector3(d.x2, 3, zOf(d.y2));
+      const dx = to.x - from.x;
+      const dz = to.z - from.z;
+      const lineMat = new THREE.MeshBasicMaterial({ color: "#6f9dff", transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false });
+      const ribbon = put(mesh(new THREE.PlaneGeometry(Math.hypot(dx, dz), 16), lineMat), room, (from.x + to.x) / 2, 3, (from.z + to.z) / 2, false);
+      // 평면을 바닥에 눕힌(X축 −90°) 뒤 선 방향으로 돌린다(Y축)
+      ribbon.rotation.set(-Math.PI / 2, -Math.atan2(dz, dx), 0, "YXZ");
+      const orb = put(mesh(new THREE.SphereGeometry(10, 16, 12), new THREE.MeshBasicMaterial({ color: "#4b74ff", toneMapped: false })), room, from.x, 12, from.z, false);
+      const seed = (d.x2 + d.y2) * 0.001;
+      animated.push((t) => {
+        const p = (t * 0.35 + seed) % 1;
+        orb.position.set(from.x + dx * p, 12, from.z + dz * p);
+        lineMat.opacity = 0.62 + 0.12 * Math.sin(t * 1.6 + seed * 6);
       });
     } else if (d.kind === "hologram") {
       const r = d.r * 1.3;

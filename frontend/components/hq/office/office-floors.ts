@@ -1,4 +1,6 @@
 /** 층별 세계관과 가구 배치. 위치를 바꾸려면 이 파일만 고치면 된다. */
+import { STUDIO_HUB_CENTER, studioHubLinks } from "../agent-studio-layout";
+
 export type Pt = [number, number];
 export type Box = [number, number, number, number];
 export type FloorNumber = 1 | 2 | 3 | 4 | 5;
@@ -48,7 +50,9 @@ export type Decor =
   /** lift: 발 y에서 위로 띄우는 높이 (테이블 위 조명 등) */
   | { kind: "star"; x: number; y: number; lift: number; s: number }
   /** 낮은 발표 무대. 위로 걸어 올라갈 수 있다 */
-  | { kind: "stage"; x: number; y: number; rx: number; ry: number };
+  | { kind: "stage"; x: number; y: number; rx: number; ry: number }
+  /** 바닥에 깔린 빛 연결선 (x·y → x2·y2). 4층 허브와 구역을 잇는 표시일 뿐 실행 상태가 아니다 */
+  | { kind: "link"; x: number; y: number; x2: number; y2: number };
 
 /** 3D 벽·공중 화면의 그림 종류 (부딪히지 않는다). showcase는 showcase-display.ts가 그린다 */
 export type PanelArt = "showcase" | "learning-sign" | "careers-sign" | "lecture" | "dream" | "career-menu" | "join" | "world-map";
@@ -625,6 +629,8 @@ export const FLOOR_PLANS: Record<FloorNumber, FloorPlan> = {
       { kind: "rug", x: 520, y: 1050, rx: 440, ry: 110, color: "rgba(155,231,196,0.38)" },
       { kind: "rug", x: 2780, y: 1040, rx: 460, ry: 120, color: "rgba(143,198,255,0.36)" },
       { kind: "emblem", x: 1672, y: 1120, rx: 330, ry: 70, text: "AI STUDIO" },
+      // 허브에서 각 구역 에이전트들로 가는 빛 연결선 (끝점은 agent-studio-layout의 명단에서 계산)
+      ...studioHubLinks().map(({ to }): Decor => ({ kind: "link", x: STUDIO_HUB_CENTER[0], y: STUDIO_HUB_CENTER[1], x2: to[0], y2: to[1] })),
     ],
   }),
   // 5층 Executive & Data Security (5층 콘셉트 그림 세 장을 하나로): 왼쪽 유리벽 전략 회의실, 가운데 유리 돔 아래 오너 집무실과 중앙 지휘 축,

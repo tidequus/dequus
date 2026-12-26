@@ -10,7 +10,7 @@ import { NAME_TAG_COLORS, type OfficeType } from "./hq-types";
 import { OfficialCharacter } from "./official-character";
 import { useHqData } from "./use-hq-data";
 import { AgentStudioPanel } from "./agent-studio-panel";
-import { studioPeople, studioRoster } from "./agent-studio-layout";
+import { STUDIO_ADMIN, studioAdminPerson, studioPeople, studioRoster } from "./agent-studio-layout";
 import { ExecutiveSecurityPanel } from "./executive-security-panel";
 import { HqOfficeRoom } from "./office/hq-office-room";
 import { useOfficeSync } from "./office/use-office-sync";
@@ -204,8 +204,13 @@ export function AgentRoom({ me }: { me: HqMe }) {
 
   // 캐릭터 id = 레지스트리 code (총괄 용마 "orchestrator"는 허브 오케스트레이터 backend/hub/orchestrator의 얼굴).
   // 캐릭터는 표시일 뿐 실행 상태가 아니다: 실행 상태는 서버가 보고하기 전까지 패널에 "상태 미연결"로 둔다.
-  const npcs = studioPeople(studioRoster());
+  // 보안 관제실의 관리자 캐릭터는 에이전트가 아니라 관리자 화면(/admin) 입구다.
+  const npcs = [...studioPeople(studioRoster()), studioAdminPerson()];
   const openNpc = (code: string) => {
+    if (code === STUDIO_ADMIN.id) {
+      router.push(STUDIO_ADMIN.route);
+      return;
+    }
     const agent = findAgent(code);
     if (agent) router.push(agent.route);
   };
@@ -252,7 +257,7 @@ export function AgentRoom({ me }: { me: HqMe }) {
   );
 }
 
-/** 5F 총괄 · 데이터 보안실: 오너(나)와 총괄 에이전트는 공식 캐릭터 용이. 데이터·보안 자료는 권한 확인 후 API로만 내려준다. */
+/** 5F 총괄 · 데이터 보안실: 오너 혼자만 들어오는 층 (에이전트 금지, 총괄 용마의 허브는 4층). 데이터·보안 자료는 권한 확인 후 API로만 내려준다. */
 export function OwnerSuite({ me }: { me: HqMe }) {
   return (
     <section aria-label="총괄 · 데이터 보안실" className="space-y-4 rounded-[1.75rem] border border-border bg-card/85 p-4 sm:p-5">

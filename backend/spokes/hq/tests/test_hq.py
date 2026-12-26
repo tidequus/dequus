@@ -1028,18 +1028,26 @@ class FakeMailService:
         self._check(access_token)
         return {"items": [], "page": page, "page_size": 10, "total_count": 0, "total_pages": 0}
 
+    def list_users(self, access_token):
+        self.calls.append(("users", access_token))
+        self._check(access_token)
+        return {"items": [], "total_count": 0}
+
     def send_mail(self, access_token, to_email, subject, body):
         self.calls.append(("send", access_token))
         self._check(access_token)
         return {"ok": True, "message_id": "m1"}
 
 
-def test_mail_api_accepts_shared_session_cookie(monkeypatch):
+def test_mail_api_accepts_shared_session_cookie(monkeypatch, store):
     """메일 관리 API도 공통 세션 쿠키로 인증한다. 관리자 판정과 발송 출처 검사는 그대로다."""
     import backend.main as main_module
+    from backend.shared.authz.adapter.inbound.api.v1.router import authz_router
+    from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
     from backend.spokes.admin.mail.adapter.inbound.api.v1.controller import mail_controller
 
     FakeMailService.calls = []
+    monkeypatch.setattr(authz_router, "authz_interactor", lambda: AuthzInteractor(store))
     monkeypatch.setattr(mail_controller, "MailService", FakeMailService)
     monkeypatch.setattr(main_module, "MailService", FakeMailService)
     client = TestClient(main_module.app, base_url="http://127.0.0.1:8080")
@@ -1063,6 +1071,36 @@ def test_mail_api_accepts_shared_session_cookie(monkeypatch):
     assert len(FakeMailService.calls) == before
     assert client.post("/send-email", headers=TRUSTED, json=mail).status_code == 200
     assert FakeMailService.calls[-1] == ("send", "token-owner")
+
+
+@pytest.mark.parametrize(("method", "path"), [("GET", "/mails"), ("GET", "/mails/users"), ("POST", "/send-email")])
+def test_mail_apis_are_owner_role_only(monkeypatch, store, method, path):
+    """메일 API 입구는 오너 역할(role_assignments의 owner)로 막는다: 토큰 없음·위조 401, 오너가 아니면 403이고 서비스까지 가지 않는다."""
+    import backend.main as main_module
+    from backend.shared.authz.adapter.inbound.api.v1.router import authz_router
+    from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
+    from backend.spokes.admin.mail.adapter.inbound.api.v1.controller import mail_controller
+
+    FakeMailService.calls = []
+    monkeypatch.setattr(authz_router, "authz_interactor", lambda: AuthzInteractor(store))
+    monkeypatch.setattr(mail_controller, "MailService", FakeMailService)
+    monkeypatch.setattr(main_module, "MailService", FakeMailService)
+    client = TestClient(main_module.app, base_url="http://127.0.0.1:8080")
+    body = {"to_email": "someone@example.com", "subject": "제목", "body": "본문"} if method == "POST" else None
+
+    def call(token=None):
+        headers = {**TRUSTED}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return client.request(method, path, headers=headers, json=body).status_code
+
+    assert call() == 401
+    assert call(token="forged-token") == 401
+    for name in ("admin", "dm", "tl", "tm", "edu", "guest", "newbie", "stranger"):
+        assert call(token=f"token-{name}") == 403, name
+    assert FakeMailService.calls == []
+    assert call(token="token-owner") == 200
+    assert len(FakeMailService.calls) == 1
 
 
 def test_session_rejects_expired_token(store):

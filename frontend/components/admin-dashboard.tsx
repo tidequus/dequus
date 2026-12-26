@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { Building2, LogOut, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { AdminOffice } from "@/components/admin-office/admin-office";
 
 type AdminDashboardProps = {
   userEmail: string;
@@ -47,10 +45,6 @@ export function AdminDashboard({
             </Button>
           </div>
         </header>
-
-        <Separator />
-
-        <AdminOffice />
       </div>
     </div>
   );
