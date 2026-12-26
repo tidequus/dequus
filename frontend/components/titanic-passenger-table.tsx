@@ -40,7 +40,7 @@ export function TitanicPassengerTable({
   columns,
 }: TitanicPassengerTableProps) {
   return (
-    <div className="min-h-[calc(100svh-5rem)] w-full bg-background px-6 py-4 md:px-10 md:py-6">
+    <div className="flex-1 w-full px-6 py-4 md:px-10 md:py-6">
       <section className="mx-auto max-w-6xl space-y-4">
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
         <div className="rounded-xl border border-border">

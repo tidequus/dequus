@@ -47,8 +47,11 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* 사이트 전체 배경: 홈(구름나라 광장)의 배경색을 모든 페이지가 같이 쓴다 (components/home/tidequus-home.module.css의 --tq-bg).
+   라이트는 낮 광장의 라벤더, 다크는 해 질 녘 광장의 네이비. 새 페이지도 body 배경과 bg-background 토큰을 쓰면 자동으로 맞는다. */
 :root {
-    --background: #f0eafd;
+    --background: #f3effe;
+    --page-bg: none;
     --foreground: #2f1c58;
     --card: #fdfbff;
     --card-foreground: #2f1c58;
@@ -83,37 +86,38 @@
 }
 
 .dark {
-    --background: #23504f;
-    --foreground: #f1fcf8;
-    --card: #2d5e5c;
-    --card-foreground: #f1fcf8;
-    --popover: #2d5e5c;
-    --popover-foreground: #f1fcf8;
-    --primary: #d8f3ea;
-    --primary-foreground: #1c4443;
-    --secondary: #386b68;
-    --secondary-foreground: #f1fcf8;
-    --muted: #336563;
-    --muted-foreground: #bfe3d9;
-    --accent: #386b68;
-    --accent-foreground: #f1fcf8;
+    --background: #151b4a;
+    --page-bg: linear-gradient(180deg, #121842 0%, #151b4a 55%, #1a2052 100%);
+    --foreground: #f4f1ff;
+    --card: #1d245c;
+    --card-foreground: #f4f1ff;
+    --popover: #1d245c;
+    --popover-foreground: #f4f1ff;
+    --primary: #dcd8ff;
+    --primary-foreground: #151b4a;
+    --secondary: #262e6c;
+    --secondary-foreground: #f4f1ff;
+    --muted: #222a64;
+    --muted-foreground: #bcb7e8;
+    --accent: #2a3374;
+    --accent-foreground: #f4f1ff;
     --destructive: oklch(0.704 0.191 22.216);
-    --border: #4a807b;
-    --input: #4a807b;
-    --ring: #86c9bd;
+    --border: #353e82;
+    --input: #353e82;
+    --ring: #968cff;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: #142330;
-    --sidebar-foreground: #e6eef4;
+    --sidebar: #10153a;
+    --sidebar-foreground: #e6e4ff;
     --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: #e6eef4;
-    --sidebar-accent: #1d3142;
-    --sidebar-accent-foreground: #e6eef4;
-    --sidebar-border: #2a3e4f;
-    --sidebar-ring: #4e697d;
+    --sidebar-primary-foreground: #e6e4ff;
+    --sidebar-accent: #1b2152;
+    --sidebar-accent-foreground: #e6e4ff;
+    --sidebar-border: #2a3170;
+    --sidebar-ring: #6f68c0;
 }
 
 @layer base {
@@ -122,6 +126,9 @@
     }
   body {
     @apply bg-background text-foreground;
+    /* 다크의 네이비 그라데이션은 화면(뷰포트) 크기에 고정해 긴 페이지에서도 늘어나지 않게 한다. 그림 없이 CSS만 쓴다. */
+    background-image: var(--page-bg);
+    background-attachment: fixed;
     }
   html {
     @apply font-sans;

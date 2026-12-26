@@ -19,7 +19,7 @@ export default function LoginPage() {
   }, []);
 
   return (
-    <div className="flex min-h-[calc(100svh-5rem)] w-full flex-col items-center justify-center p-6 md:p-10">
+    <div className="flex flex-1 w-full flex-col items-center justify-center p-6 md:p-10">
       <div className="w-full max-w-sm space-y-3">
         <Button
           asChild

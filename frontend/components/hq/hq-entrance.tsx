@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { ENTRANCE_ART, ENTRANCE_START_BUTTON, boxStyle } from "./hq-layout";
 
 // /hq 첫 화면: 본사 입구 그림. 그림은 자르지 않고 비율대로 보여 주고,
@@ -33,14 +32,6 @@ export function HqEntrance() {
           <ChevronRight aria-hidden="true" className="size-[1.9cqw]" />
         </Link>
       </section>
-
-      {/* 휴대폰에서는 그림 속 버튼이 작아서 아래에 큰 버튼을 함께 둔다 */}
-      <Button asChild size="lg" className="h-14 w-full rounded-2xl text-lg font-black sm:hidden">
-        <Link href="/hq/map">
-          지금 시작하기
-          <ChevronRight aria-hidden="true" />
-        </Link>
-      </Button>
     </div>
   );
 }

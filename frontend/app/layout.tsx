@@ -50,7 +50,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeSync />
         <div className="flex min-h-svh flex-col">
           <TopNav />
-          <div className="flex-1">{children}</div>
+          {/* 본문 칸은 세로 flex: 페이지가 flex-1로 상단 바와 리모컨 사이를 정확히 채울 수 있다 */}
+          <div className="flex flex-1 flex-col">{children}</div>
           <RemoteControl />
         </div>
       </body>
