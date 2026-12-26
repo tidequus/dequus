@@ -28,6 +28,8 @@ const OVERVIEW = { lookY: 430, offset: new THREE.Vector3(0, 200, 2750), fov: 60 
 /** 3층: 칸막이 너머 옆방까지 보이게 높이서 따라가고, 전체 보기는 사무실 다섯·복도·회의실을 한 화면에 */
 const TEAM_FOLLOW = { lookY: 120, offset: new THREE.Vector3(0, 1250, 1450), fov: 48 };
 const TEAM_OVERVIEW = { lookY: 0, offset: new THREE.Vector3(0, 2000, 1560), fov: 50 };
+/** 따라가기에서 화면 맨 아래가 바닥 앞 끝을 넘어도 되는 길이 (앞쪽에 선 내 캐릭터가 화면 아래에 잘리지 않을 만큼) */
+const FRONT_EDGE = 260;
 
 export function createCameraRig(camera: THREE.PerspectiveCamera, { W, zEnd, floorTop, floorBottom, zOf, calm, plan = "atrium" }: CameraRigOptions) {
   const follow = plan === "team" ? TEAM_FOLLOW : FOLLOW;
@@ -39,10 +41,13 @@ export function createCameraRig(camera: THREE.PerspectiveCamera, { W, zEnd, floo
   function aim(frame: LobbyFrame) {
     const [fx, fy] = frame.focus ?? [W / 2, (floorTop + floorBottom) / 2];
     const mode = frame.overview ? overview : follow;
+    const offset = mode.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    // 3층 따라가기: 화면 맨 아래가 바닥 앞 끝(zEnd)보다 FRONT_EDGE 넘게 나가지 않도록 앞쪽으로 덜 따라간다 (방 밖 빈 바닥이 보이지 않게)
+    const bottomRay = Math.atan2(mode.offset.y, offset.z) + THREE.MathUtils.degToRad(mode.fov) / 2;
+    const frontLimit = plan === "team" && bottomRay < Math.PI / 2 - 0.01 ? zEnd + FRONT_EDGE - offset.z + (mode.lookY + mode.offset.y) / Math.tan(bottomRay) : zEnd;
     const goal = frame.overview
       ? new THREE.Vector3(W / 2, mode.lookY, plan === "team" ? zEnd * 0.36 : zEnd * 0.26)
-      : new THREE.Vector3(Math.min(W - 820, Math.max(820, fx)), mode.lookY, Math.min(zEnd - 120, Math.max(300, zOf(fy) - 160)));
-    const offset = mode.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      : new THREE.Vector3(Math.min(W - 820, Math.max(820, fx)), mode.lookY, Math.min(zEnd - 120, frontLimit, Math.max(300, zOf(fy) - 160)));
     const ease = frame.snap || !started || calm ? 1 : 1 - Math.exp(-frame.dt * 4);
     started = true;
     look.lerp(goal, ease);
