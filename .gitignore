@@ -99,3 +99,10 @@ design/hq/prod-snapshot-*.json
 # 내부 개발자료는 공개 저장소에 올리지 않는다 (PRIVATE_LOCAL_ONLY)
 design/
 docs/
+
+# 내부 개발 자산 (Claude Code Skills·Rules·Hooks·Harness·에이전트 지침). PC에만 두고 공개 저장소에 올리지 않는다
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
