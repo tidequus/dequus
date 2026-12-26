@@ -11,6 +11,7 @@ from backend.shared.authz.domain.entities.authz_error import AuthzAuthError, Aut
 from backend.spokes.office.adapter.inbound.api.v1.router import office_router as module
 from backend.spokes.office.adapter.outbound.messaging.memory_office_broadcast import MemoryOfficeBroadcast
 from backend.spokes.office.adapter.outbound.repositories.memory_office_state_repository import MemoryOfficeStateRepository
+from backend.spokes.office.domain.constants.office_constants import OfficeConstants
 from backend.spokes.office.use_cases.interactor.office_interactor import OfficeInteractor
 from backend.spokes.office.use_cases.ports.office_repository_port import OfficeRepositoryPort
 
@@ -133,6 +134,31 @@ def go(socket, point) -> None:
     socket.send_json({"type": "move", "x": point[0], "y": point[1]})
 
 
+# 3층 동선: 방·회의실과 복도 사이는 문 구역(서버 DOOR_ZONES)을 거쳐야 한다. 방 n 문 가운데 → 문 밖 복도
+DOOR = {1: (1672, 680), 2: (1112, 730), 3: (2232, 730), 4: (1112, 950), 5: (2232, 950)}
+OUTSIDE_DOOR = {1: (1672, 740), 2: (1180, 730), 3: (2164, 730), 4: (1180, 950), 5: (2164, 950)}
+FRONT_DOOR = (1672, 1110)
+SEAT_FROM = OfficeConstants.SEAT_POINTS
+
+
+def walk(socket, *points) -> None:
+    for point in points:
+        go(socket, point)
+
+
+def walk_to_meeting(socket, home: int | None) -> None:
+    """내 방(없으면 복도)에서 문을 지나 앞문으로 회의실에 들어간다."""
+    if home:
+        walk(socket, DOOR[home], OUTSIDE_DOOR[home], (OUTSIDE_DOOR[home][0], 1130))
+    walk(socket, FRONT_DOOR, IN_MEETING)
+
+
+def sit_at(socket, seat: int) -> None:
+    """의자에 다가가는 곳까지 걸어간 뒤 앉는다 (서버 착석 거리 검증)."""
+    go(socket, SEAT_FROM[seat])
+    socket.send_json({"type": "sit", "seat": seat})
+
+
 @pytest.mark.parametrize("path, request_headers", [
     (OFFICE, headers()),
     (OFFICE, headers("bad-token")),
@@ -168,9 +194,8 @@ def test_owner_enters_every_office(client):
         assert first["home_room"] == 1 and first["start"] == {"x": 1672.0, "y": 650.0}
         assert first["areas"] == [*CORRIDORS, MEETING_AREA] + [ROOM[n] for n in range(1, 6)]
         assert all(r["allowed"] for r in first["rooms"])
-        for room in (3, 5):
-            go(owner, IN_ROOM[room])
-        assert receive_until(owner, "moved")["x"] == IN_ROOM[5][0]
+        walk(owner, IN_ROOM[3], DOOR[3], OUTSIDE_DOOR[3], OUTSIDE_DOOR[5], DOOR[5], IN_ROOM[5])
+        assert receive_until(owner, "moved", x=IN_ROOM[5][0])["y"] == IN_ROOM[5][1]
 
 
 def test_cannot_enter_other_office_and_denial_is_audited(client, repository):
@@ -206,16 +231,19 @@ def test_seats_follow_office_access_and_one_person_per_seat(client):
         a_id, b_id = a.receive_json()["me"], b.receive_json()["me"]
         go(a, IN_ROOM[2])
         go(b, IN_ROOM[3])
-        a.send_json({"type": "sit", "seat": 1})  # 2번 방 책상 의자
+        sit_at(a, 1)  # 2번 방 책상 의자
         assert receive_until(b, "seated") == {"type": "seated", "presence_id": a_id, "seat": 1}
         b.send_json({"type": "sit", "seat": 1})
         assert receive_until(b, "error")["detail"] == "다른 사람의 사무실 의자에는 앉을 수 없습니다."
         b.send_json({"type": "sit", "seat": 99})
         assert receive_until(b, "error")["detail"] == "없는 의자입니다."
 
-        a.send_json({"type": "sit", "seat": MEETING_SEAT})
+        walk(a, IN_ROOM[2])
+        walk_to_meeting(a, 2)
+        sit_at(a, MEETING_SEAT)
         assert receive_until(b, "seated") == {"type": "seated", "presence_id": a_id, "seat": MEETING_SEAT}
-        b.send_json({"type": "sit", "seat": MEETING_SEAT})
+        walk_to_meeting(b, 3)
+        sit_at(b, MEETING_SEAT)
         assert receive_until(b, "error")["detail"] == "이미 다른 사람이 앉아 있는 의자입니다."
         a.send_json({"type": "stand"})
         assert receive_until(b, "stood") == {"type": "stood", "presence_id": a_id}
@@ -291,11 +319,11 @@ def test_five_people_share_floor_and_meeting_room(client):
                     seen.add(event["member"]["presence_id"])
             assert seen == set(ids)
 
-        for socket in sockets:
-            go(socket, IN_MEETING)
+        for socket, home in zip(sockets, homes):
+            walk_to_meeting(socket, home)
             assert receive_until(socket, "meeting")["inside"] is True
         for index, socket in enumerate(sockets):
-            socket.send_json({"type": "sit", "seat": MEETING_SEAT + index})
+            sit_at(socket, MEETING_SEAT + index)
         # 다섯 명이 서로 다른 회의실 의자에 앉고, 새로 들어온 사람에게는 회의실 참석자 다섯 명이 보인다
         seated = {}
         while len(seated) < 5:
@@ -580,7 +608,7 @@ def test_revoked_member_seat_and_meeting_state_are_released(watch_client):
             a.receive_json()
             go(a, IN_MEETING)
             receive_until(a, "meeting", inside=True)
-            a.send_json({"type": "sit", "seat": MEETING_SEAT})
+            sit_at(a, MEETING_SEAT)
             seated = receive_until(watcher, "seated")
             assert state.seats[3] == {MEETING_SEAT: "user-2"} and state.meeting[3] == ["user-2"]
             REVOKED.add("user-2")
@@ -716,3 +744,241 @@ def test_close_reason_mapping(error, expected):
     errors = {"expired": oi.OfficeSessionExpiredError("x"), "revoked": oi.OfficeAccessRevokedError("x"),
               "check_failed": oi.OfficeAccessCheckFailedError("x"), "unknown": RuntimeError("x"), "none": None}
     assert module.closing_for(errors[error]) == expected
+
+
+# ---------------------------------------------------------------- 3층 오너 전체 통제 / 팀원 최소 권한
+OWNER_ONLY = "오너만 사용할 수 있는 관리 기능입니다."
+
+
+def test_snapshot_tells_owner_controls_and_meeting_lock(client):
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as member:
+        first_owner, first_member = owner.receive_json(), member.receive_json()
+        assert (first_owner["is_owner"], first_member["is_owner"]) == (True, False)
+        assert first_owner["meeting_locked"] is False and first_member["meeting_locked"] is False
+
+
+@pytest.mark.parametrize("message", [
+    {"type": "kick", "presence_id": "00000000-0000-4000-8000-000000000000"},
+    {"type": "release_seat", "seat": MEETING_SEAT},
+    {"type": "meeting_lock", "locked": True},
+], ids=["kick", "release-seat", "meeting-lock"])
+def test_member_cannot_use_owner_controls_and_attempt_is_audited(client, repository, message):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as member:
+        member.receive_json()
+        for _ in range(2):
+            member.send_json(message)
+            assert receive_until(member, "error")["detail"] == OWNER_ONLY
+    action = {"kick": "office.kick", "release_seat": "office.seat_release", "meeting_lock": "office.meeting_lock"}[message["type"]]
+    assert [(r["actor_id"], r["action"], r["result"]) for r in repository.audits] == [("user-2", action, "denied")]  # 한 번만
+
+
+@pytest.mark.parametrize("forged", [
+    {"type": "kick", "presence_id": "00000000-0000-4000-8000-000000000000", "is_owner": True},
+    {"type": "meeting_lock", "locked": True, "user_id": "user-1"},
+    {"type": "sit", "seat": 1, "user_id": "user-2", "floor_id": 3},
+    {"type": "move", "x": 586, "y": 700, "room_id": 2},
+], ids=["is-owner-flag", "owner-user-id", "seat-as-other", "room-id"])
+def test_client_supplied_identity_fields_are_rejected(client, forged):
+    # 화면이 보낸 user_id·is_owner·room_id 등은 받지 않는다 (모든 메시지는 extra 금지). 권한은 서버가 확인한 값으로만 정한다
+    with client.websocket_connect(OFFICE, headers=headers("token-3")) as member:
+        member.receive_json()
+        member.send_json(forged)
+        assert receive_until(member, "error")["detail"] == "잘못된 메시지 형식입니다."
+
+
+def test_owner_kick_closes_every_tab_of_that_member_and_is_audited(client, repository):
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as tab1, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as tab2, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as other:
+        owner.receive_json()
+        target = tab1.receive_json()["me"]
+        assert tab2.receive_json()["me"] == target  # 같은 회원의 두 창은 한 사람
+        other.receive_json()
+        go(tab1, IN_ROOM[2])
+        go(other, IN_ROOM[3])
+        owner.send_json({"type": "kick", "presence_id": target})
+        assert_closed(tab1, 1008, "removed_by_owner")
+        assert_closed(tab2, 1008, "removed_by_owner")
+        assert receive_until(owner, "left")["presence_id"] == target
+        # 다른 팀원은 그대로 연결되어 있다
+        other.send_json({"type": "chat", "channel": "team", "body": "남음"})
+        assert receive_until(other, "chat")["message"]["body"] == "남음"
+    assert [(r["actor_id"], r["action"], r["result"], r["resource_type"], r["resource_id"]) for r in repository.audits] == [
+        ("user-1", "office.kick", "allowed", "user", "user-2")]
+
+
+def test_kick_with_revocation_refuses_reconnect_and_kick_alone_does_not_change_access(client):
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner:
+        owner.receive_json()
+        with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+            owner.send_json({"type": "kick", "presence_id": a.receive_json()["me"]})
+            assert_closed(a, 1008, "removed_by_owner")
+        # 내보내기만으로는 권한이 바뀌지 않는다 (페이지를 새로 열면 다시 들어온다)
+        with client.websocket_connect(OFFICE, headers=headers("token-2")) as again:
+            again_id = again.receive_json()["me"]
+            REVOKED.add("user-2")  # 오너가 기존 권한 회수(3층에서 내보내기)를 함께 쓴 경우
+            owner.send_json({"type": "kick", "presence_id": again_id})
+            assert_closed(again, 1008, "removed_by_owner")
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(OFFICE, headers=headers("token-2")):
+                pass
+
+
+def test_owner_cannot_be_kicked_and_unknown_presence_is_reported(client):
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner:
+        me = owner.receive_json()["me"]
+        owner.send_json({"type": "kick", "presence_id": me})
+        assert receive_until(owner, "error")["detail"] == "오너는 내보낼 수 없습니다."
+        owner.send_json({"type": "kick", "presence_id": "00000000-0000-4000-8000-000000000000"})
+        assert receive_until(owner, "error")["detail"] == "지금 접속 중인 사람을 찾을 수 없습니다."
+
+
+def test_owner_releases_member_seat(client, repository):
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        owner.receive_json()
+        a_id = a.receive_json()["me"]
+        go(a, IN_ROOM[2])
+        sit_at(a, 1)
+        receive_until(owner, "seated", presence_id=a_id)
+        owner.send_json({"type": "release_seat", "seat": 1})
+        assert receive_until(a, "stood") == {"type": "stood", "presence_id": a_id}
+        owner.send_json({"type": "release_seat", "seat": 1})
+        assert receive_until(owner, "error")["detail"] == "비어 있는 의자입니다."
+    assert [(r["action"], r["resource_id"], r["detail"]) for r in repository.audits] == [("office.seat_release", "user-2", {"seat": 1})]
+
+
+def test_member_cannot_take_or_move_another_members_seat(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as b:
+        a_id = a.receive_json()["me"]
+        b.receive_json()
+        walk(a, IN_CORRIDOR)
+        walk_to_meeting(a, None)
+        sit_at(a, MEETING_SEAT)
+        receive_until(b, "seated", presence_id=a_id)
+        walk(b, IN_CORRIDOR)
+        walk_to_meeting(b, None)
+        sit_at(b, MEETING_SEAT)
+        assert receive_until(b, "error")["detail"] == "이미 다른 사람이 앉아 있는 의자입니다."
+        b.send_json({"type": "release_seat", "seat": MEETING_SEAT})
+        assert receive_until(b, "error")["detail"] == OWNER_ONLY
+        b.send_json({"type": "stand"})  # 일어나기는 자기 의자만: a는 그대로 앉아 있다
+        a.send_json({"type": "chat", "channel": "meeting", "body": "아직 앉아 있음"})
+        assert receive_until(a, "chat")["message"]["body"] == "아직 앉아 있음"
+
+
+def test_moving_away_in_another_tab_releases_the_seat(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as tab1, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as tab2, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as viewer:
+        me = tab1.receive_json()["me"]
+        tab2.receive_json()
+        viewer.receive_json()
+        walk(tab1, IN_CORRIDOR)
+        walk_to_meeting(tab1, None)
+        sit_at(tab1, MEETING_SEAT)
+        receive_until(viewer, "seated", presence_id=me)
+        go(tab2, SEAT_FROM[MEETING_SEAT])  # 의자 곁에서 움직이면 그대로 앉아 있다
+        go(tab2, IN_MEETING)  # 의자에서 멀어지면 일어난 것으로 알린다
+        assert receive_until(viewer, "stood") == {"type": "stood", "presence_id": me}
+        with client.websocket_connect(OFFICE, headers=headers("token-3")) as late:
+            snapshot = late.receive_json()
+            assert all(m["seat"] is None for m in snapshot["members"] if m["presence_id"] == me)
+
+
+def test_owner_locks_meeting_room_for_new_entries_only(client, repository):
+    with client.websocket_connect(OFFICE, headers=headers(OWNER)) as owner, \
+            client.websocket_connect(OFFICE, headers=headers("token-2")) as inside_member, \
+            client.websocket_connect(OFFICE, headers=headers("token-3")) as outside_member:
+        owner.receive_json()
+        inside_member.receive_json()
+        outside_member.receive_json()
+        walk(inside_member, IN_CORRIDOR)
+        walk_to_meeting(inside_member, None)
+        receive_until(inside_member, "meeting", inside=True)
+        owner.send_json({"type": "meeting_lock", "locked": True})
+        assert receive_until(outside_member, "meeting_lock") == {"type": "meeting_lock", "locked": True}
+        walk(outside_member, IN_CORRIDOR, FRONT_DOOR, IN_MEETING)
+        assert receive_until(outside_member, "error")["detail"] == "오너가 회의실을 잠가 지금은 들어갈 수 없습니다."
+        assert receive_until(outside_member, "correction") == {"type": "correction", "x": 1672.0, "y": 1110.0}
+        # 이미 안에 있던 사람은 회의를 계속하고 나갈 수 있다
+        inside_member.send_json({"type": "chat", "channel": "meeting", "body": "계속"})
+        assert receive_until(inside_member, "chat")["message"]["body"] == "계속"
+        # 오너는 잠긴 회의실에도 들어간다
+        walk(owner, IN_ROOM[1])
+        walk_to_meeting(owner, 1)
+        assert receive_until(owner, "meeting")["inside"] is True
+        owner.send_json({"type": "meeting_lock", "locked": False})
+        receive_until(outside_member, "meeting_lock", locked=False)
+        go(outside_member, IN_MEETING)
+        assert receive_until(outside_member, "meeting")["inside"] is True
+    with client.websocket_connect(OFFICE, headers=headers("token-4")) as late:
+        assert late.receive_json()["meeting_locked"] is False
+    assert [(r["action"], r["detail"]) for r in repository.audits] == [
+        ("office.meeting_lock", {"locked": True}), ("office.meeting_lock", {"locked": False})]
+
+
+# ---------------------------------------------------------------- 동선: 문으로만 드나들고 의자 가까이에서만 앉는다
+def test_walls_cannot_be_crossed_and_position_is_corrected(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-2")) as a:
+        a.receive_json()
+        go(a, IN_ROOM[2])
+        go(a, (1180, 1000))  # 2번 방에서 벽을 뚫고 왼쪽 복도로
+        assert receive_until(a, "error")["detail"] == "벽을 지나갈 수 없습니다. 문으로 드나들어 주세요."
+        assert receive_until(a, "correction") == {"type": "correction", "x": 586.0, "y": 700.0}
+        go(a, IN_MEETING)  # 방에서 회의실로 바로
+        assert receive_until(a, "error")["detail"] == "벽을 지나갈 수 없습니다. 문으로 드나들어 주세요."
+        walk(a, DOOR[2], OUTSIDE_DOOR[2])
+        go(a, (1300, 900))  # 복도에서 회의실 옆 유리벽을 뚫고
+        assert receive_until(a, "error")["detail"] == "벽을 지나갈 수 없습니다. 문으로 드나들어 주세요."
+
+
+@pytest.mark.parametrize("door", [(1250, 1045), (2094, 1045), FRONT_DOOR], ids=["left-door", "right-door", "front-door"])
+def test_meeting_room_has_left_right_and_front_doors(client, door):
+    corridor = {(1250, 1045): (1180, 1045), (2094, 1045): (2164, 1045), FRONT_DOOR: IN_CORRIDOR}[door]
+    with client.websocket_connect(OFFICE, headers=headers("token-6")) as a:
+        a.receive_json()
+        walk(a, corridor, door, IN_MEETING)
+        assert receive_until(a, "meeting")["inside"] is True
+
+
+def test_sitting_requires_being_next_to_the_chair(client):
+    with client.websocket_connect(OFFICE, headers=headers("token-6")) as a:
+        a.receive_json()
+        a.send_json({"type": "sit", "seat": MEETING_SEAT})  # 아직 자리를 잡지 않았다
+        assert receive_until(a, "error")["detail"] == "의자 가까이 가서 앉아 주세요."
+        walk(a, IN_CORRIDOR)
+        walk_to_meeting(a, None)
+        a.send_json({"type": "sit", "seat": MEETING_SEAT})  # 회의실 안이지만 그 의자에서 멀다
+        assert receive_until(a, "error")["detail"] == "의자 가까이 가서 앉아 주세요."
+        sit_at(a, MEETING_SEAT)
+        assert receive_until(a, "seated")["seat"] == MEETING_SEAT
+
+
+def test_seat_points_match_seat_rooms():
+    O = OfficeConstants
+    assert len(O.SEAT_POINTS) == len(O.SEAT_ROOMS) == 13 and O.SEAT_ROOMS.count(O.MEETING_ROOM) == 8
+    for point, room in zip(O.SEAT_POINTS, O.SEAT_ROOMS):
+        box = O.MEETING_AREA if room == O.MEETING_ROOM else O.ROOMS[room]
+        assert box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
+
+
+# ---------------------------------------------------------------- 실제 권한 판정기로 오너 통제 / 팀원 거부
+def test_real_policy_owner_controls_and_member_is_denied(policy_client):
+    with policy_client.websocket_connect(OFFICE, headers=headers("token-owner")) as owner, \
+            policy_client.websocket_connect(OFFICE, headers=headers("token-member")) as member, \
+            policy_client.websocket_connect(OFFICE, headers=headers("token-dm")) as manager:
+        owner_first = owner.receive_json()
+        member_first = member.receive_json()
+        manager.receive_json()
+        assert owner_first["is_owner"] is True and all(r["allowed"] for r in owner_first["rooms"])
+        assert member_first["is_owner"] is False and [r["room"] for r in member_first["rooms"] if r["allowed"]] == [3]
+        # 부서 책임자·팀원 역할명으로는 오너 기능을 쓰지 못한다
+        for socket in (member, manager):
+            socket.send_json({"type": "kick", "presence_id": owner_first["me"]})
+            assert receive_until(socket, "error")["detail"] == OWNER_ONLY
+        owner.send_json({"type": "kick", "presence_id": member_first["me"]})
+        assert_closed(member, 1008, "removed_by_owner")

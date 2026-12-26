@@ -13,6 +13,8 @@ class MemoryOfficeStateRepository(OfficeStatePort):
         self.meeting: dict[int, list[str]] = {}
         # 채팅: {(층, 채널): [message, ...]}
         self.chats: dict[tuple[int, str], list[dict]] = {}
+        # 오너가 회의실을 잠근 층
+        self.locked_meetings: set[int] = set()
 
     async def add_connection(self, floor_number: int, member: dict) -> dict:
         room = self.rooms.setdefault(floor_number, {})
@@ -84,6 +86,32 @@ class MemoryOfficeStateRepository(OfficeStatePort):
                 self._set_member_seat(floor_number, user_id, None)
                 return number
         return None
+
+    async def release_seat_number(self, floor_number: int, seat: int) -> dict | None:
+        user_id = self.seats.get(floor_number, {}).pop(seat, None)
+        if user_id is None:
+            return None
+        self._set_member_seat(floor_number, user_id, None)
+        entry = self.rooms.get(floor_number, {}).get(user_id)
+        return dict(entry["member"]) if entry is not None else None
+
+    async def find_member(self, floor_number: int, presence_id: str) -> dict | None:
+        for entry in self.rooms.get(floor_number, {}).values():
+            if entry["member"]["presence_id"] == presence_id:
+                return dict(entry["member"])
+        return None
+
+    async def set_meeting_locked(self, floor_number: int, locked: bool) -> bool:
+        if locked == (floor_number in self.locked_meetings):
+            return False
+        if locked:
+            self.locked_meetings.add(floor_number)
+        else:
+            self.locked_meetings.discard(floor_number)
+        return True
+
+    async def meeting_locked(self, floor_number: int) -> bool:
+        return floor_number in self.locked_meetings
 
     async def snapshot(self, floor_number: int) -> list[dict]:
         return [dict(e["member"]) for e in self.rooms.get(floor_number, {}).values() if e["member"]["x"] is not None]

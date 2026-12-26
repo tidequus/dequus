@@ -23,6 +23,8 @@ export interface Seat {
   legs?: boolean;
   /** 테이블 앞쪽 의자: 등을 보이고 앉는다 (테이블 쪽을 본다) */
   back?: boolean;
+  /** 3층 3D: 앉았을 때 캐릭터가 놓이는 깊이(y) = 의자 가운데. 의자 가구의 발 y − 깊이 절반에서 계산한다 */
+  sitY?: number;
 }
 
 export interface FloorLabel {
@@ -200,6 +202,8 @@ function desk(x: number, y: number, k: number, tone: Tone = "", people: 1 | 2 = 
       z: y - 80 * k,
       s: 0.72 * k,
       typing: true,
+      // 의자(발 y − 95k, 깊이 60 × 0.86k)의 가운데보다 3k 앞
+      sitY: y - 118 * k,
     })),
   };
 }
@@ -299,7 +303,15 @@ export const TEAM_ROOMS: TeamRoom[] = [
   { room: 4, box: [60, 870, 1112, 1170], door: { at: [1112, 950], half: 40, vertical: true }, place: "left-front", tone: "-mint" },
   { room: 5, box: [2232, 870, 3284, 1170], door: { at: [2232, 950], half: 40, vertical: true }, place: "right-front", tone: "-peach" },
 ];
-export const TEAM_MEETING = { box: [1250, 770, 2094, 1090] as Box, door: { at: [1672, 1090] as Pt, half: 130, vertical: false } satisfies TeamDoor };
+/** 회의실: 앞 가운데 유리문과 왼쪽·오른쪽 유리벽 앞쪽의 문 (서버 OfficeConstants.DOOR_ZONES와 같아야 한다) */
+export const TEAM_MEETING = {
+  box: [1250, 770, 2094, 1090] as Box,
+  door: { at: [1672, 1090] as Pt, half: 130, vertical: false } satisfies TeamDoor,
+  sides: [
+    { at: [1250, 1045] as Pt, half: 40, vertical: true },
+    { at: [2094, 1045] as Pt, half: 40, vertical: true },
+  ] satisfies TeamDoor[],
+};
 /** 걸을 수 있는 복도: 오너 사무실 앞, 회의실 왼쪽·오른쪽, 앞 입구 */
 export const TEAM_CORRIDORS: Box[] = [
   [1112, 680, 2232, 770],
@@ -341,10 +353,10 @@ const TEAM_WALLS: Box[] = [
   ...wallLine(TEAM_ALCOVE.bottom, 60, 1112, []),
   ...wallLine(TEAM_ALCOVE.top, 2232, 3284, []),
   ...wallLine(TEAM_ALCOVE.bottom, 2232, 3284, []),
-  // 회의실: 뒤 흡음 벽(화면), 양옆·앞 유리 (앞 가운데 유리문)
+  // 회의실: 뒤 흡음 벽(화면), 양옆·앞 유리 (앞 가운데 유리문, 왼쪽·오른쪽 유리문)
   ...wallLine(MY0, MX0, MX1, []),
-  ...wallLine(MX0, MY0, MY1, [], true),
-  ...wallLine(MX1, MY0, MY1, [], true),
+  ...wallLine(MX0, MY0, MY1, [[TEAM_MEETING.sides[0].at[1], TEAM_MEETING.sides[0].half]], true),
+  ...wallLine(MX1, MY0, MY1, [[TEAM_MEETING.sides[1].at[1], TEAM_MEETING.sides[1].half]], true),
   ...wallLine(MY1, MX0, MX1, [[TEAM_MEETING.door.at[0], TEAM_MEETING.door.half]]),
 ];
 
@@ -402,8 +414,9 @@ function meetingTable(x: number, y: number, k: number): Group {
       ...xs.map((o): Furniture => ["meeting-chair-front", x + o, y + 48, 1]),
     ],
     seats: [
-      ...xs.map((o): Seat => ({ hit: [x + o - 70, MY0, x + o + 70, y - 94], from: [x + o, y - 128], at: [x + o, y - 124], z: y - 97, s: 0.6 })),
-      ...xs.map((o): Seat => ({ hit: [x + o - 70, y + 10, x + o + 70, y + 110], from: [x + o, y + 66], at: [x + o, y + 28], z: y + 26, s: 0.64, back: true })),
+      // sitY: 의자 가운데(뒤쪽 의자 y − 120, 앞쪽 의자 y + 28)에서 뒤쪽은 3 앞, 앞쪽은 2 테이블 쪽 (등받이를 피한다)
+      ...xs.map((o): Seat => ({ hit: [x + o - 70, MY0, x + o + 70, y - 94], from: [x + o, y - 128], at: [x + o, y - 124], z: y - 97, s: 0.6, sitY: y - 117 })),
+      ...xs.map((o): Seat => ({ hit: [x + o - 70, y + 10, x + o + 70, y + 110], from: [x + o, y + 66], at: [x + o, y + 28], z: y + 26, s: 0.64, back: true, sitY: y + 26 })),
     ],
   };
 }

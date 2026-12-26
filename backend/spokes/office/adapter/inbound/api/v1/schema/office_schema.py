@@ -37,6 +37,34 @@ class OfficeChatMessage(BaseModel):
     body: str = Field(max_length=2000)
 
 
+class OfficeKickMessage(BaseModel):
+    """{"type": "kick", "presence_id"}: 오너 전용. 접속 중인 회원을 3층에서 내보낸다 (서버가 오너인지 다시 확인한다)."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["kick"]
+    presence_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+
+
+class OfficeReleaseSeatMessage(BaseModel):
+    """{"type": "release_seat", "seat"}: 오너 전용. 다른 사람이 앉아 있는 의자를 비운다."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["release_seat"]
+    seat: int = Field(ge=0, le=99)
+
+
+class OfficeMeetingLockMessage(BaseModel):
+    """{"type": "meeting_lock", "locked"}: 오너 전용. 회의실을 잠그거나 연다."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["meeting_lock"]
+    locked: bool
+
+
 OfficeClientMessage = TypeAdapter(
-    Annotated[OfficeMoveMessage | OfficeSitMessage | OfficeStandMessage | OfficeChatMessage, Field(discriminator="type")]
+    Annotated[
+        OfficeMoveMessage | OfficeSitMessage | OfficeStandMessage | OfficeChatMessage
+        | OfficeKickMessage | OfficeReleaseSeatMessage | OfficeMeetingLockMessage,
+        Field(discriminator="type"),
+    ]
 )

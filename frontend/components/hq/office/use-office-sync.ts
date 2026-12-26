@@ -18,6 +18,16 @@ const CHAT_LIMIT = 50;
 const REVOKED_CODE = 1008;
 const REVOKED_REASON = "access_revoked";
 const SESSION_EXPIRED_REASON = "session_expired";
+/** 오너가 3층에서 내보냈을 때 (backend office_router KICKED_REASON). 다시 연결하지 않는다 */
+const REMOVED_REASON = "removed_by_owner";
+
+/** 오너 관리 화면에 보여 줄 접속자 (위치를 한 번이라도 보낸 사람) */
+export interface OfficeFloorPerson {
+  presence_id: string;
+  character_name: string;
+  seat: number | null;
+  is_owner: boolean;
+}
 
 export interface OfficeSyncState {
   /** 방 그림이 준비되면 HqOfficeRoom이 부른다 */
@@ -30,6 +40,20 @@ export interface OfficeSyncState {
   revoked: boolean;
   /** 연결 중 로그인이 만료되어 서버가 끊었는가. 다시 연결하지 않고 다시 로그인하라고 안내한다 */
   sessionExpired: boolean;
+  /** 오너가 3층에서 내보냈는가. 다시 연결하지 않는다 */
+  removed: boolean;
+  /** 서버가 확인한 오너인가 (관리 버튼 표시용. 실제 허용은 서버가 매번 다시 확인한다) */
+  isOwner: boolean;
+  /** 오너가 회의실을 잠갔는가 */
+  meetingLocked: boolean;
+  /** 지금 3층에 자리를 잡은 사람들 (오너 관리용, 나 포함) */
+  people: OfficeFloorPerson[];
+  /** 내 presence_id. 연결 전이면 null */
+  myPresenceId: string | null;
+  /** 오너 관리: 접속자 내보내기·의자 비우기·회의실 잠금. 연결되지 않았으면 false */
+  kick: (presenceId: string) => boolean;
+  releaseSeat: (seat: number) => boolean;
+  setMeetingLock: (locked: boolean) => boolean;
   /** 3층 내 사무실 방 번호. 배정이 없으면 null */
   homeRoom: number | null;
   /** 3층 개인 사무실 5개 (이름·들어갈 수 있는가) */
@@ -68,6 +92,11 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
   const [connected, setConnected] = useState(false);
   const [revoked, setRevoked] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
+  const [meetingLocked, setMeetingLocked] = useState(false);
+  const [people, setPeople] = useState<OfficeFloorPerson[]>([]);
+  const [myPresenceId, setMyPresenceId] = useState<string | null>(null);
   const [homeRoom, setHomeRoom] = useState<number | null>(null);
   const [rooms, setRooms] = useState<OfficeRoom[]>([]);
   const [teamChats, setTeamChats] = useState<OfficeChat[]>([]);
@@ -124,12 +153,18 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
         setNotice("이미 다른 사람이 앉아 있는 의자입니다.");
         return;
       }
+      // 서버는 마지막으로 받은 위치로 의자와의 거리를 확인한다: 의자 앞에 도착한 지금 위치를 먼저 보낸다
+      const position = officeRef.current?.getPlayerPosition();
+      if (position) send({ type: "move", x: position[0], y: position[1] });
       send({ type: "sit", seat: seatIndex });
     },
     [send]
   );
 
   const sendChat = useCallback((channel: OfficeChatChannel, body: string) => send({ type: "chat", channel, body }), [send]);
+  const kick = useCallback((presenceId: string) => send({ type: "kick", presence_id: presenceId }), [send]);
+  const releaseSeat = useCallback((seat: number) => send({ type: "release_seat", seat }), [send]);
+  const setMeetingLock = useCallback((locked: boolean) => send({ type: "meeting_lock", locked }), [send]);
 
   useEffect(() => {
     if (!notice) return;
@@ -156,7 +191,10 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
       );
       apply();
     };
-    const showNames = () => setNames(Object.fromEntries([...members.values()].map((m) => [m.presence_id, m.character_name])));
+    const showNames = () => {
+      setNames(Object.fromEntries([...members.values()].map((m) => [m.presence_id, m.character_name])));
+      setPeople([...members.values()].map((m) => ({ presence_id: m.presence_id, character_name: m.character_name, seat: m.seat, is_owner: m.is_owner })));
+    };
 
     const onEvent = (event: OfficeServerEvent) => {
       switch (event.type) {
@@ -174,6 +212,9 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
           setMeetingIds(event.meeting_members);
           setMeetingChats([]);
           setInMeeting(false);
+          setIsOwner(event.is_owner);
+          setMeetingLocked(event.meeting_locked);
+          setMyPresenceId(event.me);
           showNames();
           setConnected(true);
           break;
@@ -197,12 +238,18 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
           }
           const member = members.get(event.presence_id);
           if (member) members.set(event.presence_id, { ...member, seat: event.seat });
+          showNames();
           break;
         }
         case "stood": {
-          if (event.presence_id === me) seats.mine = null;
+          // 오너가 내 의자를 비웠을 수도 있다: 화면의 내 캐릭터도 일으킨다
+          if (event.presence_id === me && seats.mine !== null) {
+            seats.mine = null;
+            officeRef.current?.standPlayer();
+          }
           const member = members.get(event.presence_id);
           if (member) members.set(event.presence_id, { ...member, seat: null });
+          showNames();
           break;
         }
         case "chat": {
@@ -217,6 +264,14 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
         case "meeting":
           setInMeeting(event.inside);
           setMeetingChats(event.inside ? event.chats : []);
+          return;
+        case "meeting_lock":
+          setMeetingLocked(event.locked);
+          return;
+        case "correction":
+          // 서버가 받아들이지 않은 이동: 마지막으로 받아들인 자리로 되돌린다
+          officeRef.current?.placePlayer(event.x, event.y);
+          lastSent = "";
           return;
         case "error":
           setNotice(event.detail);
@@ -241,6 +296,8 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
         me = null;
         members.clear();
         setConnected(false);
+        setMyPresenceId(null);
+        setPeople([]);
         setInMeeting(false);
         setMeetingChats([]);
         setMeetingIds([]);
@@ -252,6 +309,10 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
         }
         if (event.code === REVOKED_CODE && event.reason === SESSION_EXPIRED_REASON) {
           setSessionExpired(true);
+          return;
+        }
+        if (event.code === REVOKED_CODE && event.reason === REMOVED_REASON) {
+          setRemoved(true);
           return;
         }
         retryTimer = window.setTimeout(connect, Math.min(RETRY_MAX_MS, 1000 * 2 ** retry));
@@ -292,5 +353,27 @@ export function useOfficeSync(floor: number, toVisitor: ((item: OfficeMember) =>
   }, [enabled, floor, apply]);
 
   const meetingNames = meetingIds.map((id) => names[id] ?? "접속자");
-  return { onReady, onSeat, connected, revoked, sessionExpired, homeRoom, rooms, teamChats, meetingChats, inMeeting, meetingNames, notice, sendChat };
+  return {
+    onReady,
+    onSeat,
+    connected,
+    revoked,
+    sessionExpired,
+    removed,
+    isOwner,
+    meetingLocked,
+    people,
+    myPresenceId,
+    kick,
+    releaseSeat,
+    setMeetingLock,
+    homeRoom,
+    rooms,
+    teamChats,
+    meetingChats,
+    inMeeting,
+    meetingNames,
+    notice,
+    sendChat,
+  };
 }

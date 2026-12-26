@@ -7,7 +7,15 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from ..presenter.office_presenter import OfficePresenter
-from ..schema.office_schema import OfficeChatMessage, OfficeClientMessage, OfficeMoveMessage, OfficeSitMessage
+from ..schema.office_schema import (
+    OfficeChatMessage,
+    OfficeClientMessage,
+    OfficeKickMessage,
+    OfficeMeetingLockMessage,
+    OfficeMoveMessage,
+    OfficeReleaseSeatMessage,
+    OfficeSitMessage,
+)
 from ....websocket.office_connection_manager import OfficeConnectionManager
 from ......adapter.outbound.messaging.memory_office_broadcast import MemoryOfficeBroadcast
 from ......adapter.outbound.repositories.memory_office_state_repository import MemoryOfficeStateRepository
@@ -37,6 +45,7 @@ REVOKED_REASON = "access_revoked"  # 연결 중 권한이 회수되어 닫을 �
 EXPIRED_REASON = "session_expired"  # 로그인이 만료되어 닫을 때 (화면은 다시 연결하지 않고 다시 로그인하라고 안내한다)
 CHECK_FAILED = 1011  # 권한을 확인하지 못해 닫을 때 (서버 쪽 문제: 정책 위반 1008이 아니다)
 CHECK_FAILED_REASON = "access_check_failed"  # 화면은 평소처럼 다시 연결하고, 다시 연결할 때 권한을 처음부터 확인한다
+KICKED_REASON = "removed_by_owner"  # 오너가 3층에서 내보냈을 때 (화면은 다시 연결하지 않는다)
 
 
 def closing_for(error: BaseException | None) -> tuple[int, str]:
@@ -80,13 +89,18 @@ async def office_socket(websocket: WebSocket, floor_number: int):
     writer = asyncio.create_task(connection.run_writer())
     # 메시지가 없어도 권한을 주기적으로 다시 확인한다 (R-56). 회수·확인 실패면 이 작업이 오류로 끝나고 연결을 닫는다
     watcher = asyncio.create_task(use_case.watch_access(floor_number, member))
+    # 오너가 이 회원을 내보내면 끝난다
+    kicked = asyncio.create_task(use_case.kicked.wait())
     receiver: asyncio.Task | None = None
     closing: tuple[int, str] | None = None
     try:
         while True:
             # 메시지 받기·보내기 끝남·권한 회수 중 먼저 일어난 것을 처리한다 (받기에 시간 제한을 두지 않아 가만히 있는 정상 연결은 끊지 않는다)
             receiver = asyncio.create_task(websocket.receive_text())
-            done, _ = await asyncio.wait({receiver, writer, watcher}, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({receiver, writer, watcher, kicked}, return_when=asyncio.FIRST_COMPLETED)
+            if kicked in done:
+                closing = (REJECT, KICKED_REASON)
+                break
             if watcher in done:
                 # 끝났다는 것 자체가 회수·만료·확인 실패다 (fail-closed). 오류 종류로 닫는 이유만 고른다
                 closing = closing_for(watcher.exception())
@@ -104,6 +118,12 @@ async def office_socket(websocket: WebSocket, floor_number: int):
                     await use_case.sit(floor_number, member, message.seat)
                 elif isinstance(message, OfficeChatMessage):
                     await use_case.chat(floor_number, member, message.channel, message.body)
+                elif isinstance(message, OfficeKickMessage):
+                    await use_case.owner_kick(floor_number, member, message.presence_id)
+                elif isinstance(message, OfficeReleaseSeatMessage):
+                    await use_case.owner_release_seat(floor_number, member, message.seat)
+                elif isinstance(message, OfficeMeetingLockMessage):
+                    await use_case.owner_lock_meeting(floor_number, member, message.locked)
                 else:
                     await use_case.stand(floor_number, member)
             except (ValueError, ValidationError):
@@ -113,17 +133,21 @@ async def office_socket(websocket: WebSocket, floor_number: int):
                 break
             except AuthzError as error:
                 connection.push(OfficePresenter.error(str(error)))
+                # 거부된 이동이면 화면의 캐릭터를 서버가 마지막으로 받아들인 자리로 되돌린다
+                correction = use_case.position_correction() if isinstance(message, OfficeMoveMessage) else None
+                if correction is not None:
+                    connection.push(OfficePresenter.private(correction))
     except WebSocketDisconnect:
         pass
     finally:
         use_case.unsubscribe(subscription_id)
         await use_case.leave(floor_number, member)
         # 주기 재확인·받기·보내기 작업을 모두 멈춘다: 연결이 끝난 뒤 남아 도는 작업이 없게 한다
-        for task in (watcher, receiver, writer):
+        for task in (watcher, kicked, receiver, writer):
             if task is not None:
                 task.cancel()
         # 연결이 이미 끊겨 writer가 보내다 실패한 경우도 여기서 정리만 한다 (상태는 위에서 이미 비웠다)
-        for task in (watcher, receiver, writer):
+        for task in (watcher, kicked, receiver, writer):
             if task is not None:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task

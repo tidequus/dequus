@@ -260,6 +260,73 @@ export const hqApi = {
     hqRequest<{ revoked_count: number }>(`/members/${encodeURIComponent(userId)}/remove-from-team-floor`, { method: "POST" }),
 };
 
+// ---------------------------------------------------------------- 3층 업무 자료 (backend/spokes/material/.../material_schema.py와 같은 모양)
+export type HqMaterialVisibility = "private" | "team" | "members" | "withdrawn";
+export type HqMaterialRecipient = { user_id: string; character_name: string };
+export type HqMaterialFile = { file_name: string; extension: string; size_bytes: number; malware_scan: "not_scanned" };
+export type HqMaterial = {
+  material_id: string;
+  title: string;
+  description: string;
+  work_area: string;
+  guidance: string;
+  visibility: HqMaterialVisibility;
+  shared_with: HqMaterialRecipient[];
+  uploaded_by_name: string;
+  created_at: string;
+  updated_at: string;
+  file: HqMaterialFile | null;
+  downloadable: boolean;
+};
+export type HqMaterialList = { can_manage: boolean; items: HqMaterial[] };
+export type HqMaterialCreate = { title: string; description: string; work_area: string; guidance: string };
+export type HqMaterialUpdate = Partial<HqMaterialCreate> & { visibility?: HqMaterialVisibility; shared_with?: string[] };
+
+/** 3층 업무 자료. 오너인지·공유받았는지는 서버가 매 요청 판정한다 (화면은 결과만 보여 준다). */
+export const materialApi = {
+  list: () => hqRequest<HqMaterialList>("/materials"),
+  recipients: () => hqRequest<{ items: HqMaterialRecipient[] }>("/materials/recipients"),
+  create: (body: HqMaterialCreate) => hqRequest<HqMaterial>("/materials", { method: "POST", body }),
+  update: (materialId: string, body: HqMaterialUpdate) =>
+    hqRequest<HqMaterial>(`/materials/${encodeURIComponent(materialId)}`, { method: "PATCH", body }),
+  /** 파일 한 개를 원본 바이트로 보낸다. 진행률을 보여 주려고 XMLHttpRequest를 쓴다 */
+  upload: (materialId: string, file: File, onProgress: (percent: number) => void) =>
+    new Promise<HqMaterial>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      const query = new URLSearchParams({ filename: file.name });
+      request.open("PUT", `${sessionApiBase()}/hq/materials/${encodeURIComponent(materialId)}/file?${query.toString()}`);
+      request.withCredentials = true;
+      request.setRequestHeader("Content-Type", "application/octet-stream");
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      };
+      request.onload = () => {
+        let data: { detail?: unknown } = {};
+        try {
+          data = JSON.parse(request.responseText) as { detail?: unknown };
+        } catch {
+          data = {};
+        }
+        if (request.status >= 200 && request.status < 300) resolve(data as HqMaterial);
+        else reject(new ApiError(request.status, errorDetail(data.detail)));
+      };
+      request.onerror = () => reject(new TypeError("network"));
+      request.send(file);
+    }),
+  /** 내려받기: 서버가 다시 권한을 확인한 뒤 보낸 파일을 브라우저 저장으로 넘긴다 (화면에서 열지 않는다) */
+  download: async (materialId: string): Promise<Blob> => {
+    const response = await fetch(`${sessionApiBase()}/hq/materials/${encodeURIComponent(materialId)}/download`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const data: { detail?: unknown } = await response.json().catch(() => ({}));
+      throw new ApiError(response.status, errorDetail(data.detail));
+    }
+    return response.blob();
+  },
+};
+
 /** 실패를 화면 문장으로. */
 export function hqErrorMessage(caught: unknown, fallback: string): string {
   if (caught instanceof ApiError) {
@@ -332,6 +399,10 @@ export type OfficeServerEvent =
       chats: OfficeChat[];
       /** 회의실 안에 있는 사람의 presence_id */
       meeting_members: string[];
+      /** 서버가 확인한 오너인가 (오너 관리 버튼을 보여 줄지만 정한다. 실제 허용은 서버가 매번 다시 확인한다) */
+      is_owner: boolean;
+      /** 오너가 회의실을 잠갔는가 (잠기면 오너가 아닌 사람은 새로 들어갈 수 없다) */
+      meeting_locked: boolean;
     }
   | { type: "joined"; member: OfficeMember }
   | { type: "moved"; presence_id: string; x: number; y: number }
@@ -342,6 +413,9 @@ export type OfficeServerEvent =
   | { type: "meeting_members"; presence_ids: string[] }
   /** 나에게만: 회의실에 들어감(최근 회의실 채팅)·나감 */
   | { type: "meeting"; inside: boolean; chats: OfficeChat[] }
+  | { type: "meeting_lock"; locked: boolean }
+  /** 나에게만: 이동이 거부되어 서버가 마지막으로 받아들인 자리로 되돌린다 */
+  | { type: "correction"; x: number; y: number }
   | { type: "error"; detail: string };
 
 /** 층 싱크 소켓 주소. 공통 세션 쿠키가 실리도록 sessionApiBase()와 같은 호스트를 쓴다 */
