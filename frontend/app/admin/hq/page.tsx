@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "본사 관리 · TIDEQUUS" };
 // 가상 본사 관리 화면. 데이터와 권한 판정은 모두 백엔드 /hq API가 한다.
 export default function AdminHqPage() {
   return (
-    <div className="min-h-[calc(100svh-5rem)] w-full bg-background px-6 py-8 md:px-10">
+    <div className="flex-1 w-full px-6 py-8 md:px-10">
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="space-y-2">
           <HqAdminBackLink />

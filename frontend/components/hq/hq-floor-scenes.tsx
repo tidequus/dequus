@@ -77,6 +77,7 @@ function MyWalkRoom({ floorNumber, me, npcs = [], onSelect }: { floorNumber: Flo
       onSelect={onSelect}
       onSeat={team ? sync.onSeat : undefined}
       onReady={sync.onReady}
+      fill={team}
     />
   );
   return (
@@ -88,11 +89,14 @@ function MyWalkRoom({ floorNumber, me, npcs = [], onSelect }: { floorNumber: Flo
         </p>
       )}
       {team ? (
+        // 방 그림은 첫 줄(관리·채팅)의 높이까지 늘어난다. 팀 자료는 둘째 줄 오른쪽에 둔다
         <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-          {room}
+          <div className="@container">{room}</div>
           <div className="space-y-4">
             <TeamOwnerControls sync={sync} />
             <TeamChat sync={sync} />
+          </div>
+          <div className="empty:hidden lg:col-start-2">
             <TeamMaterials />
           </div>
         </div>

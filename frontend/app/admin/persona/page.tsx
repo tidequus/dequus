@@ -17,7 +17,7 @@ export default function PersonaAdminPage() {
   const readyCount = PERSONA_ITEMS.filter((item) => item.href).length;
 
   return (
-    <div className="min-h-[calc(100svh-5rem)] w-full bg-background px-6 py-8 md:px-10">
+    <div className="flex-1 w-full px-6 py-8 md:px-10">
       <div className="mx-auto max-w-5xl space-y-6">
         <Button asChild variant="ghost" size="sm">
           <Link href="/hq/4">

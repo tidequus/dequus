@@ -53,6 +53,8 @@ export interface OfficeOptions {
   onSelect?: (npcId: string) => void;
   /** 넘기면 의자를 눌렀을 때 그 의자 앞까지 걸어간 뒤 이 함수를 부른다 (서버가 거리를 확인하고 허락하면 sitPlayer로 앉힌다) */
   onSeat?: (seatIndex: number) => void;
+  /** 켜면 그림판을 감싼 칸의 높이에 맞춰 화면 세로 길이를 늘린다 (예: 3층은 옆 채팅창 높이까지). 그림을 늘이지 않고 더 넓게 그린다 */
+  fill?: boolean;
 }
 
 export interface OfficeHandle {
@@ -361,7 +363,7 @@ return { isFree, nearestFree, findRoute };
 
 /** 화면을 시작하고, 정리 함수를 돌려준다. */
 export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOptions): Promise<OfficeHandle> {
-  const { plan, assetBase: base, player, npcs, onSelect, onSeat } = options;
+  const { plan, assetBase: base, player, npcs, onSelect, onSeat, fill = false } = options;
   const { isFree, nearestFree, findRoute } = createNavigator(plan);
   const { furniture: placed, seats } = plan;
   const scaleAt = (y: number) => 0.4 + ((y - FLOOR_TOP) / (FLOOR_BOTTOM - FLOOR_TOP)) * 0.26;
@@ -387,10 +389,18 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   const view = { w: 1672, h: 941, x: 0, y: 0, zoom: 1 };
   let overview = false;
   let settled = false;
+  function viewSize() {
+    const box = canvas.parentElement;
+    const narrow = (box?.clientWidth ?? 1000) < 700;
+    const w = narrow ? 860 : 1672;
+    if (!fill || !box || box.clientWidth === 0) return { w, h: narrow ? 1000 : 941 };
+    // 칸의 가로·세로 비율 그대로 그린다 (너무 납작하거나 길어지지 않게 0.5~1.4배로 막는다)
+    return { w, h: Math.round(w * Math.min(1.4, Math.max(0.5, box.clientHeight / box.clientWidth))) };
+  }
   function resize() {
-    const narrow = (canvas.parentElement?.clientWidth ?? 1000) < 700;
-    view.w = narrow ? 860 : 1672;
-    view.h = narrow ? 1000 : 941;
+    const size = viewSize();
+    view.w = size.w;
+    view.h = size.h;
     if (scene3d) scene3d.setSize(view.w, view.h);
     else {
       canvas.width = view.w;
@@ -1185,8 +1195,8 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   const onBlur = () => keys.clear();
 
   const observer = new ResizeObserver(() => {
-    const narrow = (canvas.parentElement?.clientWidth ?? 1000) < 700;
-    if (narrow !== view.w < 1000) resize();
+    const size = viewSize();
+    if (size.w !== view.w || Math.abs(size.h - view.h) > 2) resize();
   });
   if (canvas.parentElement) observer.observe(canvas.parentElement);
   canvas.addEventListener("click", onClick);

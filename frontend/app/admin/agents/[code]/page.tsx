@@ -69,7 +69,7 @@ export default async function AgentPage({ params }: { params: Promise<{ code: st
   const existingPage = EXISTING_PAGES[agent.code];
 
   return (
-    <div className="min-h-[calc(100svh-5rem)] w-full bg-background px-6 py-8 md:px-10">
+    <div className="flex-1 w-full px-6 py-8 md:px-10">
       <div className="mx-auto max-w-2xl space-y-6">
         <Button asChild variant="ghost" size="sm">
           {/* 옛 독립 사무실 대신 통합된 4층 AI Agent Studio로 돌아간다 (4층 출입은 서버가 다시 확인한다) */}

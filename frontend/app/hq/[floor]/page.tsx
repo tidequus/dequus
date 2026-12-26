@@ -24,7 +24,7 @@ export default async function HqFloorPage({ params }: FloorPageProps) {
   if (!FLOOR_TITLES[floorNumber]) notFound();
 
   return (
-    <div className="min-h-[calc(100svh-5rem)] w-full bg-linear-to-b from-[#e8f1ff] via-[#f3effe] to-[#fff6ea] px-4 py-8 sm:px-6 md:px-10 dark:from-background dark:via-background dark:to-background">
+    <div className="flex-1 w-full px-4 py-8 sm:px-6 md:px-10">
       <div className="mx-auto max-w-6xl">
         <HqFloorView key={floorNumber} floorNumber={floorNumber} />
       </div>

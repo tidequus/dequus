@@ -19,10 +19,12 @@ interface HqOfficeRoomProps {
   onSeat?: (seatIndex: number) => void;
   /** 방 그림이 준비되면 조작 손잡이를, 방이 사라지면 null을 넘긴다 (실시간 싱크가 쓴다) */
   onReady?: (office: OfficeHandle | null) => void;
+  /** 켜면 감싼 칸(@container)의 높이를 채운다. 기본 비율보다 낮아지지 않는다 (3층 채팅 옆) */
+  fill?: boolean;
 }
 
 /** 캐릭터가 걷고 앉는 층별 사무실. 같은 이동 기능은 아래 카드 목록으로도 제공해야 한다. */
-export function HqOfficeRoom({ floor, plan, assetBase, player, npcs, onSelect, onSeat, onReady }: HqOfficeRoomProps) {
+export function HqOfficeRoom({ floor, plan, assetBase, player, npcs, onSelect, onSeat, onReady, fill = false }: HqOfficeRoomProps) {
   const activePlan = plan ?? FLOOR_PLANS[floor];
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const selectRef = useRef(onSelect);
@@ -62,6 +64,7 @@ export function HqOfficeRoom({ floor, plan, assetBase, player, npcs, onSelect, o
       npcs: parsedNpcs,
       onSelect: (id) => selectRef.current?.(id),
       onSeat: serverSeats ? (index) => seatRef.current?.(index) : undefined,
+      fill,
     })
       .then((handle) => {
         if (closed) {
@@ -83,7 +86,7 @@ export function HqOfficeRoom({ floor, plan, assetBase, player, npcs, onSelect, o
       slot.office?.stop();
       slot.office = undefined;
     };
-  }, [activePlan, assetBase, people, serverSeats]);
+  }, [activePlan, assetBase, people, serverSeats, fill]);
 
   if (failed) return <p role="alert">사무실 그림을 불러오지 못했습니다. 새로고침해 주세요.</p>;
 
@@ -93,7 +96,11 @@ export function HqOfficeRoom({ floor, plan, assetBase, player, npcs, onSelect, o
   };
 
   return (
-    <div style={{ position: "relative", borderRadius: 20, overflow: "hidden" }}>
+    <div
+      // fill: 칸 높이를 채우되 가로 기준 기본 비율(1672×941, 좁은 칸은 860×1000)보다 낮아지지 않는다
+      className={fill ? "h-full min-h-[56.28cqw] @max-[700px]:min-h-[116.28cqw]" : undefined}
+      style={{ position: "relative", borderRadius: 20, overflow: "hidden" }}
+    >
       <canvas
         // 3D(WebGL)로 쓴 그림판은 2D로 다시 쓸 수 없어 3D 층과 일반 층의 그림판을 따로 만든다
         key={activePlan.scene ?? "flat"}
@@ -103,7 +110,7 @@ export function HqOfficeRoom({ floor, plan, assetBase, player, npcs, onSelect, o
         tabIndex={0}
         role="img"
         aria-label={`${floor}층 ${activePlan.title}. 방향키로 내 캐릭터를 움직일 수 있습니다.`}
-        style={{ display: "block", width: "100%", height: "auto", cursor: "pointer" }}
+        style={fill ? { position: "absolute", inset: 0, display: "block", width: "100%", height: "100%", cursor: "pointer" } : { display: "block", width: "100%", height: "auto", cursor: "pointer" }}
       />
       <button
         type="button"

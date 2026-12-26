@@ -216,7 +216,7 @@ function Scene({ visual }: { visual: PersonaVisual }) {
 
 export function PersonaVisualArt({ visual, label }: { visual: PersonaVisual; label: string }) {
   return (
-    <div role="img" aria-label={label} className="relative size-full overflow-hidden bg-linear-to-b from-[#ece6ff] to-[#f8f5ff] dark:from-[#2b5c5a] dark:to-[#21494a]">
+    <div role="img" aria-label={label} className="relative size-full overflow-hidden bg-linear-to-b from-[#ece6ff] to-[#f8f5ff] dark:from-[#232b6e] dark:to-[#1a2052]">
       <Scene visual={visual} />
     </div>
   );
