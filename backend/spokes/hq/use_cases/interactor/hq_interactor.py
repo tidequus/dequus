@@ -42,6 +42,7 @@ NOT_FOUND = "요청한 공간을 찾을 수 없습니다."
 INVALID_INVITATION = "유효하지 않은 초대입니다."
 OWNER_NAME_FIXED = "오너의 이름표는 용이로 고정되어 있습니다."
 OWNER_OFFICIAL_ONLY = "오너는 공식 캐릭터 용이를 씁니다. 본사 관리(/admin/hq)에서 용이를 지정해 주세요."
+NICKNAME_OWNER_MANAGED = "닉네임은 오너가 지정합니다. 바꾸려면 오너에게 요청해 주세요."
 TEAM_FLOOR_FULL = "3층 구성원 정원(오너 + 4명)이 찼습니다. 먼저 다른 구성원을 3층에서 내보내 주세요."
 TEAM_FLOOR_DUPLICATE_OFFICE = "이미 3층 개인 사무실이 배정된 사람입니다. 한 사람에게 개인 사무실은 하나만 배정합니다."
 TEAM_FLOOR_HUMANS_ONLY = "3층에는 오너가 승인한 사람 구성원만 배정할 수 있습니다."
@@ -173,6 +174,8 @@ class HqInteractor:
             (row["principal_type"], row["principal_id"]): self._character(row)
             for row in self.repository.list_active_characters(user_ids + agent_ids)
         }
+        # 오너 여부는 서버의 유효한 owner 배정으로만 정한다 (화면은 이 값으로 공식 용이·왕관을 보여 준다)
+        owners = {r["principal_id"] for r in self.repository.list_owner_assignments(user_ids) if self.mapper.to_assignment(r).is_active(now)}
         result: dict[str, list[dict]] = {office_id: [] for office_id in office_ids}
         unnamed: dict[str, int] = {office_id: 0 for office_id in office_ids}
         seen: set[tuple[str, str, str]] = set()
@@ -193,6 +196,7 @@ class HqInteractor:
                 continue
             member["character"] = characters.get((row["principal_type"], row["principal_id"]))
             member["is_me"] = row["principal_type"] == "user" and row["principal_id"] == viewer_id
+            member["is_owner"] = row["principal_type"] == "user" and row["principal_id"] in owners
             result[row["scope_office_id"]].append(member)
         return result
 
@@ -676,7 +680,8 @@ class HqInteractor:
             self._deny(principal, "character.update_self", resource_type="character", resource_id=principal.principal_id,
                        detail={"line": "simplified", "reason": "owner_uses_official"})
             raise AuthzForbiddenError(OWNER_OFFICIAL_ONLY)
-        character = self._simplified_character(base_key, layers)
+        # 고른 그림(figure)은 이 요청으로 바뀌지 않는다 (그림은 set_my_figure로만 바꾼다)
+        character = self._simplified_character(base_key, layers, self._current_figure(principal.principal_type, principal.principal_id))
         created = self.repository.replace_character(
             principal.principal_type,
             principal.principal_id,
@@ -687,24 +692,50 @@ class HqInteractor:
         )
         return self._character(created) or {}
 
-    def set_my_character_name(self, access_token: str, character_name: str) -> dict:
-        """회원이 자기 캐릭터 이름(이름표)을 짓거나 바꾼다. 오너의 이름표는 용이로 고정이라 바꾸지 못한다."""
+    def set_my_figure(self, access_token: str, figure: str) -> dict:
+        """회원·팀원이 자기 캐릭터 그림을 공식 마리 또는 공식 용(장식 없음) 중에서 고른다.
+        자기 자신만 바꿀 수 있고(대상 id를 받지 않는다), 이름표 색·닉네임·권한은 바뀌지 않는다.
+        오너는 서버가 확인한 오너라 저장값과 상관없이 왕관 쓴 용이로 보이며, 이 기능을 쓰지 않는다."""
         principal = self._principal(access_token)
         if self.authz.is_owner(principal, self.clock()):
-            self._deny(principal, "character.rename_self", resource_type="profile", resource_id=principal.principal_id,
-                       detail={"reason": "owner_name_fixed"})
-            raise AuthzForbiddenError(OWNER_NAME_FIXED)
-        try:
-            name = CharacterName(character_name).value
-        except ValueError as error:
-            raise AuthzValidationError(str(error)) from error
-        saved = self.repository.set_character_name(
+            self._deny(principal, "character.figure_self", resource_type="character", resource_id=principal.principal_id,
+                       detail={"reason": "owner_uses_official"})
+            raise AuthzForbiddenError(OWNER_OFFICIAL_ONLY)
+        if figure not in H.FIGURES:
+            raise AuthzValidationError("캐릭터는 마리 또는 용만 고를 수 있습니다.")
+        current = next(iter(self.repository.list_active_characters([principal.principal_id])), None)
+        if current and current.get("principal_type") == principal.principal_type and current.get("line") == "simplified":
+            base_key = current["base_key"]
+            layers = {key: (current.get("layers") or {}).get(key) for key in H.LAYER_OPTIONS}
+            if any(layers[key] not in options for key, options in H.LAYER_OPTIONS.items()):
+                layers = dict(H.DEFAULT_MEMBER_LAYERS)
+        else:
+            base_key, layers = H.DEFAULT_MEMBER_BASE, dict(H.DEFAULT_MEMBER_LAYERS)
+        character = self._simplified_character(base_key, layers, figure)
+        created = self.repository.replace_character(
+            principal.principal_type,
             principal.principal_id,
-            name,
-            self._audit_row(principal, "character.rename_self", "allowed", resource_type="profile",
-                            resource_id=principal.principal_id, detail={"character_name": name}),
+            character,
+            principal.principal_id,
+            self._audit_row(principal, "character.figure_self", "allowed", resource_type="character",
+                            resource_id=principal.principal_id, detail={"figure": figure}),
         )
-        return {"character_name": saved["character_name"]}
+        return self._character(created) or {}
+
+    def _current_figure(self, principal_type: str, principal_id: str) -> str:
+        """지금 저장된 회원 그림 (없거나 허용값이 아니면 기본 마리)"""
+        current = next((c for c in self.repository.list_active_characters([principal_id]) if c.get("principal_type") == principal_type), None)
+        figure = ((current or {}).get("layers") or {}).get(H.FIGURE_KEY)
+        return figure if figure in H.FIGURES else H.DEFAULT_FIGURE
+
+    def set_my_character_name(self, access_token: str, character_name: str) -> dict:
+        """닉네임(이름표)은 오너가 회원별로 지정한다 (set_member_character_name). 회원은 자기 닉네임을 바꾸지 못하고,
+        오너의 이름표는 용이로 고정이다. 예전 화면·클라이언트가 이 API를 불러도 서버에서 거부한다."""
+        principal = self._principal(access_token)
+        is_owner = self.authz.is_owner(principal, self.clock())
+        self._deny(principal, "character.rename_self", resource_type="profile", resource_id=principal.principal_id,
+                   detail={"reason": "owner_name_fixed" if is_owner else "owner_managed"})
+        raise AuthzForbiddenError(OWNER_NAME_FIXED if is_owner else NICKNAME_OWNER_MANAGED)
 
     def set_member_character_name(self, access_token: str, user_id: str, character_name: str) -> dict:
         """오너가 승인된 회원의 닉네임(이름표)을 정한다. 오너 자신의 이름표(용이)는 바꾸지 못한다.
@@ -851,7 +882,8 @@ class HqInteractor:
                 self._deny(principal, "character.assign", resource_type="character", resource_id=target_id,
                            detail={"line": "simplified", "reason": "owner_uses_official"})
                 raise AuthzForbiddenError(OWNER_OFFICIAL_ONLY)
-            character = self._simplified_character(request["base_key"], request.get("layers") or {})
+            # 이름표 색을 정해 줄 수는 있어도, 회원이 고른 그림(figure)은 다른 사람이 바꾸지 못한다 (지금 값을 그대로 둔다)
+            character = self._simplified_character(request["base_key"], request.get("layers") or {}, self._current_figure(target_type, target_id))
         exists = self.repository.get_profiles([target_id]) if target_type == "user" else self.repository.get_agents([target_id])
         if not exists:
             raise AuthzNotFoundError("대상을 찾을 수 없습니다.")
@@ -866,12 +898,15 @@ class HqInteractor:
         return self._character(created) or {}
 
     @staticmethod
-    def _simplified_character(base_key: str, layers: dict) -> dict:
+    def _simplified_character(base_key: str, layers: dict, figure: str) -> dict:
+        """회원 캐릭터 저장값. layers는 이름표 값 4개만 받고(그림 값이 섞여 오면 거부), 그림은 서버가 정한 figure를 붙인다."""
         if base_key not in H.SIMPLIFIED_BASES:
             raise AuthzValidationError("단순화 캐릭터는 용 또는 말만 고를 수 있습니다.")
         if set(layers) != set(H.LAYER_OPTIONS) or any(layers[key] not in options for key, options in H.LAYER_OPTIONS.items()):
             raise AuthzValidationError("허용되지 않은 캐릭터 옵션입니다.")
-        return {"line": "simplified", "base_key": base_key, "layers": {key: layers[key] for key in H.LAYER_OPTIONS}}
+        if figure not in H.FIGURES:
+            raise AuthzValidationError("캐릭터는 마리 또는 용만 고를 수 있습니다.")
+        return {"line": "simplified", "base_key": base_key, "layers": {**{key: layers[key] for key in H.LAYER_OPTIONS}, H.FIGURE_KEY: figure}}
 
     # ================================================================ 감사 로그
     def list_audit_logs(self, access_token: str, limit: int) -> dict:

@@ -1,33 +1,28 @@
 "use client";
 
 /**
- * TIDEQUUS 홈 화면 (tidequus.com)
- * - 사용자가 만든 홈 시안을 따른다: 위쪽은 사이트 상단 바(로고 + 런처·테마 버튼), 가운데 검색창과 앱 타일,
- *   양쪽 아래에 구름 위 용(왼쪽)과 말(오른쪽).
- * - 상단 바(로그인·관리자 화면·피처작업·테마)와 하단 리모컨은 app/layout.tsx가 그대로 보여 준다.
- * - 라이트/다크 색은 사이트 테마(<html>의 dark 클래스)를 따라 tidequus-home.module.css의 CSS 변수로 바뀐다.
+ * TIDEQUUS 홈 화면 (tidequus.com) — 구름나라 광장
+ * - 화면 전체가 공식 광장 그림(PlazaHero)이다. 홈 콘텐츠는 광장의 건물과 조각상을 가리지 않게 놓는다.
+ *   검색: 건물 가운데 큰 아치창 윗부분 앞. 프로젝트: 검색창 바로 아래 가운데의 흰 구름 버튼 줄 (APPS에 더하거나 빼면 가운데 정렬로 다시 놓이고, 넘치면 아래로 줄이 생긴다).
+ *   본사 입장과 로그인은 상단 바의 런처가 맡는다.
+ * - 상단 바(로그인·관리자 화면·피처작업·테마)와 하단 리모컨은 app/layout.tsx가 그대로 보여 준다 (홈에서는 광장 위에 투명하게 뜬다).
+ * - 라이트 테마는 낮의 광장, 다크 테마는 해 질 녘의 같은 광장이다. 홈 콘텐츠의 색은 styles.plazaUi가 두 테마에 맞춰 바꾼다.
  *
  * 교체 포인트
- *  1) STAGE_IMAGES : 양쪽 아래 용·말 그림 (public 기준, 투명 배경 WebP, 장식이라 lazy 로딩)
- *  2) APPS         : 앱 타일 목록
- *  3) handleSearch : 실제 검색 API 연결 위치
+ *  1) APPS         : 앱 타일 목록
+ *  2) handleSearch : 실제 검색 API 연결 위치
  */
 
 import Image from "next/image";
 import Link from "next/link";
 import { type CSSProperties, type FormEvent, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
+import { PlazaHero } from "@/components/home/plaza-hero";
 import { cn } from "@/lib/utils";
 import styles from "./tidequus-home.module.css";
 
 /* =========================================================
  * 1. 설정
  * ======================================================= */
-
-/** 양쪽 아래 무대 그림: 승인된 홈 디자인(내부 문서)에서 잘라 낸 투명 배경 WebP */
-export const STAGE_IMAGES = {
-  dragon: { src: "/brand/home-dragon.webp", width: 665, height: 439 },
-  horse: { src: "/brand/home-horse.webp", width: 656, height: 431 },
-};
 
 type AppEffect = "boat" | "radar" | "sparkle";
 
@@ -95,16 +90,36 @@ export const APPS: AppItem[] = [
   },
 ];
 
+
 /* =========================================================
  * 2. 훅
  * ======================================================= */
 
-/** 마우스 위치를 -1~1 로 부드럽게 보간해 CSS 변수(--mx, --my)로 넣습니다. 마우스가 멈추면 다시 그리기도 쉽니다. */
+/** 저사양 기기(코어·메모리 2 이하) 또는 데이터 절약 모드인지. 이때는 광장 장식 움직임과 마우스 시차를 끈다. */
+function isLowPowerDevice(): boolean {
+  const cores = navigator.hardwareConcurrency || 8;
+  const memory: unknown = Reflect.get(navigator, "deviceMemory");
+  const connection: unknown = Reflect.get(navigator, "connection");
+  const saveData = typeof connection === "object" && connection !== null && Reflect.get(connection, "saveData") === true;
+  return cores <= 2 || (typeof memory === "number" && memory <= 2) || saveData;
+}
+
+/**
+ * 마우스 위치를 -1~1 로 부드럽게 보간해 CSS 변수(--mx, --my)로 넣습니다. 마우스가 멈추면 다시 그리기도 쉽니다.
+ * 광장 그림은 반대로, 앞쪽 구름은 같은 방향으로 움직여 깊이가 생긴다.
+ * 움직임 줄이기 설정이면 아무것도 하지 않고, 저사양 기기면 data-lite="true"를 붙여 장식 움직임까지 끈다.
+ */
 function usePointerParallax(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (isLowPowerDevice()) {
+      el.dataset.lite = "true";
+      return;
+    }
+    // 터치 화면은 손가락을 댈 때만 움직임이 생겨 어색하므로 마우스(정밀 포인터)에서만 쓴다.
+    if (!window.matchMedia("(pointer: fine)").matches) return;
 
     let tx = 0;
     let ty = 0;
@@ -145,21 +160,18 @@ function usePointerParallax(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
-/** 깊이(px)만큼 마우스 방향으로 움직이는 transform */
-const parallax = (x: number, y: number): CSSProperties => ({
-  transform: `translate3d(calc(var(--mx, 0) * ${x}px), calc(var(--my, 0) * ${y}px), 0)`,
-});
-
 const safeId = (raw: string) => raw.replace(/[^a-zA-Z0-9_-]/g, "");
 
 /* =========================================================
  * 3. 메인 컴포넌트
  * ======================================================= */
 
-type Burst = { key: number; w: number; h: number };
+/** 검색 빛 궤적: 검색창(시작)에서 광장 가운데 조각상(끝)으로 날아간다 */
+type Burst = { key: number; w: number; h: number; sx: number; sy: number; ex: number; ey: number };
 
 export function TidequusHome() {
   const rootRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLFormElement>(null);
   usePointerParallax(rootRef);
 
   const [query, setQuery] = useState("");
@@ -207,122 +219,107 @@ export function TidequusHome() {
       showToast("검색어를 입력해 주세요");
       return;
     }
-    setBurst({ key: Date.now(), w: window.innerWidth, h: window.innerHeight });
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const from = searchRef.current?.getBoundingClientRect();
+    const to = document.getElementById("tq-plaza-mascots")?.getBoundingClientRect();
+    setBurst({
+      key: Date.now(),
+      w,
+      h,
+      sx: from ? from.left + 28 : w * 0.2,
+      sy: from ? from.top + from.height / 2 : h * 0.7,
+      ex: to ? to.left + to.width / 2 : w * 0.5,
+      ey: to ? to.top + to.height * 0.45 : h * 0.6,
+    });
     handleSearch(q);
   };
 
   return (
-    // 상단 바(휴대폰 약 4.5rem, 그 이상 6.5rem)와 하단 리모컨(약 4.1rem) 사이를 채워, 양쪽 아래 용·말이 리모컨에 가리지 않고 그 바로 위에 앉게 한다.
-    // 상단 바는 홈에서 같은 배경색으로 그려져 위아래가 이어진다.
-    <div ref={rootRef} className={cn(styles.root, "relative min-h-[calc(100svh-8.6rem)] w-full overflow-hidden transition-colors duration-500 sm:min-h-[calc(100svh-10.65rem)]")}>
-      {/* ---------- 양쪽 아래 무대: 왼쪽 용 / 오른쪽 말 ---------- */}
-      <div
-        aria-hidden="true"
-        className={cn(styles.stage, "pointer-events-none absolute bottom-0 left-0 z-0 w-[54vw] max-w-[760px] sm:w-[43vw]")}
-        style={parallax(-10, -5)}
-      >
-        <Image
-          src={STAGE_IMAGES.dragon.src}
-          alt=""
-          width={STAGE_IMAGES.dragon.width}
-          height={STAGE_IMAGES.dragon.height}
-          sizes="(min-width: 640px) 43vw, 54vw"
-          draggable={false}
-          className="h-auto w-full"
-        />
-      </div>
-      <div
-        aria-hidden="true"
-        className={cn(styles.stage, "pointer-events-none absolute right-0 bottom-0 z-0 w-[54vw] max-w-[760px] sm:w-[43vw]")}
-        style={parallax(10, -5)}
-      >
-        <Image
-          src={STAGE_IMAGES.horse.src}
-          alt=""
-          width={STAGE_IMAGES.horse.width}
-          height={STAGE_IMAGES.horse.height}
-          sizes="(min-width: 640px) 43vw, 54vw"
-          draggable={false}
-          className="h-auto w-full"
-        />
-      </div>
+    // 홈은 화면 전체가 광장이다. 상단 바와 하단 리모컨은 광장 위에 떠 있다 (둘 다 자리를 차지하지 않는다).
+    // 검색은 광장 건물 가운데 큰 아치창 높이에, 프로젝트는 그 바로 아래 가운데 구름 버튼 줄로 둔다 (배치는 tidequus-home.module.css).
+    <div ref={rootRef} className={styles.root}>
+      <PlazaHero />
 
-      {/* ---------- 본문: 검색창 + 앱 타일 ---------- */}
-      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center px-5 pt-6 pb-[34vh] sm:pt-10">
-        {/* 검색 바: 라벤더 유리 테두리 안의 흰 캡슐, 왼쪽 미니 용, 오른쪽 돋보기 */}
-        <form onSubmit={onSubmit} className="w-full max-w-[660px]" role="search">
-          <div className={cn(styles.searchRing, focused && styles.searchRingFocused)}>
-            <div className={cn(styles.searchField, "flex h-12 items-center gap-2 rounded-full pr-2 pl-3 sm:h-14 sm:gap-3 sm:pl-4")}>
-              <MiniDragon className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
-              <label htmlFor="tq-search" className="sr-only">
-                검색
-              </label>
-              <input
-                id="tq-search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                placeholder="데쿠스에게 물어보세요"
-                autoComplete="off"
-                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:opacity-45 sm:text-lg"
-                style={{ color: "var(--tq-text)" }}
-              />
-              <button
-                type="submit"
-                aria-label="검색"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10"
-                style={{ color: "var(--tq-icon)" }}
-              >
-                <SearchIcon />
-              </button>
+      <div className={cn(styles.plazaUi, styles.content)}>
+        <h1 className="sr-only">구름 위 TIDEQUUS 본사</h1>
+
+        {/* ---------- 검색: 건물 가운데 큰 아치창 앞 ---------- */}
+        <section aria-labelledby="tq-explore-title" className={cn(styles.fore, styles.searchArea)}>
+          <h2 id="tq-explore-title" className="sr-only">
+            데쿠스와 둘러보기
+          </h2>
+          <form ref={searchRef} onSubmit={onSubmit} role="search">
+            <div className={cn(styles.searchRing, focused && styles.searchRingFocused)}>
+              <div className={cn(styles.searchField, "flex h-12 items-center gap-2 rounded-full pr-1.5 pl-3")}>
+                <MiniDragon className="h-8 w-8 shrink-0" />
+                <label htmlFor="tq-search" className="sr-only">
+                  검색
+                </label>
+                <input
+                  id="tq-search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  placeholder="데쿠스에게 물어보세요"
+                  autoComplete="off"
+                  className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:opacity-55"
+                  style={{ color: "var(--tq-text)" }}
+                />
+                <button
+                  type="submit"
+                  aria-label="검색"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full outline-none transition-colors hover:bg-black/5 focus-visible:ring-3 focus-visible:ring-[#4b74ff]/50 dark:hover:bg-white/10"
+                  style={{ color: "var(--tq-icon)" }}
+                >
+                  <SearchIcon />
+                </button>
+              </div>
             </div>
-          </div>
-        </form>
-
-        {/* 3D 클레이 앱 타일 */}
-        <section aria-label="앱 목록" className="mt-10 flex flex-wrap justify-center gap-8 sm:mt-12 sm:gap-10">
-          {APPS.map((app) => (
-            <button
-              key={app.id}
-              type="button"
-              onClick={() => setActive(app)}
-              className="group flex flex-col items-center gap-2.5 rounded-3xl outline-none focus-visible:ring-4 focus-visible:ring-white/60"
-            >
-              <span
-                className="relative grid h-[72px] w-[72px] place-items-center rounded-[20px] transition-transform duration-300 group-hover:-translate-y-1.5 group-active:scale-95 sm:h-[78px] sm:w-[78px]"
-                style={
-                  {
-                    background: `linear-gradient(145deg, ${app.tileFrom}, ${app.tileTo})`,
-                    boxShadow: `inset 0 3px 0 rgba(255,255,255,0.7), inset 0 -6px 12px rgba(0,0,0,0.1), 0 12px 24px ${app.glow}`,
-                    "--radar": app.tileTo,
-                  } as CSSProperties
-                }
-              >
-                <span className="pointer-events-none absolute inset-x-3 top-1.5 h-1/3 rounded-full bg-white/35 blur-[2px]" />
-                <HorseHead variant={app.horse} className="relative h-[78%] w-[78%]" />
-                {app.effect === "boat" && <BoatIcon className={cn(styles.boat, "absolute -top-3 -right-3 h-8 w-8")} />}
-                {app.effect === "sparkle" && <SparkleIcon className={cn(styles.boat, "absolute -top-3 -right-3 h-8 w-8")} />}
-                {app.effect === "radar" && (
-                  <span className="pointer-events-none absolute inset-0">
-                    <span className={styles.radar} />
-                    <span className={cn(styles.radar, styles.radar2)} />
-                  </span>
-                )}
-              </span>
-              <span className="text-center">
-                <span className="block text-[15px] font-bold">{app.title}</span>
-                <span className="block text-xs" style={{ color: "var(--tq-sub)" }}>
-                  {app.subtitle}
-                </span>
-              </span>
-            </button>
-          ))}
+          </form>
         </section>
-      </main>
+
+        {/* ---------- 프로젝트: 검색창 아래 가운데 구름 버튼 줄. 늘거나 줄면 가운데 정렬로 다시 놓인다 ---------- */}
+        <nav aria-label="프로젝트" className={cn(styles.fore, styles.projects)}>
+          <ul role="list" aria-label="앱 목록" className={styles.cloudList}>
+            {APPS.map((app) => (
+              <li key={app.id}>
+                <button type="button" onClick={() => setActive(app)} className={cn(styles.cloudButton, "group")}>
+                  <CloudPad className={styles.cloudPad} />
+                  <span className={styles.cloudInner}>
+                    <span
+                      className="relative grid h-11 w-11 place-items-center rounded-full transition-transform duration-300 group-hover:-translate-y-0.5"
+                      style={
+                        {
+                          background: `linear-gradient(145deg, ${app.tileFrom}, ${app.tileTo})`,
+                          boxShadow: `inset 0 2px 0 rgba(255,255,255,0.7), 0 6px 12px ${app.glow}`,
+                          "--radar": app.tileTo,
+                        } as CSSProperties
+                      }
+                    >
+                      <HorseHead variant={app.horse} className="relative h-[80%] w-[80%]" />
+                      {app.effect === "boat" && <BoatIcon className={cn(styles.boat, "absolute -top-2 -right-2.5 h-5 w-5")} />}
+                      {app.effect === "sparkle" && <SparkleIcon className={cn(styles.boat, "absolute -top-2 -right-2.5 h-5 w-5")} />}
+                      {app.effect === "radar" && (
+                        <span className="pointer-events-none absolute inset-0">
+                          <span className={styles.radar} />
+                          <span className={cn(styles.radar, styles.radar2)} />
+                        </span>
+                      )}
+                    </span>
+                    <span className={styles.cloudTitle}>{app.title}</span>
+                    <span className="sr-only">: {app.subtitle}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
 
       {/* ---------- 검색 에너지 궤적 (key에 이름을 붙여 토스트와 같은 시각 값이어도 겹치지 않게) ---------- */}
-      {burst && <EnergyBeam key={`beam-${burst.key}`} w={burst.w} h={burst.h} />}
+      {burst && <EnergyBeam key={`beam-${burst.key}`} w={burst.w} h={burst.h} sx={burst.sx} sy={burst.sy} ex={burst.ex} ey={burst.ey} />}
 
       {/* ---------- 토스트 (하단 리모컨 위에 뜬다) ---------- */}
       {toast && (
@@ -414,13 +411,9 @@ function AppModal({ app, onClose }: { app: AppItem; onClose: () => void }) {
   );
 }
 
-/** 왼쪽 아래 용 → 오른쪽 아래 말로 날아가는 빛 궤적 */
-function EnergyBeam({ w, h }: { w: number; h: number }) {
-  const sx = w * 0.14;
-  const sy = h * 0.72;
-  const ex = w * 0.86;
-  const ey = h * 0.7;
-  const d = `M ${sx} ${sy} Q ${w * 0.5} ${h * 0.28} ${ex} ${ey}`;
+/** 검색창(sx, sy) → 광장 가운데 조각상(ex, ey)으로 날아가는 빛 궤적 */
+function EnergyBeam({ w, h, sx, sy, ex, ey }: { w: number; h: number; sx: number; sy: number; ex: number; ey: number }) {
+  const d = `M ${sx} ${sy} Q ${(sx + ex) / 2} ${Math.min(sy, ey) - h * 0.22} ${ex} ${ey}`;
   return (
     <svg className="pointer-events-none fixed inset-0 z-40" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden>
       <defs>
@@ -512,6 +505,22 @@ function BoatIcon({ className }: { className?: string }) {
       <path d="M4 20h24l-4 6H8z" fill="#FFFFFF" stroke="#1B2A63" strokeWidth="1.6" strokeLinejoin="round" />
       <path d="M16 4v15M16 5l9 13h-9z" fill="#FFF3E6" stroke="#1B2A63" strokeWidth="1.6" strokeLinejoin="round" />
       <path d="M16 8l-7 11h7z" fill="#FFB27A" stroke="#1B2A63" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** 프로젝트 버튼 바탕의 흰 구름. 동그란 덩어리를 겹쳐 그리고, 아래쪽은 평평하게 눌러 버튼처럼 놓이게 한다 */
+const CLOUD_PUFFS: [number, number, number][] = [[30, 52, 22], [52, 36, 26], [78, 32, 24], [98, 48, 20], [64, 54, 26]];
+
+function CloudPad({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 128 84" preserveAspectRatio="none" className={className}>
+      <g>
+        <rect x="10" y="44" width="108" height="34" rx="17" />
+        {CLOUD_PUFFS.map(([cx, cy, r]) => (
+          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} />
+        ))}
+      </g>
     </svg>
   );
 }

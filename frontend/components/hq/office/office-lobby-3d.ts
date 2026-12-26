@@ -45,6 +45,8 @@ export interface ActorFrame {
   nudge?: number;
   /** 숨쉬기 세로 배율 */
   breath: number;
+  /** 캐릭터 크기 배율 (OfficePerson.size). 이름표 크기는 그대로 */
+  size: number;
   shadow: boolean;
   tag: { name: string; sub: string | null; color?: string; hover: boolean };
 }

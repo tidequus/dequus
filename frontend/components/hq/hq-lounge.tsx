@@ -58,6 +58,7 @@ export function HqLounge({ office, me }: { office: HqOffice; me: HqMe }) {
                   {detail.data.members.map((member, index) => (
                     <li key={`${member.character_name}-${index}`} className="flex w-20 flex-col items-center gap-1 text-center">
                       <HqCharacterView
+                        owner={member.is_owner}
                         character={member.character}
                         label={`${member.character_name}의 캐릭터`}
                         className="size-16"
@@ -70,7 +71,7 @@ export function HqLounge({ office, me }: { office: HqOffice; me: HqMe }) {
               )}
             </CloudCarpet>
             <p className="text-xs text-muted-foreground break-keep">
-              구성원 캐릭터는 단순화 용·말이며, 모양과 이름표 색은 권한과 관계가 없습니다.
+              오너는 왕관을 쓴 공식 용이이고, 구성원은 각자 고른 공식 용 또는 공식 마리입니다. 캐릭터와 이름표 색은 권한과 관계가 없습니다.
             </p>
           </section>
 

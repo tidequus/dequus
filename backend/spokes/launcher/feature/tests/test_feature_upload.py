@@ -150,3 +150,48 @@ def test_failed_write_leaves_no_partial_file_and_hides_paths(client, data_dir, m
     assert str(data_dir) not in response.json()["detail"] and "disk" not in response.json()["detail"]
     assert saved(data_dir) == ["keep.csv"]
     assert (data_dir / "keep.csv").read_bytes() == b"old,data\n1,2\n"
+
+
+# ---------------------------------------------------------------- 오너 전용 경계 (2026-12-26 보강)
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"params": {"is_owner": "true", "role": "owner"}},
+        {"headers": {"X-Role": "owner", "X-Is-Owner": "true", "X-User-Role": "owner"}},
+        {"cookies": {"is_owner": "true", "role": "owner"}},
+    ],
+)
+def test_client_supplied_owner_claims_are_ignored(client, data_dir, extra):
+    # 오너 여부는 서버가 토큰으로 확인한 배정만 본다: 요청에 오너라고 적어 보내도 일반 회원은 403
+    for name, value in extra.get("cookies", {}).items():
+        client.cookies.set(name, value)
+    response = client.post(
+        "/feature/upload",
+        params={"file_name": "a.csv", **extra.get("params", {})},
+        content=CSV,
+        headers={**MEMBER, "Content-Type": "text/csv", **extra.get("headers", {})},
+    )
+    assert response.status_code == 403
+    assert saved(data_dir) == []
+
+
+def test_agent_principal_does_not_inherit_owner(client, tmp_path, monkeypatch):
+    # 실제 AuthzInteractor로 확인한다: AI 에이전트(principal_type=agent)에게 owner 배정이 있어도 오너 전용 API는 열리지 않는다
+    from backend.shared.authz.use_cases.interactor.authz_interactor import AuthzInteractor
+    from backend.spokes.hq.tests import test_hq
+
+    store = test_hq.FakeStore()
+    store.grant("agent", "owner", "global", principal_type="agent")
+    monkeypatch.setattr(authz_router, "authz_interactor", lambda: AuthzInteractor(store))
+    monkeypatch.setattr(feature_controller, "feature_service", FeatureService(tmp_path))
+    agent = {"Authorization": "Bearer token-agent", "Origin": ORIGIN}
+    assert upload(client, "a.csv", CSV, headers=agent).status_code == 403
+    assert upload(client, "a.csv", CSV, headers=agent, path="/feature/preview").status_code == 403
+    assert upload(client, "a.csv", CSV, headers={"Authorization": "Bearer token-owner", "Origin": ORIGIN}).status_code == 200
+    assert saved(tmp_path) == ["a.csv"]
+
+
+def test_feature_api_has_no_file_read_download_or_delete_routes():
+    # 저장한 파일을 다시 읽거나 내려받거나 지우는 API는 없다 (파일 ID 추측·임의 경로 다운로드의 입구가 없다)
+    routes = {(route.path, method) for route in feature_controller.router.routes for method in route.methods}
+    assert routes == {("/feature", "GET"), ("/feature/preview", "POST"), ("/feature/upload", "POST")}

@@ -54,6 +54,12 @@ class MyCharacterUpdateRequest(BaseModel):
     layers: SimplifiedLayers
 
 
+class CharacterFigureUpdateRequest(BaseModel):
+    """회원이 고르는 공식 캐릭터 그림 (장식 없음). 대상은 언제나 요청한 본인이다."""
+
+    figure: Literal["mari", "dragon"]
+
+
 class CharacterNameUpdateRequest(BaseModel):
     character_name: str = Field(min_length=1, max_length=40)
 
@@ -158,6 +164,7 @@ class MemberPublic(BaseModel):
     job_title: str | None
     character: CharacterSpec | None
     is_me: bool
+    is_owner: bool
 
 
 class OfficeItem(BaseModel):

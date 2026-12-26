@@ -2,6 +2,7 @@
 import { ROOM_HEIGHT, ROOM_WIDTH, type Box, type Decor, type FloorPlan, type Pt, type Seat } from "./office-floors";
 import type { ActorFrame, LobbyScene } from "./office-lobby-3d";
 import { CROWN_FITS, drawCrown, type CrownFit } from "./crown-art";
+import { MARI_MEDAL, drawMedal, type MedalFit } from "./medal-art";
 
 /** 다른 접속자가 이만큼(방 좌표) 넘게 떨어져 있으면 걸어가지 않고 바로 옮긴다 */
 const VISITOR_JUMP_DISTANCE = 900;
@@ -22,8 +23,14 @@ export interface OfficePerson {
   tagColor?: string;
   /** 이름표 아래 줄의 작은 글씨 (담당 역할). 없으면 이름만 보여 준다 */
   subtitle?: string | null;
-  /** 왕관(용이)·여왕관(마리)을 씌운다. 오너 계정과 1층 안내 NPC 마리에게만 켠다 */
+  /** 왕관을 씌운다. 오너 계정(용이)에게만 켠다 */
   crown?: boolean;
+  /** 금메달 목걸이를 건다. 1층 안내 NPC와 4층 에이전트 마리에게만 켠다 (회원·팀원·접속자는 켜지 않는다) */
+  medal?: boolean;
+  /** 서 있을 자리 (방 좌표). 있으면 그 자리에 서 있고 스스로 돌아다니지 않으며, 담당 역할(subtitle)은 마우스를 올렸을 때만 보여 준다 */
+  at?: Pt;
+  /** 3D 화면의 캐릭터 크기 배율 (이름표 크기는 그대로). 없으면 1 */
+  size?: number;
 }
 
 /** 같은 층 다른 접속자: 받은 위치까지 걸어가고, 스스로 돌아다니지 않는다 */
@@ -41,7 +48,7 @@ export interface OfficeOptions {
   assetBase: string;
   /** 내 캐릭터. 로그인하지 않은 방문자는 null */
   player: OfficePerson | null;
-  /** 스스로 돌아다니는 캐릭터. 3명 이하 권장 */
+  /** 화면에 처음부터 있는 캐릭터. 스스로 돌아다니는 캐릭터는 3명 이하 권장 (자리(at)가 정해진 캐릭터는 제자리에 서 있다) */
   npcs: OfficePerson[];
   onSelect?: (npcId: string) => void;
   /** 넘기면 의자를 눌렀을 때 그 의자 앞까지 걸어간 뒤 이 함수를 부른다 (서버가 거리를 확인하고 허락하면 sitPlayer로 앉힌다) */
@@ -251,6 +258,11 @@ function crownOf(person: OfficePerson): CrownFit | undefined {
   return person.crown && person.sprite.kind !== "simple" ? CROWN_FITS[person.sprite.kind] : undefined;
 }
 
+/** 금메달 목걸이는 공식 마리 그림에만 맞춰 두었다 */
+function medalOf(person: OfficePerson): MedalFit | undefined {
+  return person.medal && person.sprite.kind === "mari" ? MARI_MEDAL : undefined;
+}
+
 const inBox = (x: number, y: number, b: Box) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
 
 /** 층마다 다른 가구를 기준으로 길을 찾는 도구 */
@@ -389,12 +401,24 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   resize();
 
   const people = player ? [player, ...npcs] : npcs;
+  // 같은 그림을 쓰는 캐릭터(예: 4층 에이전트 마리들)는 그림을 한 번만 불러와 함께 쓴다 (다른 접속자도 같은 목록을 쓴다)
+  const lookCache = new Map<string, Promise<Look>>();
+  function lookFor(sprite: OfficeSprite): Promise<Look> {
+    const key = JSON.stringify(sprite);
+    let look = lookCache.get(key);
+    if (!look) {
+      look = loadLook(sprite, base);
+      look.catch(() => lookCache.delete(key));
+      lookCache.set(key, look);
+    }
+    return look;
+  }
   const names = [...new Set(placed.map(([name]) => name))];
   const [room, furniture, looks] = await Promise.all([
     scene3d ? null : loadImage(`${base}/room-${plan.art ?? plan.floor}.webp`),
     // 그림 파일이 없는 가구(3D 전용 가구)는 그림 배경 화면에서 건너뛴다
     scene3d ? [] : Promise.all(names.map(async (name) => [name, await loadImage(`${base}/${name}.webp`).catch(() => null)] as const)),
-    Promise.all(people.map(async (p) => ({ person: p, look: await loadLook(p.sprite, base) }))),
+    Promise.all(people.map(async (p) => ({ person: p, look: await lookFor(p.sprite) }))),
   ]).catch((error: unknown) => {
     // 3D 장면을 만든 뒤 그림을 못 불러오면 화면 핸들이 만들어지지 않아 stop()이 불리지 않으므로 여기서 정리한다
     scene3d?.dispose();
@@ -405,7 +429,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
 
   const actors: Actor[] = looks.map(({ person, look }, i) => {
     const spot = player ? i - 1 : i;
-    const wanted = spot < 0 ? plan.start : (plan.npcStart[spot % plan.npcStart.length] ?? plan.start);
+    const wanted = person.at ?? (spot < 0 ? plan.start : (plan.npcStart[spot % plan.npcStart.length] ?? plan.start));
     const [x, y] = nearestFree(wanted[0], wanted[1]);
     return {
       person, look, x, y, dir: "f", flip: 1, path: [], phase: 0, moving: false, idle: 0,
@@ -551,7 +575,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   }
 
   function wander(a: Actor) {
-    if (calm || a === hover || a.wait > 0 || a.path.length > 0 || a.hop) return;
+    if (calm || a.person.at || a === hover || a.wait > 0 || a.path.length > 0 || a.hop) return;
     a.wait = 6 + Math.random() * 7;
     const open = seats.filter(
       (s) => Math.abs(s.at[0] - a.x) < 1100 && !actors.some((o) => o.seat === s || o.want === s),
@@ -611,6 +635,8 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
     g.drawImage(im, 0, y0, mid, legH, 0, y0, mid, legH * (1 - l * 0.3));
     g.drawImage(im, mid, y0, im.width - mid, legH, mid, y0, im.width - mid, legH * (1 - r * 0.3));
     if (blink && !isBack && look.rig) eyelids(look.rig);
+    const medal = medalOf(a.person);
+    if (medal && !isBack) drawMedal(g, medal, "front");
     const crown = crownOf(a.person);
     if (crown) drawCrown(g, crown, isBack ? "back" : "front");
   }
@@ -619,6 +645,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   function drawActor(a: Actor, still = false) {
     const { look } = a;
     const crown = crownOf(a.person);
+    const medal = medalOf(a.person);
     const s = sizeOf(a);
     const swing = Math.sin(a.phase);
     const jump = a.hop ? Math.sin(a.hop.t * Math.PI) * 46 : 0;
@@ -644,6 +671,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
         g.translate(-look.split, -look.y0 - hip);
         g.drawImage(look.sit, 0, 0);
         if (blink && look.rig) eyelids(look.rig);
+        if (medal) drawMedal(g, medal, "front");
         if (crown) drawCrown(g, crown, "front");
       } else {
         drawStanding(a, swing, blink);
@@ -652,6 +680,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       g.translate(-look.split, -400);
       g.drawImage(look.sit, 0, 0);
       if (blink && look.rig) eyelids(look.rig);
+      if (medal) drawMedal(g, medal, "front");
       if (crown) drawCrown(g, crown, "front");
     } else if (a.dir === "s" && !a.hop && look.side && look.rig) {
       const { side, rig } = look;
@@ -670,6 +699,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       leg(side.far, -angle);
       g.drawImage(side.body, 0, 0);
       leg(side.near, angle);
+      if (medal) drawMedal(g, medal, "side");
       if (crown) drawCrown(g, crown, "side");
     } else {
       if (a.moving) g.rotate(swing * 0.045);
@@ -901,7 +931,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
       }
       const blink = !calm && (time + a.seed) % 3.7 < 0.13;
       // 걷는 그림은 한 걸음(약 0.74초)에 8장만 다시 그린다 (여러 명일 때 그림 올리기 부담을 줄인다)
-      const sig = [a.dir, a.flip, a.moving ? Math.round(a.phase / (Math.PI / 4)) : "-", blink, a.seat ? seats.indexOf(a.seat) : "", a.hop ? Math.round(a.hop.t * 24) : "", crownOf(a.person) ? "c" : ""].join("|");
+      const sig = [a.dir, a.flip, a.moving ? Math.round(a.phase / (Math.PI / 4)) : "-", blink, a.seat ? seats.indexOf(a.seat) : "", a.hop ? Math.round(a.hop.t * 24) : "", crownOf(a.person) ? "c" : "", medalOf(a.person) ? "m" : ""].join("|");
       const dirty = sig !== c.sig || c.look !== a.look;
       if (dirty) {
         c.sig = sig;
@@ -938,10 +968,11 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
         // 앞을 보고 앉은 자리만 당긴다. 등을 보이는 자리는 앞의 등받이가 허리를 가리는 편이 자연스럽다
         nudge: chair && !chair.back && !a.hop ? chairNudge : 0,
         breath,
+        size: a.person.size ?? 1,
         shadow: !a.seat && !a.hop,
         tag: {
           name: a === me ? `${a.person.name} (나)` : a.person.name,
-          sub: a.person.subtitle?.trim() || null,
+          sub: a.person.at && a !== hover ? null : a.person.subtitle?.trim() || null,
           color: a.person.tagColor,
           hover: a === hover,
         },
@@ -1051,7 +1082,9 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
           : undefined;
       // 앉을 수 없는 가구를 누르면 그 가구 앞으로 걸어간다
       const point: Pt | null = f ? [f.x, f.footY + 40] : floor;
-      return { point, npc: others.find((a) => a === hit.actor) ?? null, seat, spot: null };
+      // 누를 수 있는 가구 자리(plan.hotspots): 누른 가구의 발 자리가 그 안이면 onSelect(id)
+      const spot = f ? (plan.hotspots?.find(({ box }) => inBox(f.x, f.footY, box))?.id ?? null) : null;
+      return { point, npc: others.find((a) => a === hit.actor) ?? null, seat, spot };
     }
     const p = pointAt(e);
     return {
@@ -1156,18 +1189,7 @@ export async function startOffice(canvas: HTMLCanvasElement, options: OfficeOpti
   // ---- 다른 접속자 (방을 다시 만들지 않고 추가·이동·제거)
   let stopped = false;
   const visitors = new Map<string, Actor>();
-  const lookCache = new Map<string, Promise<Look>>();
   let wantedIds = new Set<string>();
-  function lookFor(sprite: OfficeSprite): Promise<Look> {
-    const key = JSON.stringify(sprite);
-    let look = lookCache.get(key);
-    if (!look) {
-      look = loadLook(sprite, base);
-      look.catch(() => lookCache.delete(key));
-      lookCache.set(key, look);
-    }
-    return look;
-  }
   function removeVisitor(id: string) {
     const a = visitors.get(id);
     if (!a) return;

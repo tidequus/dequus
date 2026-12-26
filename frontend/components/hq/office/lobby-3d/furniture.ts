@@ -544,7 +544,7 @@ export function buildFurniture(scene: THREE.Scene, furniture: FloorPlan["furnitu
     return g;
   }
 
-  /** 모니터 벽: 남색 틀에 화면 여섯 장 (그래프·지도·자물쇠 모양의 그림) */
+  /** 모니터 벽: 남색 틀에 화면 여섯 장 (고리·연결망·자물쇠 모양의 장식 그림. 실제 상태가 없으므로 그래프·수치처럼 보이는 그림은 그리지 않는다) */
   function monitorWall(w: number, d: number) {
     const g = new THREE.Group();
     const h = 260;
@@ -560,11 +560,25 @@ export function buildFurniture(scene: THREE.Scene, furniture: FloorPlan["furnitu
         c.fillStyle = c.strokeStyle;
         c.lineWidth = 4;
         if (i % 3 === 0) {
-          c.beginPath();
-          for (let x = 0; x <= 8; x++) c.lineTo(10 + x * 21, 80 - ((x * 37 + i * 11) % 50));
-          c.stroke();
+          for (const r of [16, 28, 40]) {
+            c.beginPath();
+            c.arc(96, 56, r, 0, Math.PI * 2);
+            c.stroke();
+          }
         } else if (i % 3 === 1) {
-          for (let b = 0; b < 6; b++) c.fillRect(18 + b * 28, 96 - ((b * 23 + i * 7) % 60) - 10, 16, ((b * 23 + i * 7) % 60) + 10);
+          const pts: [number, number][] = [[30, 30], [80, 24], [140, 40], [56, 84], [118, 80], [168, 76]];
+          c.lineWidth = 2;
+          for (const [a, b] of [[0, 1], [1, 2], [0, 3], [3, 4], [4, 1], [4, 5], [2, 5]] as const) {
+            c.beginPath();
+            c.moveTo(pts[a][0], pts[a][1]);
+            c.lineTo(pts[b][0], pts[b][1]);
+            c.stroke();
+          }
+          for (const [x, y] of pts) {
+            c.beginPath();
+            c.arc(x, y, 5, 0, Math.PI * 2);
+            c.fill();
+          }
         } else {
           c.strokeRect(78, 52, 36, 32);
           c.beginPath();

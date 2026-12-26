@@ -31,6 +31,8 @@ class AuthzConstants:
     PUBLIC_FLOORS: tuple[int, ...] = (1, 2)
     # 사람은 오너만 들어가는 층. 관리자·부서 책임자 역할로도 열리지 않는다
     OWNER_ONLY_FLOORS: tuple[int, ...] = (4, 5)
+    # 에이전트가 배정될 수도, 들어갈 수도 없는 층: 3F(오너가 승인한 사람만), 5F(오너 혼자만, 2026-12-26 오너 확정)
+    NO_AGENT_FLOORS: tuple[int, ...] = (3, 5)
     # 공용 층에 들어갈 수 없는 계정 상태 (프로필이 없는 로그인 사용자는 "none")
     BLOCKED_STATUSES: tuple[str, ...] = ("suspended", "left")
 

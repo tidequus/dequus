@@ -362,6 +362,15 @@ def test_office_detail_permissions(hq):
         hq.get_office("token-tm", "sales_team")
 
 
+def test_office_members_mark_owner_from_server_role(hq, store):
+    # 공식 용이·왕관은 서버의 유효한 owner 배정으로만 정한다: 같은 사무실의 다른 구성원(에이전트 포함)은 is_owner가 아니다
+    store.grant("owner", "team_member", "office", office="dev_team")
+    members = hq.get_office("token-owner", "dev_team")["members"]
+    assert [m["is_owner"] for m in members].count(True) == 1
+    assert all(not m["is_owner"] for m in members if m["principal_type"] == "agent")
+    assert all(not m["is_owner"] for m in hq.get_office("token-tl", "dev_team")["members"] if m["is_me"])
+
+
 def test_revoked_assignment_takes_effect_on_next_request(hq, store):
     hq.get_office("token-tm", "dev_team")
     for row in store.assignments:
@@ -525,13 +534,17 @@ def test_role_assignment_denials(hq, store):
         hq.revoke_role_assignment("token-admin", owner_assignment["id"])
 
 
-def test_owner_grants_agent_owner_floor_access(hq):
+def test_owner_grants_agent_management_floor_only(hq):
+    # 4F = 오너 + 오너의 에이전트, 5F = 오너 혼자 (2026-12-26 오너 확정): 오너도 에이전트에게 5F를 줄 수 없다
     created = assign(hq, "token-owner", principal_type="agent", principal_id=UUIDS["agent"], role_key="ai_agent",
-                     scope_type="floor", scope_floor=5, scope_office_key=None, allowed_actions=["enter", "view"])
+                     scope_type="floor", scope_floor=4, scope_office_key=None, allowed_actions=["enter", "view"])
     assert created["allowed_actions"] == ["enter", "view"]
     with pytest.raises(AuthzValidationError):
         assign(hq, "token-owner", principal_type="agent", principal_id=UUIDS["agent"], role_key="ai_agent",
-               scope_type="floor", scope_floor=5, scope_office_key=None, allowed_actions=None)
+               scope_type="floor", scope_floor=4, scope_office_key=None, allowed_actions=None)
+    with pytest.raises(AuthzForbiddenError):
+        assign(hq, "token-owner", principal_type="agent", principal_id=UUIDS["agent"], role_key="ai_agent",
+               scope_type="floor", scope_floor=5, scope_office_key=None, allowed_actions=["enter", "view"])
 
 
 # ---------------------------------------------------------------- 캐릭터
@@ -540,7 +553,7 @@ LAYERS = {"color_variant": "mint", "expression": "smile", "accessory": "glasses"
 
 def test_member_sets_own_simplified_character(hq):
     character = hq.update_my_character("token-tm", "horse", LAYERS)
-    assert character == {"line": "simplified", "base_key": "horse", "layers": LAYERS}
+    assert character == {"line": "simplified", "base_key": "horse", "layers": {**LAYERS, "figure": "mari"}}  # 그림 기본값은 마리
     assert hq.get_me("token-tm")["character"] == character
     with pytest.raises(AuthzValidationError):
         hq.update_my_character("token-tm", "yongi", LAYERS)
@@ -597,27 +610,120 @@ def test_owner_simplified_save_is_403_over_http(monkeypatch, store):
     assert client.put("/hq/me/character", headers={"Authorization": "Bearer token-edu"}, json=body).status_code == 200
 
 
-def test_member_names_character(hq, store):
-    assert hq.set_my_character_name("token-tm", " 바다별 ") == {"character_name": "바다별"}
-    assert hq.get_me("token-tm")["character_name"] == "바다별"
+# ---------------------------------------------------------------- 회원이 고르는 캐릭터 그림 (마리 / 용, 장식 없음)
+def test_new_member_figure_defaults_to_mari(hq):
+    assert hq.get_me("token-tm")["character"] is None  # 저장값이 없으면 화면은 마리 (기본값)
+    hq.update_my_character("token-tm", "dragon", LAYERS)  # 예전 기본값 base_key=dragon이어도 그림은 마리
+    assert hq.get_me("token-tm")["character"]["layers"]["figure"] == "mari"
+
+
+def test_member_chooses_dragon_or_mari_and_it_persists(hq, store):
+    store.profiles[UUIDS["tm"]]["character_name"] = "바다별"
+    dragon = hq.set_my_figure("token-tm", "dragon")
+    assert dragon["layers"]["figure"] == "dragon" and dragon["line"] == "simplified"
+    assert store.audits[-1]["action"] == "character.figure_self" and store.audits[-1]["result"] == "allowed"
+    # 다시 불러와도(재접속) 그대로이고, 다른 회원에게도 같은 그림으로 보인다
+    assert hq.get_me("token-tm")["character"]["layers"]["figure"] == "dragon"
+    seen_by_tl = {m["character_name"]: m for m in hq.get_office("token-tl", "dev_team")["members"]}
+    assert seen_by_tl["바다별"]["character"]["layers"]["figure"] == "dragon" and seen_by_tl["바다별"]["is_owner"] is False
+    assert hq.set_my_figure("token-tm", "mari")["layers"]["figure"] == "mari"
+    assert hq.get_me("token-tm")["character"]["layers"]["figure"] == "mari"
+    # 그림을 바꿔도 닉네임은 그대로다
+    assert store.profiles[UUIDS["tm"]]["character_name"] == "바다별"
+
+
+def test_figure_keeps_name_tag_and_name_tag_keeps_figure(hq):
+    hq.update_my_character("token-tm", "horse", LAYERS)
+    assert hq.set_my_figure("token-tm", "dragon")["layers"] == {**LAYERS, "figure": "dragon"}
+    # 이름표 색을 다시 저장해도 고른 그림은 바뀌지 않는다
+    assert hq.update_my_character("token-tm", "horse", {**LAYERS, "color_variant": "peach"})["layers"]["figure"] == "dragon"
+
+
+@pytest.mark.parametrize("bad", ["yongi", "horse", "unicorn", "crown", "", "DRAGON"])
+def test_figure_rejects_values_outside_mari_and_dragon(hq, store, bad):
+    with pytest.raises(AuthzValidationError):
+        hq.set_my_figure("token-tm", bad)
+    assert store.characters == []
+
+
+def test_figure_in_layers_cannot_be_smuggled(hq):
+    # 이름표 저장 요청에 그림·장식 값을 섞어 보내면 거부한다 (그림은 figure API로만)
+    for extra in ({"figure": "dragon"}, {"crown": "true"}, {"medal": "true"}):
+        with pytest.raises(AuthzValidationError):
+            hq.update_my_character("token-tm", "horse", {**LAYERS, **extra})
+
+
+def test_others_cannot_change_a_members_figure(hq):
+    hq.set_my_figure("token-tm", "dragon")
+    member = {"principal_type": "user", "principal_id": UUIDS["tm"], "line": "simplified", "base_key": "horse", "layers": LAYERS}
+    # 오너가 이름표 색을 정해 줘도 회원이 고른 그림은 그대로다
+    assert hq.assign_character("token-owner", member)["layers"]["figure"] == "dragon"
+    with pytest.raises(AuthzForbiddenError):
+        hq.assign_character("token-tl", member)
+    assert hq.get_me("token-tm")["character"]["layers"]["figure"] == "dragon"
+
+
+def test_owner_stays_yongi_and_cannot_use_member_figure(hq, store):
+    with pytest.raises(AuthzForbiddenError):
+        hq.set_my_figure("token-owner", "mari")
+    assert store.audits[-1]["detail"]["reason"] == "owner_uses_official"
+    assert store.characters == []
+
+
+def test_choosing_dragon_grants_no_power(hq):
+    before = hq.get_me("token-tm")
+    hq.set_my_figure("token-tm", "dragon")
+    after = hq.get_me("token-tm")
+    assert after["roles"] == before["roles"] and after["accessible_floors"] == before["accessible_floors"]
+    assert 4 not in after["accessible_floors"] and 5 not in after["accessible_floors"]
+    assert after.get("is_owner") in (None, False)
+    with pytest.raises((AuthzForbiddenError, AuthzNotFoundError)):
+        hq.list_offices("token-tm", 5)
+    with pytest.raises(AuthzForbiddenError):
+        hq.list_members("token-tm")
+
+
+def test_figure_over_http(monkeypatch, store):
+    from backend.main import app
+    from backend.spokes.hq.adapter.inbound.api.v1.router import hq_router
+
+    monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
+    client = TestClient(app)
+    tm = {"Authorization": "Bearer token-tm"}
+    assert client.put("/hq/me/character-figure", json={"figure": "dragon"}).status_code == 401
+    assert client.put("/hq/me/character-figure", headers=tm, json={"figure": "yongi"}).status_code == 422
+    # 대상·오너 여부·장식을 보내도 무시되고 본인 그림만 바뀐다
+    body = {"figure": "dragon", "principal_id": UUIDS["tl"], "is_owner": True, "crown": True}
+    assert client.put("/hq/me/character-figure", headers=tm, json=body).json()["layers"]["figure"] == "dragon"
+    assert client.get("/hq/me", headers={"Authorization": "Bearer token-tl"}).json()["character"] is None
+    me = client.get("/hq/me", headers=tm).json()
+    assert me["character"]["layers"]["figure"] == "dragon" and "owner" not in [r["role_key"] for r in me["roles"]]
+    assert client.put("/hq/me/character-figure", headers={"Authorization": "Bearer token-owner"}, json={"figure": "mari"}).status_code == 403
+
+
+def test_member_cannot_rename_self(hq, store):
+    # 닉네임은 오너가 지정한다: 회원이 자기 닉네임을 바꾸려 하면 서버가 거부하고 거부를 감사 로그에 남긴다
+    store.profiles[UUIDS["tm"]]["character_name"] = "바다별"
+    for token in ("token-tm", "token-tl", "token-admin"):
+        with pytest.raises(AuthzForbiddenError):
+            hq.set_my_character_name(token, "Star7")
+    assert store.profiles[UUIDS["tm"]]["character_name"] == "바다별"  # 기존 닉네임은 그대로
+    assert store.audits[-1]["result"] == "denied" and store.audits[-1]["detail"]["reason"] == "owner_managed"
     names = {m["character_name"] for m in hq.get_office("token-tl", "dev_team")["members"]}
     assert "바다별" in names and all("display_name" not in m for m in hq.get_office("token-tl", "dev_team")["members"])
-    assert store.audits[-1]["action"] == "character.rename_self" and store.audits[-1]["result"] == "allowed"
-    # 이름은 언제든 다시 바꿀 수 있다 (하루 제한 없음)
-    assert hq.set_my_character_name("token-tm", "Star7")["character_name"] == "Star7"
 
 
 @pytest.mark.parametrize("bad", ["가", "가나다라마바사아자차카타파", "바다 별", "별@바다", "관리자짱", "nara용이", "회원1", "Admin2", "a1234567", "시발롬", "x_y"])
 def test_character_name_rules(hq, store, bad):
     with pytest.raises(AuthzValidationError):
-        hq.set_my_character_name("token-tm", bad)
+        hq.set_member_character_name("token-owner", UUIDS["tm"], bad)
     assert "character_name" not in store.profiles[UUIDS["tm"]]
 
 
 def test_character_name_must_be_unique(hq):
-    hq.set_my_character_name("token-tm", "Blue")
+    hq.set_member_character_name("token-owner", UUIDS["tm"], "Blue")
     with pytest.raises(AuthzConflictError):
-        hq.set_my_character_name("token-tl", "blue")
+        hq.set_member_character_name("token-owner", UUIDS["tl"], "blue")
 
 
 def test_owner_name_tag_is_fixed(hq, store):
@@ -633,10 +739,14 @@ def test_character_name_over_http(monkeypatch, store):
     monkeypatch.setattr(hq_router, "interactor", lambda: HqInteractor(store, store, clock=lambda: NOW))
     client = TestClient(app)
     tm = {"Authorization": "Bearer token-tm"}
-    assert client.put("/hq/me/character-name", headers=tm, json={"character_name": "바다별"}).json() == {"character_name": "바다별"}
+    owner = {"Authorization": "Bearer token-owner"}
+    assert client.put("/hq/me/character-name", headers=tm, json={"character_name": "바다별"}).status_code == 403
+    assert client.put("/hq/me/character-name", headers=owner, json={"character_name": "바다별"}).status_code == 403
+    member_url = f"/hq/members/{UUIDS['tm']}/character-name"
+    assert client.put(member_url, headers=tm, json={"character_name": "바다별"}).status_code == 403
+    assert client.put(member_url, headers=owner, json={"character_name": "바다별"}).json() == {"character_name": "바다별"}
     assert client.get("/hq/me", headers=tm).json()["character_name"] == "바다별"
-    assert client.put("/hq/me/character-name", headers=tm, json={"character_name": "관리자"}).status_code == 400
-    assert client.put("/hq/me/character-name", headers={"Authorization": "Bearer token-owner"}, json={"character_name": "바다별"}).status_code == 403
+    assert client.put(member_url, headers=owner, json={"character_name": "관리자"}).status_code == 400
 
 
 # ---------------------------------------------------------------- 접속자 위치 (presence)
@@ -683,7 +793,7 @@ def test_presence_hides_real_name_email_and_user_id(hq, store):
         assert "@example.com" not in text and "tl" != item["character_name"] and "owner" != item["character_name"]
     assert items["p-tl"] == {**items["p-tl"], "character_name": "회원", "job_title": "디자인", "is_owner": False}
     assert items["p-owner"]["is_owner"] is True and items["p-owner"]["character_name"] == "용이"
-    hq.set_my_character_name("token-tl", "바다별")
+    hq.set_member_character_name("token-owner", UUIDS["tl"], "바다별")
     assert {i["presence_id"]: i for i in hq.update_presence("token-tm", 3, 100, 600)["items"]}["p-tl"]["character_name"] == "바다별"
 
 

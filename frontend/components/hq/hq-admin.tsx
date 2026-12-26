@@ -26,7 +26,7 @@ import { HqManagement, OfficeCreateForm } from "./hq-management";
 import { CHARACTER_OPTIONS, DEFAULT_CHARACTER, FLOOR_TITLES, HQ_FLOOR_NUMBERS, OFFICE_TYPE_LABELS, ROLE_LABELS, type SimplifiedCharacterSpec } from "./hq-types";
 import { useHqData } from "./use-hq-data";
 
-// /admin/hq: 가상 본사 관리. 층별 사무실 조회·추가·수정·비활성화, 구성원 배정·해제, 캐릭터 지정, 초대·감사 로그.
+// /admin/hq: 가상 본사 관리. 층별 사무실 조회·추가·수정·비활성화, 구성원 배정·해제, 이름표 색 지정, 초대·감사 로그.
 // 버튼을 보여 주는 것과 무관하게 모든 변경은 서버(/hq API)가 권한을 다시 확인하고 감사 로그를 남긴다.
 export function HqAdmin() {
   const me = useHqData<HqMe>("/me");
@@ -253,7 +253,7 @@ function FloorAdmin({ floorNumber }: { floorNumber: number }) {
         {selected ? (
           <OfficeAdmin key={selected.office_key} office={selected} canManage={data.can_manage} onChanged={list.reload} />
         ) : (
-          <HqMessage>왼쪽에서 사무실을 고르면 정보 수정, 구성원 배정, 캐릭터 지정을 할 수 있습니다.</HqMessage>
+          <HqMessage>왼쪽에서 사무실을 고르면 정보 수정, 구성원 배정, 이름표 색 지정을 할 수 있습니다.</HqMessage>
         )}
       </div>
     </div>
@@ -429,7 +429,7 @@ function AssignmentRow({ item, busy, onRevoke }: { item: HqRoleAssignment; busy:
         {item.expires_at && <span className="text-[11px] text-muted-foreground">만료 {new Date(item.expires_at).toLocaleDateString("ko-KR")}</span>}
         <span className="ml-auto flex gap-1.5">
           <Button type="button" size="xs" variant="outline" onClick={() => setEditingCharacter((value) => !value)}>
-            {editingCharacter ? "닫기" : "캐릭터 지정"}
+            {editingCharacter ? "닫기" : "이름표 색"}
           </Button>
           <Button type="button" size="xs" variant="outline" disabled={busy} onClick={onRevoke}>
             <UserMinus aria-hidden="true" />
@@ -498,16 +498,6 @@ function GrantForm({ officeKey, onGranted }: { officeKey: string; onGranted: () 
   );
 }
 
-const CHARACTER_LINES = [
-  { value: "simplified", label: "단순화 캐릭터" },
-  { value: "official", label: "공식 캐릭터 (오너만)" },
-] as const;
-
-const OFFICIAL_BASES = [
-  { value: "yongi", label: "용이" },
-  { value: "mari", label: "마리" },
-] as const;
-
 /**
  * 오너 전용 "내 캐릭터": 오너(나)는 공식 캐릭터 용이만 쓴다. 종류 선택 없이 용이만 지정한다.
  * 저장은 기존 지정 API(POST /hq/characters/assign)를 쓰고, 서버가 오너 본인인지 다시 확인한다.
@@ -532,7 +522,7 @@ function OwnerCharacterBox({ me, onAssigned }: { me: HqMe; onAssigned: () => voi
 
   return (
     <section aria-label="내 캐릭터" className="flex flex-wrap items-center gap-4 rounded-3xl border border-border bg-card/85 p-4 sm:p-5">
-      <OfficialCharacter art={{ which: "yongi", pose: "front" }} className="w-20 shrink-0" />
+      <OfficialCharacter art={{ which: "yongi", pose: "front" }} decoration="crown" className="w-20 shrink-0" />
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="text-lg font-black">내 캐릭터</h2>
         <p className="text-sm text-muted-foreground break-keep">오너(나)는 공식 캐릭터 용이를 씁니다.</p>
@@ -553,9 +543,11 @@ function OwnerCharacterBox({ me, onAssigned }: { me: HqMe; onAssigned: () => voi
   );
 }
 
+/**
+ * 구성원 이름표 색 지정. 공식 캐릭터 정책상 그림은 서버 권한으로 정해진다 (오너 = 왕관 쓴 용이, 그 밖의 회원 = 장식 없는 마리, 4층 에이전트 = 금메달 목걸이를 건 마리).
+ * 그래서 종류·용·말·표정 선택은 없애고 이름표 색만 고른다. 저장은 기존 지정 API(POST /hq/characters/assign)와 형식을 그대로 쓴다.
+ */
 function CharacterAssignForm({ principalType, principalId }: { principalType: "user" | "agent"; principalId: string }) {
-  const [line, setLine] = useState<"simplified" | "official">("simplified");
-  const [official, setOfficial] = useState<"yongi" | "mari">("yongi");
   const [spec, setSpec] = useState<SimplifiedCharacterSpec>(DEFAULT_CHARACTER);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -565,21 +557,18 @@ function CharacterAssignForm({ principalType, principalId }: { principalType: "u
     setSaving(true);
     setError(null);
     setNotice(null);
-    const body: HqCharacterAssign =
-      line === "official"
-        ? { principal_type: principalType, principal_id: principalId, line, base_key: official, layers: null }
-        : {
-            principal_type: principalType,
-            principal_id: principalId,
-            line,
-            base_key: spec.base_key,
-            layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
-          };
+    const body: HqCharacterAssign = {
+      principal_type: principalType,
+      principal_id: principalId,
+      line: "simplified",
+      base_key: spec.base_key,
+      layers: { color_variant: spec.color_variant, expression: spec.expression, accessory: spec.accessory, prop: spec.prop },
+    };
     try {
       await hqApi.assignCharacter(body);
-      setNotice("캐릭터를 지정했습니다.");
+      setNotice("이름표 색을 지정했습니다.");
     } catch (caught) {
-      setError(hqErrorMessage(caught, "캐릭터를 지정하지 못했습니다."));
+      setError(hqErrorMessage(caught, "이름표 색을 지정하지 못했습니다."));
     } finally {
       setSaving(false);
     }
@@ -588,16 +577,7 @@ function CharacterAssignForm({ principalType, principalId }: { principalType: "u
   const id = principalId.slice(0, 8);
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl bg-secondary/50 p-3 sm:grid-cols-4">
-      <OptionSelect id={`line-${id}`} label="종류" value={line} options={CHARACTER_LINES} onChange={setLine} />
-      {line === "official" ? (
-        <OptionSelect id={`official-${id}`} label="공식 캐릭터" value={official} options={OFFICIAL_BASES} onChange={setOfficial} />
-      ) : (
-        <>
-          <OptionSelect id={`base-${id}`} label="캐릭터" value={spec.base_key} options={CHARACTER_OPTIONS.base_key} onChange={(base_key) => setSpec({ ...spec, base_key })} />
-          <OptionSelect id={`color-${id}`} label="이름표 색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
-          <OptionSelect id={`face-${id}`} label="표정" value={spec.expression} options={CHARACTER_OPTIONS.expression_choices} onChange={(expression) => setSpec({ ...spec, expression })} />
-        </>
-      )}
+      <OptionSelect id={`color-${id}`} label="이름표 색" value={spec.color_variant} options={CHARACTER_OPTIONS.color_variant} onChange={(color_variant) => setSpec({ ...spec, color_variant })} />
       <div className="col-span-full flex items-center gap-3">
         <Button type="button" size="sm" onClick={() => void save()} disabled={saving}>
           지정

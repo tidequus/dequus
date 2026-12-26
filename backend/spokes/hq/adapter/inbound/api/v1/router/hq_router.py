@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from ..schema.hq_schema import (
     AuditLogListResponse,
     CharacterAssignRequest,
+    CharacterFigureUpdateRequest,
     CharacterNameResponse,
     CharacterNameUpdateRequest,
     CharacterSpec,
@@ -212,6 +213,14 @@ def remove_from_team_floor(user_id: str = Path(pattern=UUID_PATTERN), access_tok
 def update_my_character(request: MyCharacterUpdateRequest, access_token: str = Depends(request_token)):
     try:
         return interactor().update_my_character(access_token, request.base_key, request.layers.model_dump())
+    except AuthzError as error:
+        raise http_error(error) from error
+
+
+@router.put("/me/character-figure", response_model=CharacterSpec)
+def set_my_figure(request: CharacterFigureUpdateRequest, access_token: str = Depends(request_token)):
+    try:
+        return interactor().set_my_figure(access_token, request.figure)
     except AuthzError as error:
         raise http_error(error) from error
 

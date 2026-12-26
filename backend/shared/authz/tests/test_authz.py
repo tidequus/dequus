@@ -57,7 +57,9 @@ TEAM_MEMBER = user(office_assignment("team_member", DEV), principal_id="tm")
 EDU_MEMBER = user(office_assignment("education_member", COURSE), principal_id="edu")
 GUEST = user(office_assignment("external_guest", LOUNGE), principal_id="guest")
 DATA_AGENT = agent(office_assignment("ai_agent", SALES, allowed_actions=("enter", "view")))
-OWNER_AGENT = agent(floor_assignment("ai_agent", 5, allowed_actions=("enter", "view", "download")))
+# 4F(오너 + 오너의 에이전트)에 배정된 오너의 에이전트. 5F는 오너 혼자만이라 에이전트를 배정할 수도 들일 수도 없다
+OWNER_AGENT = agent(floor_assignment("ai_agent", 4, allowed_actions=("enter", "view", "download")))
+LEGACY_5F_AGENT = agent(floor_assignment("ai_agent", 5, allowed_actions=("enter", "view", "download")), office_assignment("ai_agent", OWNER_ROOM, allowed_actions=("enter", "view")))
 
 
 # ---------------------------------------------------------------- 층 출입 (4.2)
@@ -75,7 +77,8 @@ OWNER_AGENT = agent(floor_assignment("ai_agent", 5, allowed_actions=("enter", "v
         (EDU_MEMBER, {1, 2}),
         (GUEST, {1, 2}),
         (DATA_AGENT, set()),  # 에이전트는 3F에 배정되어 있어도 들어가지 못한다 (P2)
-        (OWNER_AGENT, {5}),
+        (OWNER_AGENT, {4}),
+        (LEGACY_5F_AGENT, set()),  # 예전 5F 에이전트 배정이 남아 있어도 5F는 닫힌다 (5F = 오너 혼자)
         (agent(), set()),  # 승인(배정)되지 않은 에이전트는 어느 층도 못 들어간다
         (user(), {1, 2}),  # 배정이 없는 로그인 사용자(신규 가입자)도 공용 층은 들어간다
         (user(status="none"), {1, 2}),  # 프로필이 없는 로그인 사용자도 공용 층은 들어간다
@@ -187,8 +190,10 @@ def test_account_without_role_gets_only_public_floors(principal):
         (DATA_AGENT, "view", SALES, False),  # 3F 배정 에이전트도 3F 사무실은 못 본다 (P2)
         (DATA_AGENT, "update", SALES, False),
         (DATA_AGENT, "view", LOUNGE, False),
-        (OWNER_AGENT, "download", OWNER_ROOM, True),
-        (OWNER_AGENT, "delete", OWNER_ROOM, False),
+        (OWNER_AGENT, "download", MGMT, True),
+        (OWNER_AGENT, "delete", MGMT, False),
+        (OWNER_AGENT, "view", OWNER_ROOM, False),
+        (LEGACY_5F_AGENT, "view", OWNER_ROOM, False),
         (TEAM_MEMBER, "fly", DEV, False),
     ],
 )
@@ -253,7 +258,9 @@ def test_admin_cannot_grant_admin_agent_or_owner_floor():
 
 
 def test_owner_only_rules():
-    assert grant(OWNER, "ai_agent", scope_type="floor", scope_floor=5).allowed
+    assert grant(OWNER, "ai_agent", scope_type="floor", scope_floor=4).allowed
+    assert not grant(OWNER, "ai_agent", scope_type="floor", scope_floor=5).allowed  # 5F는 오너 혼자만
+    assert not grant(OWNER, "ai_agent", office=OWNER_ROOM).allowed
     assert grant(OWNER, "administrator", scope_type="global").allowed
     assert not grant(OWNER, "owner", scope_type="global").allowed
 
@@ -412,7 +419,8 @@ def test_scoped_agent_stays_in_its_scope():
     assert authz.accessible_floors(agent(office_assignment("ai_agent", COURSE, allowed_actions=("view",))), NOW) == {2}
     assert not authz.can_enter_floor(DATA_AGENT, 4, NOW)
     assert not authz.can_enter_floor(DATA_AGENT, 5, NOW)
-    assert authz.accessible_floors(OWNER_AGENT, NOW) == {5}
+    assert authz.accessible_floors(OWNER_AGENT, NOW) == {4}
+    assert not authz.can_enter_floor(OWNER_AGENT, 5, NOW)
     assert not authz.can_access_admin(OWNER_AGENT, NOW)
 
 

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { ArrowRight, Bot, ClipboardCheck, Clock, Plug, ScrollText, ShieldCheck, TriangleAlert, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { HqAuditLog } from "@/lib/hq-api";
-import { AGENTS } from "@/components/admin-office/agents";
+import { AGENTS, agentLabel } from "@/components/admin-office/agents";
+import { STUDIO_ZONE_LABELS, studioRoster, type StudioZone } from "./agent-studio-layout";
 import { HqMessage } from "./hq-common";
 import { useHqData } from "./use-hq-data";
 
@@ -36,6 +37,8 @@ function formatTime(value: string): string {
  */
 export function AgentStudioPanel({ isOwner }: { isOwner: boolean }) {
   const orchestrator = AGENTS.find((agent) => agent.kind === "orchestrator");
+  // 3D 캐릭터와 같은 목록(studioRoster)에서 구역·캐릭터 여부를 읽는다
+  const placement = new Map(studioRoster().map((item) => [item.agent.code, item]));
   return (
     <section aria-label="AI Agent Studio" className="space-y-4 rounded-2xl border border-border bg-background/60 p-4">
       <div>
@@ -50,13 +53,16 @@ export function AgentStudioPanel({ isOwner }: { isOwner: boolean }) {
           </h4>
           <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border text-sm">
             {AGENTS.map((agent) => (
-              <li key={agent.code} className="flex items-center gap-2 px-3 py-2">
-                <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: agent.color }} />
-                <span className="font-bold">{agent.nickname ?? agent.role}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {agent.role} · {agent.department}
-                </span>
-                <span className="ml-auto shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">상태 미연결</span>
+              <li key={agent.code}>
+                <Link href={agent.route} className="flex items-center gap-2 px-3 py-2 hover:bg-secondary/60 focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none">
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: agent.color }} />
+                  <span className="font-bold">{agentLabel(agent)}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {agent.role} · {agent.department}
+                  </span>
+                  <StudioPlace zone={placement.get(agent.code)?.zone} character={Boolean(placement.get(agent.code)?.at)} />
+                  <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">상태 미연결</span>
+                </Link>
               </li>
             ))}
           </ul>
@@ -102,6 +108,17 @@ export function AgentStudioPanel({ isOwner }: { isOwner: boolean }) {
 
       {isOwner ? <StudioAuditLogs /> : <HqMessage>감사 로그는 오너만 볼 수 있습니다.</HqMessage>}
     </section>
+  );
+}
+
+/** 목록의 4층 자리 표시: 구역 이름, 캐릭터가 없으면 그 사실 (서버실 kind "infra"는 캐릭터 없이 금고의 서버 랙을 누른다) */
+function StudioPlace({ zone, character }: { zone: StudioZone | undefined; character: boolean }) {
+  if (!zone) return <span className="ml-auto" />;
+  return (
+    <span className="ml-auto shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold">
+      {STUDIO_ZONE_LABELS[zone]}
+      {character ? "" : " · 캐릭터 없음 (서버 랙 선택)"}
+    </span>
   );
 }
 
